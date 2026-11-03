@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'quran_repository.dart';
+import '../../admin/data/managed_audio.dart';
 
 String? reciterPortrait(String name) {
   const root = 'https://static.qurancdn.com/images/reciters';
@@ -100,8 +101,21 @@ class QuranAudioTrack {
 }
 
 class QuranAudioCatalog {
-  QuranAudioCatalog(this.recitations);
-  final List<QuranRecitation> recitations;
+  QuranAudioCatalog(this._recitations);
+  final List<QuranRecitation> _recitations;
+  List<QuranRecitation> get recitations => [
+    ..._recitations,
+    for (final row in ManagedAudioRegistry.entries)
+      if (row['type'] == 'recitation' && row['published'] == true)
+        QuranRecitation(
+          id: 'managed:${row['id']}',
+          name: row['title'] as String,
+          style: row['source'] as String,
+          server: row['url'] as String,
+          chapters: Set<int>.from(row['surahs'] as List),
+          updated: row['url'] as String,
+        ),
+  ];
   static Future<QuranAudioCatalog> load() async => QuranAudioCatalog.fromJson(
     jsonDecode(await rootBundle.loadString('assets/quran/audio_catalog.json'))
         as Map<String, dynamic>,

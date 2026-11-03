@@ -182,7 +182,16 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
                 : context.sakinahLabel('انتهت الجلسة')
           : context.tr(
               'sakinah.sessionTitle',
-              args: {'name': context.sakinahLabel(sakinahNames[widget.path])},
+              args: {
+                'name': context.sakinahLabel(
+                  _managedSakinahText(
+                    widget.controller,
+                    widget.path,
+                    'name',
+                    sakinahNames[widget.path],
+                  ),
+                ),
+              },
             ),
       subtitle: context.sakinahLabel('لحظات من الطمأنينة'),
       onBack: session.finished ? () => Navigator.pop(context) : _end,
@@ -201,6 +210,12 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
       BreathingPhase.exhale => 1 - phase.fraction,
       BreathingPhase.holdOut => 0.0,
     };
+    final managedWords = _managedSakinahList(
+      widget.controller,
+      widget.path,
+      'dhikr',
+      [sakinahWords[widget.path]],
+    );
     return [
       _sPanel(
         context,
@@ -277,7 +292,9 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
             ),
             const SizedBox(height: 8),
             Text(
-              sakinahWords[widget.path],
+              managedWords.isEmpty
+                  ? ''
+                  : managedWords[session.cycles % managedWords.length],
               style: TextStyle(
                 fontFamily: 'AmiriQuran',
                 color: p.tealHeading,
@@ -392,7 +409,47 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
         ),
         tinted: true,
       ),
-      for (final key in sakinahVerses[widget.path])
+      if (widget.controller.managedContent != null)
+        _sPanel(
+          context,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                _managedSakinahText(
+                  widget.controller,
+                  widget.path,
+                  'closing_dua',
+                  '',
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'AmiriQuran',
+                  fontSize: 24,
+                  height: 1.9,
+                  color: p.tealHeading,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _managedSakinahText(
+                  widget.controller,
+                  widget.path,
+                  'closing_source',
+                  '',
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.muted, fontSize: 11, height: 1.7),
+              ),
+            ],
+          ),
+        ),
+      for (final key in _managedSakinahList(
+        widget.controller,
+        widget.path,
+        'verses',
+        sakinahVerses[widget.path],
+      ))
         _sPanel(
           context,
           Column(

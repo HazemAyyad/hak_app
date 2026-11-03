@@ -12,6 +12,7 @@ import '../../quran/data/quran_sync.dart';
 import 'religious_catalog.dart';
 import '../../religious_activity/data/activity_controller.dart';
 import '../../adhkar/data/adhkar_repository.dart';
+import '../../admin/data/managed_app_content.dart';
 
 class ReligiousController extends ChangeNotifier {
   ReligiousController({
@@ -35,6 +36,31 @@ class ReligiousController extends ChangeNotifier {
   final ReligiousCatalog? initialCatalog;
   final AdhkarRepository? initialAdhkarCatalog;
   final Dio dio;
+  ManagedAppContent? managedContent;
+
+  Future<void> refreshManagedContent({bool silent = true}) async {
+    try {
+      final response = await dio.get<Map<String, dynamic>>(
+        '$haqApiBase/v2/app-content/managed',
+      );
+      final payload = ManagedAppContent.verify(
+        Map<String, dynamic>.from(response.data!['data'] as Map),
+      );
+      final content = ManagedAppContent.parse(payload, quran.repository!);
+      if (_disposed) return;
+      await quran.preferences!.setString('haq.managed-content.v1', payload);
+      if (_disposed) return;
+      managedContent = content;
+      content.activateAudio();
+      _emit();
+    } catch (_) {
+      if (!silent) {
+        updateError =
+            'تعذّر تحديث المحتوى العام؛ النسخة المحفوظة ما زالت متاحة';
+      }
+    }
+  }
+
   final Future<ReligiousActivityController> Function()? activityFactory;
   ReligiousCatalog? catalog;
   ReligiousCatalog? _bundledCatalog;
@@ -48,6 +74,7 @@ class ReligiousController extends ChangeNotifier {
     catalog = _editorialBase?.editorialOverlay(updates);
     _emit();
   }
+
   QuranMedia? _media;
   Future<ReligiousActivityController>? _activity;
   Future<ReligiousActivityController> get activity =>
@@ -108,6 +135,20 @@ class ReligiousController extends ChangeNotifier {
     try {
       catalog = initialCatalog ?? await ReligiousCatalog.load();
       _bundledCatalog = catalog;
+      final managedCache = quran.preferences!.getString(
+        'haq.managed-content.v1',
+      );
+      if (managedCache != null) {
+        try {
+          managedContent = ManagedAppContent.parse(
+            managedCache,
+            quran.repository!,
+          );
+          managedContent!.activateAudio();
+        } catch (_) {
+          /* Keep bundled content on corrupt cache. */
+        }
+      }
       if (_disposed) return;
       final cached = quran.preferences!.getString('religious.catalog.v1');
       if (initialCatalog == null && cached != null) {
@@ -125,6 +166,7 @@ class ReligiousController extends ChangeNotifier {
       quran.account.addListener(_accountChanged);
       _listening = true;
       await _changeOwner();
+      if (initialCatalog == null) unawaited(refreshManagedContent());
     } catch (_) {
       error = 'تعذّر تحميل المحتوى؛ أعد المحاولة';
     }
@@ -342,6 +384,7 @@ class ReligiousController extends ChangeNotifier {
     updateError = null;
     _emit();
     try {
+      await refreshManagedContent(silent: silent);
       final manifest =
           (await dio.get<Map<String, dynamic>>('/manifest')).data!['data']
               as Map;

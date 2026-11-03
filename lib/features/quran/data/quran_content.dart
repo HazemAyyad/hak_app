@@ -10,12 +10,27 @@ import 'package:path_provider/path_provider.dart';
 import 'quran_repository.dart';
 import 'haq_api.dart';
 import 'bundled_mushaf.dart';
+import '../../admin/data/managed_audio.dart';
 
-const tafsirSources = <int, String>{
+const _bundledTafsirSources = <int, String>{
   91: 'تفسير السعدي',
   15: 'تفسير الطبري',
   14: 'تفسير ابن كثير',
   90: 'تفسير القرطبي',
+};
+Map<int, String> get tafsirSources => {
+  ..._bundledTafsirSources,
+  for (final row in ManagedReferenceRegistry.tafsirs)
+    int.parse(row['id'] as String): row['title'] as String,
+};
+Map<int, String> availableTafsirSources(int selected) => {
+  for (final entry in tafsirSources.entries)
+    if (entry.key == selected ||
+        ManagedReferenceRegistry.tafsirs.isEmpty ||
+        ManagedReferenceRegistry.tafsirs.any(
+          (row) => row['id'] == '${entry.key}' && row['published'] == true,
+        ))
+      entry.key: entry.value,
 };
 
 class MushafWord {

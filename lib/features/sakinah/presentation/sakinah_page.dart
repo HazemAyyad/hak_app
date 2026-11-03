@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../app_appearance.dart';
 import '../../../navigation/more_page.dart';
 import '../../quran/data/quran_sync.dart' show operationId;
@@ -16,6 +18,26 @@ import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 
 part 'sakinah_session_page.dart';
+
+String _managedSakinahText(
+  ReligiousController controller,
+  int index,
+  String field,
+  String fallback,
+) =>
+    controller.managedContent?.sakinah[sakinahPaths[index]]?[field]
+        as String? ??
+    fallback;
+List<String> _managedSakinahList(
+  ReligiousController controller,
+  int index,
+  String field,
+  List<dynamic> fallback,
+) => controller.managedContent?.sakinah[sakinahPaths[index]]?[field] is List
+    ? List<String>.from(
+        controller.managedContent!.sakinah[sakinahPaths[index]]![field] as List,
+      )
+    : fallback.cast<String>();
 
 String _sNumber(BuildContext context, num value) =>
     LocalizationScope.maybeOf(context)?.formats.number(value) ??
@@ -122,7 +144,14 @@ class _SakinahPageState extends State<SakinahPage> {
                           ),
                         ),
                         title: Text(
-                          context.sakinahLabel(sakinahNames[i]),
+                          context.sakinahLabel(
+                            _managedSakinahText(
+                              widget.controller,
+                              i,
+                              'name',
+                              sakinahNames[i],
+                            ),
+                          ),
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -130,7 +159,14 @@ class _SakinahPageState extends State<SakinahPage> {
                           ),
                         ),
                         subtitle: Text(
-                          context.sakinahLabel('اختر النمط والمدة ثم ابدأ'),
+                          context.sakinahLabel(
+                            _managedSakinahText(
+                              widget.controller,
+                              i,
+                              'tagline',
+                              'اختر النمط والمدة ثم ابدأ',
+                            ),
+                          ),
                           style: TextStyle(
                             fontSize: 12,
                             color: AppPalette.of(context).muted,
@@ -281,14 +317,12 @@ class _SakinahSetupState extends State<_SakinahSetup> {
   void initState() {
     super.initState();
     try {
-      final data =
-          jsonDecode(
-                widget.controller.quran.preferences!.getString(
-                      'sakinah.settings.${widget.scope}',
-                    ) ??
-                    '{}',
-              )
-              as Map;
+      final data = jsonDecode(
+        widget.controller.quran.preferences!.getString(
+              'sakinah.settings.${widget.scope}',
+            ) ??
+            '{}',
+      ) as Map;
       final pattern = data['pattern'] as int? ?? 0,
           minutes = data['minutes'] as int? ?? 1;
       final custom = List<int>.from(data['custom'] as List? ?? [4, 0, 4, 0]);
@@ -363,8 +397,22 @@ class _SakinahSetupState extends State<_SakinahSetup> {
 
   @override
   Widget build(BuildContext context) => _SakinahLayout(
-    title: context.sakinahLabel(sakinahNames[widget.path]),
-    subtitle: context.sakinahLabel('اختر إيقاعك وخذ لحظة هادئة'),
+    title: context.sakinahLabel(
+      _managedSakinahText(
+        widget.controller,
+        widget.path,
+        'name',
+        sakinahNames[widget.path],
+      ),
+    ),
+    subtitle: context.sakinahLabel(
+      _managedSakinahText(
+        widget.controller,
+        widget.path,
+        'tagline',
+        'اختر إيقاعك وخذ لحظة هادئة',
+      ),
+    ),
     children: [
       RadioGroup<int>(
         groupValue: _pattern,

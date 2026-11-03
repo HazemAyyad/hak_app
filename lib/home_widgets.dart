@@ -690,7 +690,14 @@ class ReadingCard extends StatelessWidget {
 }
 
 class DailyVerseCard extends StatelessWidget {
-  const DailyVerseCard({super.key, this.onTafsir});
+  const DailyVerseCard({
+    super.key,
+    this.onTafsir,
+    this.selectedVerse,
+    this.surahName,
+  });
+  final QuranVerse? selectedVerse;
+  final String? surahName;
   final VoidCallback? onTafsir;
   static const verse =
       'وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مِنْ أَمْرِهِ يُسْرًا';
@@ -734,7 +741,7 @@ class DailyVerseCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 9),
                 Text(
-                  '$verse ﴿٤﴾',
+                  '${selectedVerse?.text ?? verse} ﴿${selectedVerse?.ayah.toString() ?? '٤'}﴾',
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.right,
                   style: TextStyle(
@@ -746,7 +753,9 @@ class DailyVerseCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  context.homeLabel('سورة الطلاق - الآية 4'),
+                  selectedVerse == null || selectedVerse!.key == '65:4'
+                      ? context.homeLabel('سورة الطلاق - الآية 4')
+                      : '${surahName ?? ''} — ${selectedVerse!.ayah}',
                   style: _homeText(context, 10, color: palette.tealHeading),
                 ),
                 const SizedBox(height: 9),

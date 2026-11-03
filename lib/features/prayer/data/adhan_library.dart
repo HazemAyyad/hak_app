@@ -62,7 +62,7 @@ class AdhanLibrary extends ChangeNotifier {
              ),
            ),
        audio = audio ?? NativeAdhanPreview(),
-       catalog = List.unmodifiable(catalog ?? allAdhanVoices);
+       _catalog = catalog == null ? null : List.unmodifiable(catalog);
   final Dio dio;
   final Future<Directory> Function()? directory;
   final AdhanPreviewAudio audio;
@@ -70,7 +70,8 @@ class AdhanLibrary extends ChangeNotifier {
   final Future<bool> Function(String id, String path, String? shortPath)?
   preparePair;
   final Future<ByteData> Function(String asset)? assetLoader;
-  final List<AdhanVoice> catalog;
+  final List<AdhanVoice>? _catalog;
+  List<AdhanVoice> get catalog => _catalog ?? List.unmodifiable(allAdhanVoices);
   AdhanVoice? _voice(String id) => catalog.where((v) => v.id == id).firstOrNull;
   final Future<void> Function()? beforePlay;
   final downloaded = <String>{};

@@ -1,4 +1,5 @@
 import '../../quran/data/haq_api.dart';
+import '../../admin/data/managed_audio.dart';
 
 part 'adhan_catalog.dart';
 part 'nusuk_adhan_catalog.dart';
@@ -105,11 +106,34 @@ const legacyAdhanVoices = [
 
 // Keep historical recording identities readable after replacing the selectable
 // catalogue. A new recording must never reuse an older recording's identifier.
-const adhanVoices = nusukAdhanVoices;
+List<AdhanVoice> get adhanVoices => [
+  ...nusukAdhanVoices,
+  for (final row in ManagedAudioRegistry.entries)
+    if (row['type'] == 'adhan' && row['published'] == true)
+      AdhanVoice(
+        'managed-${row['id']}',
+        row['title'] as String,
+        row['url'] as String,
+        source: row['source'] as String,
+        sourceUrl: row['source_url'] as String,
+      ),
+];
 
 Iterable<AdhanVoice> get allAdhanVoices sync* {
   final seen = <String>{};
-  for (final voice in [...adhanVoices, ...legacyAdhanVoices]) {
+  for (final voice in [
+    ...adhanVoices,
+    ...legacyAdhanVoices,
+    for (final row in ManagedAudioRegistry.entries)
+      if (row['type'] == 'adhan')
+        AdhanVoice(
+          'managed-${row['id']}',
+          row['title'] as String,
+          row['url'] as String,
+          source: row['source'] as String,
+          sourceUrl: row['source_url'] as String,
+        ),
+  ]) {
     if (seen.add(voice.id)) yield voice;
   }
 }

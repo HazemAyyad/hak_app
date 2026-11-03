@@ -7,6 +7,20 @@ import '../../account/data/app_session.dart';
 import 'admin_sources_page.dart';
 import 'admin_translation_exchange_page.dart';
 import 'admin_hadith_sources_page.dart';
+import 'admin_workspace_page.dart';
+
+const _workspacePermissionLabels = {
+  'publications.manage': 'تحرير رسائل وقصص حق',
+  'publications.publish': 'نشر رسائل وقصص حق',
+  'community.manage': 'إدارة حلقات الذكر',
+  'community.moderate': 'مراجعة المجتمع والبلاغات',
+  'library.manage': 'إدارة المكتبة الدينية الأصلية',
+  'catalogs.manage': 'إدارة الأذكار وسكينة والرئيسية والصوتيات',
+  'catalogs.review': 'مراجعة إصدارات المحتوى العام',
+  'catalogs.publish': 'نشر إصدارات المحتوى العام',
+  'services.manage': 'إدارة الخدمات والاشتراكات',
+  'accounts.manage': 'عرض حسابات التطبيق',
+};
 
 String adminError(Object error) {
   if (error is DioException) {
@@ -25,14 +39,21 @@ String adminError(Object error) {
   return 'common.error';
 }
 
-class AdminPage extends StatefulWidget {
+class AdminPage extends StatelessWidget {
   const AdminPage({super.key, required this.session});
   final AppSession session;
   @override
-  State<AdminPage> createState() => _AdminPageState();
+  Widget build(BuildContext context) => AdminWorkspacePage(session: session);
 }
 
-class _AdminPageState extends State<AdminPage> {
+class AdminLanguagesPage extends StatefulWidget {
+  const AdminLanguagesPage({super.key, required this.session});
+  final AppSession session;
+  @override
+  State<AdminLanguagesPage> createState() => _AdminPageState();
+}
+
+class _AdminPageState extends State<AdminLanguagesPage> {
   List<Map<String, dynamic>>? _languages;
   String? _error;
   bool _busy = false;
@@ -852,7 +873,12 @@ class _AdminTeamPageState extends State<AdminTeamPage> {
                   ),
                   for (final permission in widget.session.permissions)
                     CheckboxListTile(
-                      title: Text(ctx.tr('permission.$permission')),
+                      title: Text(
+                        ctx.tr(
+                          'permission.$permission',
+                          fallback: _workspacePermissionLabels[permission],
+                        ),
+                      ),
                       value: permissions.contains(permission),
                       onChanged: (v) => update(() {
                         if (v == true) {

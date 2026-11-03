@@ -162,7 +162,70 @@ class _PrayerReminderRecordingsPageState
     } catch (_) {}
   }
 
-  Future<void> _import(PrayerName prayer) async {
+  Future<XFile> _downloadManagedRecording(
+    Map<String, dynamic> recording,
+  ) async {
+    final client = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 12),
+        receiveTimeout: const Duration(seconds: 30),
+      ),
+    );
+    try {
+      final response = await client.get<ResponseBody>(
+        recording['url'] as String,
+        options: Options(responseType: ResponseType.stream),
+      );
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in response.data!.stream) {
+        if (bytes.length + chunk.length > 4 * 1024 * 1024) {
+          throw const FormatException('Recording too large');
+        }
+        bytes.add(chunk);
+      }
+      return XFile.fromData(
+        bytes.takeBytes(),
+        name: 'haq-reminder.mp3',
+        mimeType: 'audio/mpeg',
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _chooseManagedRecording(PrayerName prayer) async {
+    final selected = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(
+              title: Text('تسجيلات حق المنشورة'),
+              subtitle: Text(
+                'يُحمّل التسجيل بعد اختياره ويصبح متاحًا دون اتصال.',
+              ),
+            ),
+            for (final row in ManagedAudioRegistry.entries.where(
+              (row) => row['type'] == 'reminder' && row['published'] == true,
+            ))
+              ListTile(
+                title: Text(row['title'] as String),
+                subtitle: Text(row['source'] as String),
+                onTap: () => Navigator.pop(ctx, row),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected != null && mounted) await _import(prayer, recording: selected);
+  }
+
+  Future<void> _import(
+    PrayerName prayer, {
+    Map<String, dynamic>? recording,
+  }) async {
     if (busy != null) return;
     final owner = widget.controller.scope;
     final importedVariant = widget.controller.reminderVariant;
@@ -172,15 +235,17 @@ class _PrayerReminderRecordingsPageState
     });
     File? temporary;
     try {
-      final file = await openFile(
-        acceptedTypeGroups: [
-          const XTypeGroup(
-            label: 'تسجيل بشري MP3',
-            extensions: ['mp3'],
-            mimeTypes: ['audio/mpeg'],
-          ),
-        ],
-      );
+      final file = recording != null
+          ? await _downloadManagedRecording(recording)
+          : await openFile(
+              acceptedTypeGroups: [
+                const XTypeGroup(
+                  label: 'تسجيل بشري MP3',
+                  extensions: ['mp3'],
+                  mimeTypes: ['audio/mpeg'],
+                ),
+              ],
+            );
       if (file == null ||
           !mounted ||
           owner != widget.controller.scope ||
@@ -478,6 +543,18 @@ class _PrayerReminderRecordingsPageState
                                         ? null
                                         : () => _import(prayer),
                                   ),
+                            if (ManagedAudioRegistry.entries.any(
+                              (row) =>
+                                  row['type'] == 'reminder' &&
+                                  row['published'] == true,
+                            ))
+                              TextButton.icon(
+                                onPressed: busy != null || saving
+                                    ? null
+                                    : () => _chooseManagedRecording(prayer),
+                                icon: const Icon(Icons.library_music_outlined),
+                                label: const Text('مكتبة حق'),
+                              ),
                           ],
                         ),
                       ],

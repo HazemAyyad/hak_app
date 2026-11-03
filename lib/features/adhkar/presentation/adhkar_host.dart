@@ -72,13 +72,20 @@ class AdhkarSectionPageState extends State<AdhkarSectionPage> {
     });
   }
 
-  Future<AdhkarRepository> get source => _source ??=
-      (widget.initialRepository ?? widget.controller.initialAdhkarCatalog) !=
-          null
-      ? Future.value(
-          widget.initialRepository ?? widget.controller.initialAdhkarCatalog!,
-        )
-      : AdhkarRepository.load(widget.controller.quran.repository!);
+  Future<AdhkarRepository> get source =>
+      widget.initialRepository == null &&
+          widget.controller.initialAdhkarCatalog == null &&
+          widget.controller.managedContent != null
+      ? Future.value(widget.controller.managedContent!.adhkar)
+      : _source ??=
+            (widget.initialRepository ??
+                    widget.controller.initialAdhkarCatalog) !=
+                null
+            ? Future.value(
+                widget.initialRepository ??
+                    widget.controller.initialAdhkarCatalog!,
+              )
+            : AdhkarRepository.load(widget.controller.quran.repository!);
   @override
   void initState() {
     super.initState();
@@ -296,7 +303,10 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
     return ColoredBox(
       color: colors.background,
       child: ListenableBuilder(
-        listenable: host.widget.controller.quran,
+        listenable: Listenable.merge([
+          host.widget.controller.quran,
+          host.widget.controller,
+        ]),
         builder: (context, _) => host.widget.controller.quran.repository == null
             ? Center(child: CircularProgressIndicator())
             : FutureBuilder<AdhkarRepository>(

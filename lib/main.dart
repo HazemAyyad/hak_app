@@ -307,6 +307,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   PublicPushController? _publicPush;
   late final AppSession _appSession;
   int _adminRedirectedRevision = -1;
+  Timer? _dailyCardTimer;
+  void _armDailyCardClock() {
+    _dailyCardTimer?.cancel();
+    final now = DateTime.now();
+    _dailyCardTimer = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now) +
+          const Duration(seconds: 1),
+      () {
+        if (!mounted) return;
+        setState(() {});
+        _armDailyCardClock();
+      },
+    );
+  }
 
   void _accountSessionChanged() {
     if (!mounted ||
@@ -365,6 +379,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ..addListener(_accountSessionChanged);
     _religious =
         widget.religiousController ?? ReligiousController(quran: _quran);
+    _armDailyCardClock();
     _assistant = AssistantController(_quran);
     if (_quran.repository == null) {
       _quran.load().then((_) {
@@ -481,8 +496,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _dailyCardTimer?.cancel();
     _prayer?.setForeground(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
+      _armDailyCardClock();
+      setState(() {});
       unawaited(
         LocalizationScope.maybeOf(context)?.refresh() ?? Future<void>.value(),
       );
@@ -495,6 +513,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _dailyCardTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _appSession.removeListener(_accountSessionChanged);
     _appSession.dispose();
@@ -671,8 +690,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
   }
 
+  String get _dailyVerseKey {
+    final now = DateTime.now();
+    final date =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    return _religious.managedContent?.daily
+                .where((row) => row['date'] == date && row['published'] == true)
+                .firstOrNull?['verse_key']
+            as String? ??
+        '65:4';
+  }
+
   void _openDailyTafsir() {
-    final verse = _quran.repository?.byKey['65:4'];
+    final verse = _quran.repository?.byKey[_dailyVerseKey];
     if (verse == null) return;
     _openQuran();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -979,7 +1009,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               onContinue: () => _openQuran(resume: true),
             ),
             SizedBox(height: 14),
-            DailyVerseCard(onTafsir: _openDailyTafsir),
+            ListenableBuilder(
+              listenable: _religious,
+              builder: (context, _) => DailyVerseCard(
+                onTafsir: _openDailyTafsir,
+                selectedVerse: _dailyVerseKey == '65:4'
+                    ? null
+                    : _quran.repository?.byKey[_dailyVerseKey],
+                surahName: _quran.repository
+                    ?.surah(int.parse(_dailyVerseKey.split(':').first))
+                    .name,
+              ),
+            ),
             SizedBox(height: 20),
             SectionHeader(
               title: context.homeLabel('رحلتك اليوم'),

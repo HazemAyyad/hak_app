@@ -354,15 +354,19 @@ class _QuranExplanationState extends State<QuranExplanation> {
               if (!meanings && _contentLocale == 'ar')
                 QSegments(
                   labels: [
-                    for (final entry in tafsirSources.entries)
+                    for (final entry in availableTafsirSources(source).entries)
                       context.tr(
                         'quran.tafsirSource.${entry.key}',
                         fallback: entry.value,
                       ),
                   ],
-                  selected: tafsirSources.keys.toList().indexOf(source),
+                  selected: availableTafsirSources(
+                    source,
+                  ).keys.toList().indexOf(source),
                   onSelect: (value) => setState(() {
-                    source = tafsirSources.keys.elementAt(value);
+                    source = availableTafsirSources(
+                      source,
+                    ).keys.elementAt(value);
                     _load();
                   }),
                 ),
