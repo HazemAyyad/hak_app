@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
+import 'core/localization/app_localization.dart';
 
 /// Placeholders stay visible for the lifetime of the actual content request.
 class AppLoadingSkeleton extends StatelessWidget {
   const AppLoadingSkeleton({
     super.key,
-    this.label = 'جارٍ تحميل المحتوى',
+    this.label,
     this.lines = 5,
     this.page = true,
   });
 
-  final String label;
+  final String? label;
   final int lines;
   final bool page;
 
@@ -25,27 +26,13 @@ class AppLoadingSkeleton extends StatelessWidget {
       ),
     );
     final content = Semantics(
-      label: label,
+      label: label ?? context.tr('common.loadingContent'),
       liveRegion: true,
       child: ExcludeSemantics(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: colors.primary,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: Text(label)),
-              ],
-            ),
-            const SizedBox(height: 20),
             if (page) ...[block(112), const SizedBox(height: 24)],
             for (var i = 0; i < lines; i++) ...[
               FractionallySizedBox(

@@ -81,6 +81,35 @@ void main() {
       expect(c.reminderJobs(), isEmpty);
     },
   );
+  test('custom angles and corrections feed the scheduled adhan', () async {
+    final custom = PrayerConfig(
+      location: hebron(),
+      method: PrayerMethod.custom,
+      customFajrAngle: 19.5,
+      customIshaAngle: 15,
+      customIshaInterval: 75,
+      adjustments: const {'isha': 5},
+      notifications: true,
+      enabledPrayers: const ['isha'],
+    );
+    expect(await c.save(custom), isTrue);
+    c.reloadBackup();
+    expect(c.config.method, PrayerMethod.custom);
+    expect(c.config.customFajrAngle, 19.5);
+    expect(c.config.customIshaAngle, 15);
+    final maghrib = c.today!.moments.firstWhere(
+      (m) => m.name == PrayerName.maghrib,
+    );
+    final isha = c.today!.moments.firstWhere((m) => m.name == PrayerName.isha);
+    expect(isha.time.difference(maghrib.time), const Duration(minutes: 80));
+    expect(
+      c
+          .reminderJobs()
+          .firstWhere((j) => j.at == isha.time.millisecondsSinceEpoch)
+          .route,
+      'prayer',
+    );
+  });
   test(
     'Raleigh reference fixture matches all six times, not implementation-derived guesses',
     () {
@@ -258,13 +287,14 @@ void main() {
           'lat': 31.53,
           'lng': 35.1,
           'accuracy': 40.0,
-          'zone': 'Asia/Hebron',
+          'zone': 'GMT+02:00',
           'measured': measured.millisecondsSinceEpoch,
         },
       );
       await c.locate();
       expect(c.config.location!.fromDevice, true);
       expect(c.config.location!.accuracy, 40);
+      expect(c.config.location!.zone, 'Asia/Hebron');
       expect(c.today, isNotNull);
       measured = now.subtract(const Duration(hours: 1));
       await c.locate();
@@ -357,7 +387,7 @@ void main() {
     },
   );
   test(
-    'heading rejects unreliable magnetic-only samples and smooths wraparound',
+    'heading preserves native samples across north and rejects magnetic-only readings',
     () async {
       final events = StreamController<dynamic>();
       final heading = HeadingController(readings: (_) => events.stream);
@@ -367,7 +397,7 @@ void main() {
       expect(heading.usable, true);
       events.add({'degrees': 1.0, 'accuracy': 3, 'trueNorth': true});
       await Future<void>.delayed(Duration.zero);
-      expect(heading.degrees, closeTo(359.5, .01));
+      expect(heading.degrees, 1);
       events.add({'degrees': 20.0, 'accuracy': 0, 'trueNorth': true});
       await Future<void>.delayed(Duration.zero);
       expect(heading.usable, false);

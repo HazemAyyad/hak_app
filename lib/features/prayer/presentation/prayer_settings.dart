@@ -1,7 +1,12 @@
 part of 'prayer_page.dart';
 
 class PrayerSettingsPage extends StatefulWidget {
-  const PrayerSettingsPage({super.key, required this.controller});
+  const PrayerSettingsPage({
+    super.key,
+    required this.controller,
+    this.initialLocationChoice,
+  });
+  final String? initialLocationChoice;
   final PrayerController controller;
   @override
   State<PrayerSettingsPage> createState() => _PrayerSettingsPageState();
@@ -11,7 +16,10 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
   final _form = GlobalKey<FormState>();
   final _label = TextEditingController(),
       _lat = TextEditingController(),
-      _lng = TextEditingController();
+      _lng = TextEditingController(),
+      _fajrAngle = TextEditingController(),
+      _ishaAngle = TextEditingController(),
+      _ishaInterval = TextEditingController();
   late PrayerConfig _draft;
   late String _scope;
   String _zone = 'Etc/UTC';
@@ -23,10 +31,23 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
     _scope = widget.controller.scope;
     _fill();
     widget.controller.addListener(_account);
+    if (widget.initialLocationChoice != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (widget.initialLocationChoice == 'device') {
+          unawaited(_locate(closeOnSuccess: true));
+        } else {
+          unawaited(_pickLocation(map: false, saveImmediately: true));
+        }
+      });
+    }
   }
 
   void _fill() {
     _draft = widget.controller.config;
+    _fajrAngle.text = _draft.customFajrAngle.toString();
+    _ishaAngle.text = _draft.customIshaAngle.toString();
+    _ishaInterval.text = _draft.customIshaInterval.toString();
     final place = _draft.location;
     _label.text = place?.label ?? '';
     _lat.text = place?.latitude.toString() ?? '';
@@ -47,7 +68,30 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
     }
   }
 
-  Future<void> _pickLocation({required bool map}) async {
+  Future<void> _locate({bool closeOnSuccess = false}) async {
+    final owner = _scope;
+    await widget.controller.locate();
+    if (!mounted || owner != _scope || widget.controller.error != null) return;
+    final place = widget.controller.config.location;
+    if (place == null) return;
+    setState(() => _fillPlace(place));
+    if (closeOnSuccess && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context);
+    }
+  }
+
+  void _fillPlace(PrayerLocation place) {
+    _draft = _draft.copyWith(location: place);
+    _label.text = place.label;
+    _lat.text = place.latitude.toString();
+    _lng.text = place.longitude.toString();
+    _zone = place.zone;
+  }
+
+  Future<void> _pickLocation({
+    required bool map,
+    bool saveImmediately = false,
+  }) async {
     final owner = _scope;
     final place = await Navigator.push<PrayerLocation>(
       context,
@@ -60,13 +104,18 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
       ),
     );
     if (!mounted || owner != _scope || place == null) return;
-    setState(() {
-      _draft = _draft.copyWith(location: place);
-      _label.text = place.label;
-      _lat.text = place.latitude.toString();
-      _lng.text = place.longitude.toString();
-      _zone = place.zone;
-    });
+    setState(() => _fillPlace(place));
+    if (saveImmediately) {
+      final saved = await widget.controller.save(
+        widget.controller.config.copyWith(location: place),
+      );
+      if (saved &&
+          mounted &&
+          owner == _scope &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
+    }
   }
 
   Future<void> _pickZone() async {
@@ -130,7 +179,9 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     if (_saving || !_form.currentState!.validate()) return;
-    if (_lat.text.isEmpty || _lng.text.isEmpty || _label.text.trim().isEmpty) {
+    final fields = [_lat.text.trim(), _lng.text.trim(), _label.text.trim()];
+    final hasLocation = fields.any((value) => value.isNotEmpty);
+    if (hasLocation && fields.any((value) => value.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -145,23 +196,34 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
     final owner = _scope;
     setState(() => _saving = true);
     try {
-      final place = PrayerLocation(
-        latitude: double.parse(_lat.text.trim()),
-        longitude: double.parse(_lng.text.trim()),
-        zone: _zone,
-        label: _label.text.trim(),
-      );
+      final place = hasLocation
+          ? PrayerLocation(
+              latitude: double.parse(_numericInput(_lat.text)),
+              longitude: double.parse(_numericInput(_lng.text)),
+              zone: _zone,
+              label: _label.text.trim(),
+            )
+          : null;
       final old = widget.controller.config.location;
       final keepGps =
           old != null &&
+          place != null &&
           old.latitude == place.latitude &&
           old.longitude == place.longitude &&
           old.zone == place.zone &&
           old.label == place.label;
+      final custom = _draft.method == PrayerMethod.custom;
       final saved = await widget.controller.save(
-        _draft.copyWith(location: keepGps ? old : place),
+        _draft.copyWith(
+          location: keepGps ? old : place,
+          clearLocation: !hasLocation,
+          customFajrAngle: custom ? _angle(_fajrAngle.text) : null,
+          customIshaAngle: custom ? _angle(_ishaAngle.text) : null,
+          customIshaInterval: custom ? _minutes(_ishaInterval.text) : null,
+        ),
       );
       if (mounted && owner == _scope && saved) {
+        _draft = widget.controller.config;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(context.prayerLabel('حُفظت إعدادات الصلاة'))),
         );
@@ -181,12 +243,107 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
     }
   }
 
+  String _numericInput(String value) =>
+      westernDigits(value.trim()).replaceAll(RegExp('[,٫]'), '.');
+
+  double? _angle(String value) => double.tryParse(_numericInput(value));
+  int? _minutes(String value) => int.tryParse(_numericInput(value));
+
+  Future<void> _editOffset(PrayerName prayer) async {
+    final owner = _scope;
+    final form = GlobalKey<FormState>();
+    var input = '${_draft.adjustments[prayer.name] ?? 0}';
+    final value = await showDialog<int>(
+      context: context,
+      builder: (context) {
+        _dialog = context;
+        return AlertDialog(
+          title: Text(prayer.displayLabel(context)),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              autofocus: true,
+              initialValue: input,
+              onChanged: (value) => input = value,
+              keyboardType: const TextInputType.numberWithOptions(signed: true),
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                labelText: context.prayerLabel('تصحيح المواقيت بالدقائق'),
+              ),
+              validator: (value) {
+                final minutes = _minutes(value ?? '');
+                return minutes != null && minutes.abs() <= 30
+                    ? null
+                    : context.tr('prayer.invalidOffset');
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.prayerLabel('إلغاء')),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate()) {
+                  Navigator.pop(context, _minutes(input));
+                }
+              },
+              child: Text(context.tr('prayer.applyOffset')),
+            ),
+          ],
+        );
+      },
+    );
+    _dialog = null;
+    if (!mounted || _scope != owner || value == null) return;
+    _setOffset(prayer, value);
+  }
+
+  void _setOffset(PrayerName prayer, int value) {
+    setState(
+      () => _draft = _draft.copyWith(
+        adjustments: {..._draft.adjustments, prayer.name: value.clamp(-30, 30)},
+      ),
+    );
+  }
+
+  Widget _calculationField(
+    TextEditingController controller,
+    String label, {
+    bool interval = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: TextFormField(
+      controller: controller,
+      keyboardType: TextInputType.numberWithOptions(decimal: !interval),
+      textDirection: TextDirection.ltr,
+      decoration: InputDecoration(labelText: context.tr(label)),
+      validator: (value) {
+        final text = value ?? '';
+        if (interval) {
+          final minutes = _minutes(text);
+          return minutes != null && minutes >= 0 && minutes <= 180
+              ? null
+              : context.tr('prayer.invalidIshaInterval');
+        }
+        final angle = _angle(text);
+        return angle != null && validPrayerAngle(angle)
+            ? null
+            : context.tr('prayer.invalidAngle');
+      },
+    ),
+  );
+
   @override
   void dispose() {
     widget.controller.removeListener(_account);
     _label.dispose();
     _lat.dispose();
     _lng.dispose();
+    _fajrAngle.dispose();
+    _ishaAngle.dispose();
+    _ishaInterval.dispose();
     super.dispose();
   }
 
@@ -243,17 +400,9 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
                               ),
                             const SizedBox(height: 10),
                             FilledButton.icon(
-                              onPressed: widget.controller.locating
+                              onPressed: widget.controller.locating || _saving
                                   ? null
-                                  : () async {
-                                      final owner = _scope;
-                                      await widget.controller.locate();
-                                      if (mounted &&
-                                          owner == _scope &&
-                                          widget.controller.error == null) {
-                                        setState(_fill);
-                                      }
-                                    },
+                                  : _locate,
                               icon: widget.controller.locating
                                   ? const SizedBox.square(
                                       dimension: 18,
@@ -276,6 +425,22 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
                                     : context.prayerLabel('تحديث موقع الجهاز'),
                               ),
                             ),
+                            if (widget.controller.locationErrorCode ==
+                                    'denied' ||
+                                widget.controller.locationErrorCode ==
+                                    'disabled')
+                              TextButton(
+                                onPressed:
+                                    widget.controller.locationErrorCode ==
+                                            'disabled' &&
+                                        defaultTargetPlatform ==
+                                            TargetPlatform.android
+                                    ? _locate
+                                    : widget.controller.openSettings,
+                                child: Text(
+                                  context.tr('prayer.openLocationSettings'),
+                                ),
+                              ),
                             if (widget.controller.locationNotice
                                 case final notice?)
                               Text(
@@ -295,7 +460,13 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
                               ),
                             ),
                             TextButton(
-                              onPressed: widget.controller.openSettings,
+                              onPressed:
+                                  widget.controller.locationErrorCode ==
+                                          'disabled' &&
+                                      defaultTargetPlatform ==
+                                          TargetPlatform.android
+                                  ? _locate
+                                  : widget.controller.openSettings,
                               child: Text(
                                 context.prayerLabel(
                                   'فتح أذونات الموقع في الجهاز',
@@ -427,9 +598,7 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
                                       labelText: context.prayerLabel(entry.$2),
                                     ),
                                     validator: (value) {
-                                      final n = double.tryParse(
-                                        value?.trim() ?? '',
-                                      );
+                                      final n = _angle(value ?? '');
                                       return n == null ||
                                               !n.isFinite ||
                                               n.abs() > entry.$3
@@ -504,6 +673,17 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
                                 }
                               },
                             ),
+                            if (_draft.method == PrayerMethod.custom) ...[
+                              _calculationField(_fajrAngle, 'prayer.fajrAngle'),
+                              _calculationField(_ishaAngle, 'prayer.ishaAngle'),
+                              _calculationField(
+                                _ishaInterval,
+                                'prayer.ishaInterval',
+                                interval: true,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(context.tr('prayer.ishaIntervalHelp')),
+                            ],
                             SwitchListTile(
                               contentPadding: EdgeInsets.zero,
                               title: Text(
@@ -587,28 +767,19 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
                                         'prayer': prayer.displayLabel(context),
                                       },
                                     ),
-                                    onPressed: () => setState(
-                                      () => _draft = _draft.copyWith(
-                                        adjustments: {
-                                          ..._draft.adjustments,
-                                          prayer.name:
-                                              ((_draft.adjustments[prayer
-                                                              .name] ??
-                                                          0) -
-                                                      1)
-                                                  .clamp(-30, 30),
-                                        },
-                                      ),
+                                    onPressed: () => _setOffset(
+                                      prayer,
+                                      (_draft.adjustments[prayer.name] ?? 0) -
+                                          1,
                                     ),
                                     icon: const Icon(
                                       Icons.remove_circle_outline,
                                     ),
                                   ),
-                                  SizedBox(
-                                    width: 42,
+                                  TextButton(
+                                    onPressed: () => _editOffset(prayer),
                                     child: Text(
                                       '${_draft.adjustments[prayer.name] ?? 0}',
-                                      textAlign: TextAlign.center,
                                     ),
                                   ),
                                   IconButton(
@@ -618,18 +789,10 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
                                         'prayer': prayer.displayLabel(context),
                                       },
                                     ),
-                                    onPressed: () => setState(
-                                      () => _draft = _draft.copyWith(
-                                        adjustments: {
-                                          ..._draft.adjustments,
-                                          prayer.name:
-                                              ((_draft.adjustments[prayer
-                                                              .name] ??
-                                                          0) +
-                                                      1)
-                                                  .clamp(-30, 30),
-                                        },
-                                      ),
+                                    onPressed: () => _setOffset(
+                                      prayer,
+                                      (_draft.adjustments[prayer.name] ?? 0) +
+                                          1,
                                     ),
                                     icon: const Icon(Icons.add_circle_outline),
                                   ),
@@ -639,7 +802,9 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
                         ),
                       ),
                       FilledButton.icon(
-                        onPressed: _saving ? null : _save,
+                        onPressed: _saving || widget.controller.locating
+                            ? null
+                            : _save,
                         icon: const Icon(Icons.check),
                         label: Text(
                           _saving

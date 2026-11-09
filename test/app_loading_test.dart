@@ -84,7 +84,8 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 2));
     expect(find.byType(AppLoadingSkeleton), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('جارٍ تحميل صفحة المصحف'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

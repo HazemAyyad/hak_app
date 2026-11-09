@@ -13,11 +13,10 @@ class AppExperienceController extends ChangeNotifier {
   final Map<String, List<Route<dynamic>>> _routes = {};
   final Map<QuranMedia, VoidCallback> _listeners = {};
   String surface = 'home';
-  bool transitioning = false, collapsed = false, bottomBarVisible = true;
+  bool collapsed = false, bottomBarVisible = true;
   bool dockOnLeft = false;
   bool _disposed = false, _queued = false, _asking = false;
   int _popups = 0;
-  Timer? _transitionTimer;
   QuranMedia? _media;
   int? _session;
   Object? _origin;
@@ -114,23 +113,12 @@ class AppExperienceController extends ChangeNotifier {
   void changeSurface(String value) {
     if (value == surface) return;
     surface = value;
-    transition();
+    _update();
   }
 
   void setBottomBarVisible(bool visible) {
     if (bottomBarVisible == visible) return;
     bottomBarVisible = visible;
-    _update();
-  }
-
-  void transition() {
-    transitioning = true;
-    _transitionTimer?.cancel();
-    // Feedback accompanies the animation; it never postpones navigation.
-    _transitionTimer = Timer(const Duration(milliseconds: 280), () {
-      transitioning = false;
-      _update();
-    });
     _update();
   }
 
@@ -196,7 +184,6 @@ class AppExperienceController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _transitionTimer?.cancel();
     for (final entry in _listeners.entries) {
       entry.key.removeListener(entry.value);
     }
@@ -221,7 +208,6 @@ class _AppNavigatorObserver extends NavigatorObserver {
     if (route is! PageRoute) return;
     if (previousRoute == null) pages.clear();
     pages.add(route);
-    if (previousRoute != null) controller.transition();
     controller._update();
   }
 
@@ -233,7 +219,7 @@ class _AppNavigatorObserver extends NavigatorObserver {
     }
     if (route is! PageRoute) return;
     pages.remove(route);
-    controller.transition();
+    controller._update();
   }
 
   @override
@@ -256,7 +242,7 @@ class _AppNavigatorObserver extends NavigatorObserver {
       } else {
         pages.removeAt(index);
       }
-      controller.transition();
+      controller._update();
     }
   }
 }
@@ -378,45 +364,6 @@ class _AppExperienceOverlayState extends State<AppExperienceOverlay> {
           child: Stack(
             children: [
               widget.child,
-              if (widget.controller.transitioning)
-                Positioned(
-                  top: MediaQuery.paddingOf(context).top + 8,
-                  left: 24,
-                  right: 24,
-                  child: IgnorePointer(
-                    child: Semantics(
-                      label: context.tr('navigation.loading'),
-                      liveRegion: true,
-                      child: Material(
-                        key: ValueKey('app-navigation-loader'),
-                        elevation: 4,
-                        borderRadius: BorderRadius.circular(16),
-                        color: Theme.of(context).colorScheme.surface,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              SizedBox.square(
-                                dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                              SizedBox(width: 12),
-                              Flexible(
-                                child: Text(context.tr('navigation.opening')),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               if (widget.controller.showDock)
                 Positioned(
                   left: 10,

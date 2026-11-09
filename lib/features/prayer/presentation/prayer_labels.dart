@@ -22,7 +22,9 @@ extension PrayerNameInterfaceLabel on PrayerName {
 }
 
 extension PrayerMethodInterfaceLabel on PrayerMethod {
-  String displayLabel(BuildContext context) => context.prayerLabel(label);
+  String displayLabel(BuildContext context) => this == PrayerMethod.custom
+      ? context.tr('prayer.customMethod')
+      : context.prayerLabel(label);
 }
 
 extension PrayerDialectInterfaceLabel on PrayerReminderDialect {

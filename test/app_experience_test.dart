@@ -269,21 +269,20 @@ void main() {
     },
   );
 
-  testWidgets('nested routes and root settings both show navigation feedback', (
+  testWidgets('nested routes and root settings open without a loading banner', (
     tester,
   ) async {
     await pump(tester);
     await tester.tap(find.text('الانتقال'));
     await tester.pump();
     await tester.pump();
-    expect(find.byKey(const ValueKey('app-navigation-loader')), findsOneWidget);
-    await capture(tester, 'navigation-loader');
+    expect(find.byKey(const ValueKey('app-navigation-loader')), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('صفحة ثانية'), findsOneWidget);
     nested.currentState!.pop();
     await tester.pump();
     await tester.pump();
-    expect(find.byKey(const ValueKey('app-navigation-loader')), findsOneWidget);
+    expect(find.byKey(const ValueKey('app-navigation-loader')), findsNothing);
     await tester.pumpAndSettle();
     controller.navigatorKey.currentState!.push(
       MaterialPageRoute<void>(
@@ -292,7 +291,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.byKey(const ValueKey('app-navigation-loader')), findsOneWidget);
+    expect(find.byKey(const ValueKey('app-navigation-loader')), findsNothing);
     await tester.pumpAndSettle();
     expect(controller.hasBottomBar, isFalse);
   });

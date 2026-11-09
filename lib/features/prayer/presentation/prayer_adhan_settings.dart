@@ -80,6 +80,50 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
     }
   }
 
+  bool get _notificationPermission =>
+      (device['adhanAllowed'] ?? device['allowed']) == true;
+
+  bool _permissionMissing(PrayerConfig config) =>
+      !_notificationPermission ||
+      (device['platform'] == 'android' &&
+          (device['exact'] != true ||
+              (config.showAdhanScreen && device['fullScreen'] != true)));
+
+  Future<void> _setupPermissions() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final android = device['platform'] == 'android';
+      final steps = {
+        'notifications': 'allowed',
+        if (android) 'exact': 'exact',
+        if (android && c.config.showAdhanScreen) 'fullScreen': 'fullScreen',
+      };
+      for (final step in steps.entries) {
+        if (!mounted) return;
+        bool granted() => step.key == 'notifications'
+            ? _notificationPermission
+            : device[step.value] == true;
+        if (granted()) continue;
+        await AdhanLibrary.bridge.invokeMethod<void>(
+          'requestAdhanPermission',
+          step.key,
+        );
+        if (!mounted) return;
+        await _status();
+        if (!granted()) break;
+      }
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('prayer.permissionSetupError'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _testPrayer(String kind) async {
     if (busy || !kDebugMode) return;
     final owner = c.scope;
@@ -103,6 +147,8 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
         'kind': kind,
         'voice': voice,
         'variant': c.reminderVariant,
+        'stopAdhanOnFlip': c.config.stopAdhanOnFlip,
+        'stopAdhanOnKey': c.config.stopAdhanOnKey,
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -195,30 +241,27 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                                 : (v) =>
                                       _save(config.copyWith(notifications: v)),
                           ),
-                          if (device['allowed'] == true)
+                          if (device.isNotEmpty && _permissionMissing(config))
                             ListTile(
-                              leading: Icon(Icons.check_circle_outline),
-                              title: Text(
-                                context.prayerLabel('إذن الإشعارات مفعّل'),
-                              ),
-                            )
-                          else
-                            TextButton.icon(
-                              key: const ValueKey(
-                                'adhan-notification-permission',
-                              ),
-                              icon: const Icon(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(
                                 Icons.notifications_active_outlined,
                               ),
-                              label: Text(
-                                context.prayerLabel('السماح بإشعارات الصلاة'),
+                              title: Text(
+                                context.tr('prayer.setupPermissions'),
                               ),
-                              onPressed: () async {
-                                await AdhanLibrary.bridge.invokeMethod<void>(
-                                  'requestPermission',
-                                );
-                                await _status();
-                              },
+                              subtitle: Text(
+                                context.tr('prayer.permissionSetupHelp'),
+                              ),
+                              onTap: busy ? null : _setupPermissions,
+                            )
+                          else if (device.isNotEmpty)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.check_circle_outline),
+                              title: Text(
+                                context.tr('prayer.permissionsReady'),
+                              ),
                             ),
                           if (kDebugMode && device['platform'] == 'android')
                             Wrap(
@@ -335,16 +378,31 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                                     config.copyWith(showAdhanScreen: v),
                                   ),
                           ),
-                          if (device['platform'] == 'android' &&
-                              config.showAdhanScreen &&
-                              device['fullScreen'] != true)
-                            TextButton(
-                              onPressed: () => AdhanLibrary.bridge
-                                  .invokeMethod<void>('fullScreenPermission'),
-                              child: Text(
-                                context.prayerLabel('السماح بالشاشة الكاملة'),
-                              ),
+                          if (device['platform'] == 'android') ...[
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(context.tr('prayer.stopAdhanOnFlip')),
+                              value: config.stopAdhanOnFlip,
+                              onChanged: busy
+                                  ? null
+                                  : (value) => _save(
+                                      config.copyWith(stopAdhanOnFlip: value),
+                                    ),
                             ),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(context.tr('prayer.stopAdhanOnKey')),
+                              subtitle: Text(
+                                context.tr('prayer.stopAdhanOnKeyHelp'),
+                              ),
+                              value: config.stopAdhanOnKey,
+                              onChanged: busy
+                                  ? null
+                                  : (value) => _save(
+                                      config.copyWith(stopAdhanOnKey: value),
+                                    ),
+                            ),
+                          ],
                           if ([
                             'xiaomi',
                             'redmi',
@@ -367,15 +425,6 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                               ),
                               onTap: () => AdhanLibrary.bridge
                                   .invokeMethod<void>('vendorAlarmPermissions'),
-                            ),
-                          if (device['platform'] == 'android' &&
-                              device['exact'] != true)
-                            TextButton(
-                              onPressed: () => AdhanLibrary.bridge
-                                  .invokeMethod<void>('exactAlarmPermission'),
-                              child: Text(
-                                context.prayerLabel('السماح بالتنبيه الدقيق'),
-                              ),
                             ),
                           OutlinedButton.icon(
                             onPressed: () async {

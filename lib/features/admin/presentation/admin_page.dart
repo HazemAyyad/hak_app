@@ -1,3 +1,4 @@
+import '../../../app_loading.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
@@ -265,7 +266,7 @@ class _AdminPageState extends State<AdminLanguagesPage> {
                 ),
               ),
             if (_languages == null && _error == null)
-              const Center(child: CircularProgressIndicator()),
+              const AppLoadingSkeleton(page: false),
             for (final language in _languages ?? <Map<String, dynamic>>[])
               Card(
                 child: ListTile(

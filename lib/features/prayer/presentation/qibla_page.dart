@@ -69,7 +69,7 @@ class _QiblaPageState extends State<QiblaPage>
           qiblaBearing(_place!),
           _heading.degrees!,
         ).abs();
-        next = error <= (_aligned ? 8 : 5);
+        next = error <= 10;
       }
     } catch (_) {
       /* Direction is undefined very close to the Kaaba. */
@@ -159,6 +159,14 @@ class _QiblaPageState extends State<QiblaPage>
           final difference = show
               ? headingDifference(bearing, _heading.degrees!)
               : null;
+          final guidance = switch (difference) {
+            null => null,
+            _ when _aligned => context.tr('prayer.qiblaFacing'),
+            < -90 => context.tr('prayer.qiblaTurnLeft'),
+            < 0 => context.tr('prayer.qiblaTurnSlightlyLeft'),
+            > 90 => context.tr('prayer.qiblaTurnRight'),
+            _ => context.tr('prayer.qiblaTurnSlightlyRight'),
+          };
           final local = place == null
               ? c.now
               : tz.TZDateTime.from(c.now, place.timeZone);
@@ -231,66 +239,43 @@ class _QiblaPageState extends State<QiblaPage>
                             child: QiblaDial(
                               angle: difference,
                               aligned: show && _aligned,
+                              guidance: guidance,
                             ),
                           ),
-                          AnimatedContainer(
-                            duration: MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : const Duration(milliseconds: 240),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: show && _aligned ? p.paleTeal : p.notice,
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: Text(
-                              show
-                                  ? _aligned
-                                        ? context.prayerLabel('استقبل القبلة')
-                                        : context.tr(
-                                            'prayer.turn',
-                                            args: {
-                                              'direction': context.tr(
-                                                difference! > 0
-                                                    ? 'prayer.right'
-                                                    : 'prayer.left',
-                                              ),
-                                              'degrees': difference
-                                                  .abs()
-                                                  .round(),
-                                            },
-                                          )
-                                  : place == null
-                                  ? context.prayerLabel(
-                                      'اختر موقعك أو اسمح بتحديده لعرض زاوية القبلة.',
-                                    )
-                                  : bearing == null
-                                  ? context.prayerLabel(
-                                      'الاتجاه غير محدد قرب الكعبة',
-                                    )
-                                  : (_heading.error == null
-                                            ? null
-                                            : context.prayerLabel(
-                                                _heading.error!,
-                                              )) ??
-                                        (!_heading.trueNorth
-                                            ? context.prayerLabel(
-                                                'نحتاج قراءة الشمال الحقيقي. تحقق من إذن الموقع وتوفر الحساس.',
-                                              )
-                                            : context.prayerLabel(
-                                                'الدقة منخفضة — حرّك الجهاز بشكل 8 بعيداً عن المعادن.',
-                                              )),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: show && _aligned
-                                    ? p.tealHeading
-                                    : p.heading,
-                                fontWeight: FontWeight.bold,
+                          if (!show)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              child: Text(
+                                place == null
+                                    ? context.prayerLabel(
+                                        'اختر موقعك أو اسمح بتحديده لعرض زاوية القبلة.',
+                                      )
+                                    : bearing == null
+                                    ? context.prayerLabel(
+                                        'الاتجاه غير محدد قرب الكعبة',
+                                      )
+                                    : (_heading.error == null
+                                              ? null
+                                              : context.prayerLabel(
+                                                  _heading.error!,
+                                                )) ??
+                                          (!_heading.trueNorth
+                                              ? context.prayerLabel(
+                                                  'نحتاج قراءة الشمال الحقيقي. تحقق من إذن الموقع وتوفر الحساس.',
+                                                )
+                                              : context.prayerLabel(
+                                                  'الدقة منخفضة — حرّك الجهاز بشكل 8 بعيداً عن المعادن.',
+                                                )),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: p.heading,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                          ),
                           if (place != null) ...[
                             const SizedBox(height: 18),
                             Wrap(

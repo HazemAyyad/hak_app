@@ -162,6 +162,18 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      const channel = MethodChannel('com.haqfoundation.haq_app/prayer');
+      var requestedLocation = false;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'status') {
+          return {'permission': false, 'enabled': false};
+        }
+        if (call.method == 'requestLocation') requestedLocation = true;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       final key = GlobalKey();
       await tester.pumpWidget(
         RepaintBoundary(
@@ -204,6 +216,13 @@ void main() {
       await tester.tap(find.text('ابدأ الآن'));
       await tester.pumpAndSettle();
       expect(find.byType(HomePage), findsOneWidget);
+      expect(find.text('حدّد موقعك للصلاة والقبلة'), findsOneWidget);
+      expect(find.text('استخدم موقع الجهاز'), findsOneWidget);
+      expect(find.text('اختر المدينة'), findsOneWidget);
+      expect(requestedLocation, isFalse);
+      await tester.tap(find.text('لاحقًا'));
+      await tester.pumpAndSettle();
+      expect(requestedLocation, isFalse);
       expect(appearance.preferences.getBool(StartupFlow.onboardingKey), isTrue);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
@@ -216,6 +235,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(HomePage), findsOneWidget);
       expect(find.byType(OnboardingScreen), findsNothing);
+      expect(find.text('حدّد موقعك للصلاة والقبلة'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       restored.dispose();
       expect(tester.takeException(), isNull);

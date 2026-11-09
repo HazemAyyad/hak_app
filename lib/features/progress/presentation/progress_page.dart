@@ -1,3 +1,4 @@
+import '../../../app_loading.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/localization/app_localization.dart';
@@ -132,7 +133,7 @@ class _ProgressPageState extends State<ProgressPage>
                         context.progressLabel('تعذّر فتح التقدم؛ أعد المحاولة'),
                       ),
                     )
-                  : const CircularProgressIndicator(),
+                  : const AppLoadingSkeleton(),
             ),
           );
         }

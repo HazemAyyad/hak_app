@@ -1,3 +1,4 @@
+import 'package:haq_app/app_loading.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -259,7 +260,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('الصلاحيات والخصوصية'));
         await settle(tester);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(AppLoadingSkeleton), findsOneWidget);
         expect(find.byType(NavigationBar), findsOneWidget);
         await tester.tap(
           find.descendant(

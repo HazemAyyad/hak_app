@@ -24,7 +24,11 @@ String _bundledArabicText(
   String? fallback,
   Map<String, Object> args,
 ) {
-  final value = fallback ?? _bundledInterface[key]?['ar'] as String? ?? key;
+  final value =
+      fallback ??
+      localInterfaceText(key, 'ar') ??
+      _bundledInterface[key]?['ar'] as String? ??
+      key;
   return formatInterfaceMessage(value, args);
 }
 
@@ -481,6 +485,7 @@ class AppLocalization extends ChangeNotifier {
         interfacePackages[code]?.strings[key] ??
         registry[key]?[code] ??
         registry[key]?['ar'] ??
+        localInterfaceText(key, code) ??
         fallback ??
         key;
     return formatInterfaceMessage(value, args);

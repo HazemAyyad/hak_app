@@ -7,7 +7,13 @@ import '../data/prayer_models.dart';
 /// Continuous angles keep 359 -> 0 on the one-degree path. A missing or stale
 /// sensor removes the pointer immediately instead of animating a fake result.
 class QiblaDial extends StatefulWidget {
-  const QiblaDial({super.key, required this.angle, this.aligned = false});
+  const QiblaDial({
+    super.key,
+    required this.angle,
+    this.aligned = false,
+    this.guidance,
+  });
+  final String? guidance;
   final double? angle;
   final bool aligned;
   @override
@@ -16,8 +22,8 @@ class QiblaDial extends StatefulWidget {
 
 class _QiblaDialState extends State<QiblaDial>
     with SingleTickerProviderStateMixin {
-  double _turn = 0;
   double _energy = 0;
+  double _turn = 0;
   late final _motion = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 650),
@@ -31,7 +37,8 @@ class _QiblaDialState extends State<QiblaDial>
   @override
   void didUpdateWidget(QiblaDial old) {
     super.didUpdateWidget(old);
-    if (widget.angle case final angle?) {
+    final angle = widget.angle;
+    if (angle != null) {
       final delta = headingDifference(angle, _turn);
       _turn = old.angle == null ? angle : _turn + delta;
       if (old.angle != null && delta.abs() > .5) {
@@ -53,37 +60,53 @@ class _QiblaDialState extends State<QiblaDial>
     final reduce = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       container: true,
+      explicitChildNodes: true,
       label: widget.angle == null
           ? context.prayerLabel('لا يوجد سهم اتجاه حي')
           : context.prayerLabel('اتجاه القبلة من قراءة الحساس'),
       value: widget.angle != null && widget.aligned
           ? context.prayerLabel('أنت تستقبل القبلة')
           : null,
-      child: AnimatedBuilder(
-        animation: _motion,
-        builder: (context, _) => TweenAnimationBuilder<double>(
-          tween: Tween(end: _turn),
-          duration: reduce || widget.angle == null
-              ? Duration.zero
-              : const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-          builder: (context, value, _) => AspectRatio(
-            aspectRatio: 1,
-            child: CustomPaint(
-              key: const ValueKey('qibla-dial'),
-              painter: QiblaDialPainter(
-                angle: widget.angle == null ? null : value,
-                aligned: widget.aligned,
-                teal: p.tealHeading,
-                gold: p.gold,
-                motion: reduce || widget.angle == null
-                    ? 0
-                    : _energy * (1 - _motion.value),
-                ink: p.heading,
-                surface: p.surface,
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedBuilder(
+              animation: _motion,
+              builder: (context, _) => CustomPaint(
+                key: const ValueKey('qibla-dial'),
+                painter: QiblaDialPainter(
+                  angle: widget.angle == null ? null : _turn,
+                  aligned: widget.aligned,
+                  teal: p.tealHeading,
+                  gold: p.gold,
+                  motion: reduce || widget.angle == null
+                      ? 0
+                      : _energy * (1 - _motion.value),
+                  ink: p.heading,
+                  surface: p.surface,
+                ),
               ),
             ),
-          ),
+            if (widget.angle != null && widget.guidance != null)
+              FractionallySizedBox(
+                alignment: const Alignment(0, .61),
+                widthFactor: .66,
+                heightFactor: .21,
+                child: Center(
+                  child: Text(
+                    widget.guidance!,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: TextStyle(
+                      color: widget.aligned ? p.tealHeading : p.heading,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -110,10 +133,32 @@ class QiblaDialPainter extends CustomPainter {
     final r = size.shortestSide * .405;
     final color = aligned ? teal : gold;
     final rect = Rect.fromCircle(center: center, radius: r);
-    // Faceted light follows the actual interpolated bearing. Movement briefly
+    // Faceted light follows the current bearing. Movement briefly
     // raises the glow; there is no autonomous rotating or pulsing compass.
     if (angle != null) {
       final turn = angle! * math.pi / 180;
+      if (aligned) {
+        final top = center.dy - r * 1.22;
+        final beam = Path()
+          ..moveTo(center.dx - r * .32, top)
+          ..lineTo(center.dx + r * .32, top)
+          ..lineTo(center.dx + r * .10, center.dy)
+          ..lineTo(center.dx - r * .10, center.dy)
+          ..close();
+        canvas.drawPath(
+          beam,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                teal.withValues(alpha: .30),
+                gold.withValues(alpha: .16),
+                teal.withValues(alpha: 0),
+              ],
+            ).createShader(Rect.fromLTRB(0, top, size.width, center.dy)),
+        );
+      }
       canvas.save();
       canvas.translate(center.dx, center.dy);
       canvas.rotate(turn * .18);
@@ -194,22 +239,24 @@ class QiblaDialPainter extends CustomPainter {
     );
     if (angle case final degrees?) {
       final a = degrees * math.pi / 180;
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        headingDifference(degrees, 0) * math.pi / 180,
-        false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..strokeCap = StrokeCap.round
-          ..color = color,
-      );
-      canvas.drawCircle(
-        center + Offset(math.sin(a) * r, -math.cos(a) * r),
-        6,
-        Paint()..color = color,
-      );
+      if (!aligned) {
+        canvas.drawArc(
+          rect,
+          -math.pi / 2,
+          headingDifference(degrees, 0) * math.pi / 180,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4
+            ..strokeCap = StrokeCap.round
+            ..color = color,
+        );
+        canvas.drawCircle(
+          center + Offset(math.sin(a) * r, -math.cos(a) * r),
+          6,
+          Paint()..color = color,
+        );
+      }
       canvas.save();
       canvas.translate(center.dx, center.dy - 4);
       canvas.rotate(a);

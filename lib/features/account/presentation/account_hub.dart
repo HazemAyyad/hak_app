@@ -1,3 +1,4 @@
+import '../../../app_loading.dart';
 import '../../../core/localization/ui_text.dart';
 import 'account_labels.dart';
 import 'dart:convert';
@@ -66,7 +67,7 @@ class AccountHubPage extends StatelessWidget {
                   );
                 }
                 if (!result.hasData) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const AppLoadingSkeleton();
                 }
                 return _AccountTools(
                   key: ValueKey(result.data!.scope),

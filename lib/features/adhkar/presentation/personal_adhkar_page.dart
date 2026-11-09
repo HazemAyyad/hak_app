@@ -195,7 +195,7 @@ class _PersonalAdhkarPageState extends State<_PersonalAdhkarPage> {
                           action: _changed,
                         ),
                       if (library == null && !snapshot.hasError)
-                        Center(child: CircularProgressIndicator()),
+                        const AppLoadingSkeleton(page: false),
                       if (library != null && !groups) ...[
                         TextField(
                           onChanged: (v) => setState(() => query = v),

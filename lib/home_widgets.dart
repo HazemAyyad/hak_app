@@ -741,7 +741,7 @@ class DailyVerseCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 9),
                 Text(
-                  '${selectedVerse?.text ?? verse} ﴿${selectedVerse?.ayah.toString() ?? '٤'}﴾',
+                  '${selectedVerse?.text ?? verse} ﴿${selectedVerse?.ayah.toString() ?? '4'}﴾',
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.right,
                   style: TextStyle(

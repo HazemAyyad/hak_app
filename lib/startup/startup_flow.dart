@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../app_experience.dart';
 import '../core/localization/app_localization.dart';
 import '../core/localization/language_page.dart';
 
@@ -28,7 +27,6 @@ class _StartupFlowState extends State<StartupFlow> {
 
   void _finishSplash() {
     if (!mounted || _stage != _StartupStage.splash) return;
-    AppExperienceScope.maybeOf(context)?.transition();
     setState(
       () =>
           _stage = widget.preferences.getBool(StartupFlow.onboardingKey) == true
@@ -47,7 +45,6 @@ class _StartupFlowState extends State<StartupFlow> {
     );
     if (!saved) throw StateError('Unable to save onboarding preference.');
     if (mounted) {
-      AppExperienceScope.maybeOf(context)?.transition();
       setState(() => _stage = _StartupStage.ready);
     }
   }

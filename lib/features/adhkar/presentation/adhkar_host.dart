@@ -1,3 +1,4 @@
+import '../../../app_loading.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -308,7 +309,7 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
           host.widget.controller,
         ]),
         builder: (context, _) => host.widget.controller.quran.repository == null
-            ? Center(child: CircularProgressIndicator())
+            ? const AppLoadingSkeleton()
             : FutureBuilder<AdhkarRepository>(
                 future: host.source,
                 builder: (context, snapshot) {
@@ -396,7 +397,7 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
                               ),
                             if (snapshot.connectionState !=
                                 ConnectionState.done)
-                              Center(child: CircularProgressIndicator()),
+                              const AppLoadingSkeleton(page: false),
                             if (repository != null && groups.isEmpty)
                               _notice(
                                 context,

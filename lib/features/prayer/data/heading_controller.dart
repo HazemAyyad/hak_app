@@ -40,11 +40,7 @@ class HeadingController extends ChangeNotifier {
             if (_disposed || event is! Map) return;
             final raw = event['degrees'];
             if (raw is! num || !raw.isFinite || raw < 0 || raw >= 360) return;
-            final next = raw.toDouble();
-            degrees = degrees == null
-                ? next
-                : (degrees! + headingDifference(next, degrees!) * .25 + 360) %
-                      360;
+            degrees = raw.toDouble();
             accuracy = event['accuracy'] is int ? event['accuracy'] as int : 0;
             trueNorth = event['trueNorth'] == true;
             error = null;

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../app_experience.dart';
 import '../core/localization/app_localization.dart';
 
 import '../app_appearance.dart';
@@ -125,7 +124,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   child: PageView(
                     controller: _pages,
                     onPageChanged: (index) {
-                      AppExperienceScope.maybeOf(context)?.transition();
                       setState(() => _index = index);
                     },
                     children: [

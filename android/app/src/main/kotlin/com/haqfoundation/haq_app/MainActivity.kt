@@ -87,7 +87,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (HaqAdhanService.current != null && event.action == KeyEvent.ACTION_DOWN) {
+        if (HaqAdhanService.current?.stopOnKeys == true && event.action == KeyEvent.ACTION_DOWN) {
             HaqAdhanService.stop(this)
             return true
         }
@@ -123,6 +123,16 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == HaqPrayerBridge.LOCATION_SETTINGS) {
+            super.onActivityResult(requestCode, resultCode, data)
+            prayerDevice?.locationSettingsResult()
+            return
+        }
+        if (requestCode == HaqRemindersBridge.ADHAN_PERMISSION_SETTINGS) {
+            super.onActivityResult(requestCode, resultCode, data)
+            reminders?.adhanSettingsResult()
+            return
+        }
         if (requestCode != 7144) { super.onActivityResult(requestCode, resultCode, data); return }
         val result = pendingImageResult ?: return
         val bytes = pendingImage

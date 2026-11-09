@@ -1,3 +1,4 @@
+import '../../../app_loading.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -163,7 +164,7 @@ class _TasbihPageState extends State<TasbihPage> {
                         ),
                       ),
                     )
-                  : const CircularProgressIndicator(),
+                  : const AppLoadingSkeleton(),
             ),
           );
         }
@@ -480,7 +481,7 @@ class _TasbihLibraryState extends State<_TasbihLibrary> {
                     }
                     if (!snapshot.hasData ||
                         snapshot.connectionState != ConnectionState.done) {
-                      return Center(child: CircularProgressIndicator());
+                      return const AppLoadingSkeleton();
                     }
                     return Column(
                       children: [

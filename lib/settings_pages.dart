@@ -1,3 +1,4 @@
+import 'app_loading.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -247,7 +248,7 @@ class _SettingsDetailPageState extends State<SettingsDetailPage> {
           if (_settings?.error case final error?)
             _NoticeBox('لم يكتمل الحفظ', error),
           if (_settings == null && widget.kind != SettingKind.appearance)
-            const CircularProgressIndicator()
+            const AppLoadingSkeleton(page: false)
           else
             _body(),
         ],

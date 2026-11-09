@@ -190,6 +190,7 @@ class _HaqAppState extends State<HaqApp> {
                     preferences: appearance.preferences,
                     child: HomePage(
                       onToggleTheme: _toggleTheme,
+                      offerPrayerLocation: true,
                       quranController: widget.quranController,
                       religiousController: widget.religiousController,
                       appSessionFactory: widget.appSessionFactory,
@@ -276,8 +277,10 @@ class HomePage extends StatefulWidget {
     this.quranController,
     this.religiousController,
     this.appSessionFactory,
+    this.offerPrayerLocation = false,
   });
 
+  final bool offerPrayerLocation;
   final VoidCallback onToggleTheme;
   final QuranController? quranController;
   final ReligiousController? religiousController;
@@ -618,6 +621,52 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     _prayer!.setInterfaceMessages(_interfaceMessages);
     if (mounted) setState(() {});
+    if (widget.offerPrayerLocation) unawaited(_offerPrayerLocation());
+  }
+
+  Future<void> _offerPrayerLocation() async {
+    const key = 'startup.prayerLocationOffered.v1';
+    final controller = _prayer!;
+    final prefs = controller.preferences;
+    final status = await controller.deviceStatus();
+    if (!mounted ||
+        status.isEmpty ||
+        prefs.getBool(key) == true ||
+        controller.config.location != null ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.tr('prayer.firstLocationTitle')),
+        content: Text(context.tr('prayer.firstLocationBody')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.tr('prayer.locationLater')),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, 'manual'),
+            child: Text(context.tr('prayer.chooseCity')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'device'),
+            child: Text(context.tr('prayer.useDeviceLocation')),
+          ),
+        ],
+      ),
+    );
+    await prefs.setBool(key, true);
+    if (!mounted || choice == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PrayerSettingsPage(
+          controller: controller,
+          initialLocationChoice: choice,
+        ),
+      ),
+    );
   }
 
   Future<void> _beforePrayerAudio() async {

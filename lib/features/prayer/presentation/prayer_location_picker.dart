@@ -1,3 +1,4 @@
+import '../../../app_loading.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 import 'prayer_labels.dart';
@@ -300,7 +301,7 @@ class _PrayerLocationPickerState extends State<PrayerLocationPicker> {
         ),
       Expanded(
         child: _loading
-            ? Center(child: CircularProgressIndicator())
+            ? const AppLoadingSkeleton()
             : _catalog == null
             ? Center(
                 child: TextButton.icon(

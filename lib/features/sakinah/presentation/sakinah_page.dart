@@ -1,3 +1,4 @@
+import '../../../app_loading.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -104,7 +105,7 @@ class _SakinahPageState extends State<SakinahPage> {
                         context.sakinahLabel('تعذّر فتح سكينة؛ أعد المحاولة'),
                       ),
                     )
-                  : const CircularProgressIndicator(),
+                  : const AppLoadingSkeleton(),
             ),
           );
         }
@@ -622,7 +623,7 @@ class _SakinahHistoryState extends State<_SakinahHistory> {
                   ),
                 ),
               if (!snapshot.hasData && !snapshot.hasError)
-                const Center(child: CircularProgressIndicator()),
+                const AppLoadingSkeleton(page: false),
               if (snapshot.hasData && sessions.isEmpty)
                 Text(context.sakinahLabel('لا توجد جلسات محفوظة بعد.')),
               for (final e in sessions)

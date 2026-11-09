@@ -160,7 +160,13 @@ private final class HaqReminderCenter {
           let id = String(name.dropFirst(10).dropLast(4))
           return id.range(of: "^reminder-[0-9a-f]{16}-((ar-eg|ar-gulf|en|pn-(current|old|intro|yarab|road|salaty|light|knock|wake))-)?(fajr|dhuhr|asr|maghrib|isha)$", options: .regularExpression) != nil ? id : nil
         }
-        result(["platform": "ios", "exact": false, "fullScreen": false, "reminderRecordings": recordings])
+        self.center.getNotificationSettings { state in
+          DispatchQueue.main.async {
+            result(["platform": "ios", "exact": false, "fullScreen": false,
+                    "adhanAllowed": state.authorizationStatus == .authorized && state.soundSetting == .enabled,
+                    "reminderRecordings": recordings])
+          }
+        }
       case "removePrayerReminder":
         guard let args = call.arguments as? [String: Any], let id = args["id"] as? String,
               id.range(of: "^reminder-[0-9a-f]{16}-((ar-eg|ar-gulf|en|pn-(current|old|intro|yarab|road|salaty|light|knock|wake))-)?(fajr|dhuhr|asr|maghrib|isha)$", options: .regularExpression) != nil else { result(false); return }
@@ -224,6 +230,22 @@ private final class HaqReminderCenter {
           content.userInfo = ["route": "messages", "scope": scope]
           let request = UNNotificationRequest(identifier: "haq-reminder:community", content: content, trigger: nil)
           self.center.add(request) { error in DispatchQueue.main.async { result(error == nil) } }
+          }
+        }
+      case "requestAdhanPermission":
+        self.center.getNotificationSettings { state in
+          DispatchQueue.main.async {
+            if state.authorizationStatus == .denied || state.authorizationStatus == .provisional ||
+                (state.authorizationStatus == .authorized && state.soundSetting != .enabled) {
+              if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+              result(nil)
+            } else {
+              self.center.requestAuthorization(options: [.alert, .sound, .badge]) { _, error in
+                DispatchQueue.main.async {
+                  result(error.map { FlutterError(code: "permission", message: $0.localizedDescription, details: nil) })
+                }
+              }
+            }
           }
         }
       case "requestPermission":
@@ -411,8 +433,6 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
       case "requestLocation":
         guard self.pending == nil else { result(FlutterError(code: "busy", message: "Location request pending", details: nil)); return }
         self.pending = result; self.requested = false
-        let work = DispatchWorkItem { [weak self] in self?.fail("timeout", "No recent location available") }
-        self.timeout = work; DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
         if !CLLocationManager.locationServicesEnabled() { self.fail("disabled", "Location services disabled") }
         else if CLLocationManager.authorizationStatus() == .notDetermined { self.manager.requestWhenInUseAuthorization() }
         else { self.authorized() }
@@ -463,16 +483,23 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
     let status = CLLocationManager.authorizationStatus()
     if status == .denied || status == .restricted { fail("denied", "Location permission denied") }
     else if (status == .authorizedWhenInUse || status == .authorizedAlways) && !requested {
-      requested = true; manager.requestLocation()
+      requested = true
+      let work = DispatchWorkItem { [weak self] in self?.fail("timeout", "No recent location available") }
+      timeout = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
+      manager.startUpdatingLocation()
     }
   }
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { authorized() }
   func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) { authorized() }
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard let result = pending else { return }
-    guard let location = locations.last, location.horizontalAccuracy >= 0, location.horizontalAccuracy <= 5000,
-          abs(location.timestamp.timeIntervalSinceNow) <= 300 else { fail("stale", "No accurate recent location"); return }
+    guard let location = locations.last(where: {
+      $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 5000 &&
+        abs($0.timestamp.timeIntervalSinceNow) <= 300
+    }) else { return }
     pending = nil; timeout?.cancel(); timeout = nil
+    if sink == nil { manager.stopUpdatingLocation() }
     var response: [String: Any] = ["lat": location.coordinate.latitude, "lng": location.coordinate.longitude,
             "accuracy": location.horizontalAccuracy, "measured": Int64(location.timestamp.timeIntervalSince1970 * 1000),
             "zone": TimeZone.current.identifier]
@@ -480,7 +507,10 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
     result(response)
   }
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-    if pending != nil { fail((error as? CLError)?.code == .denied ? "denied" : "location", "Location unavailable") }
+    guard pending != nil else { return }
+    let code = (error as? CLError)?.code
+    if code == .locationUnknown { return }
+    fail(code == .denied ? "denied" : "location", "Location unavailable")
   }
   private func fail(_ code: String, _ message: String) {
     let result = pending; pending = nil; timeout?.cancel(); timeout = nil

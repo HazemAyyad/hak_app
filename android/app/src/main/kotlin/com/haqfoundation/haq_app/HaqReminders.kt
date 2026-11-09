@@ -47,7 +47,6 @@ object HaqNativeText {
         return value
     }
     fun rtl(plan: JSONObject) = plan.optJSONObject("ui")?.optString("direction", "rtl") != "ltr"
-    fun locale(plan: JSONObject): Locale = Locale.forLanguageTag(plan.optJSONObject("ui")?.optString("locale", "ar") ?: "ar")
 }
 
 /** Persisted native plan survives the Flutter process and device reboot. No
@@ -87,7 +86,8 @@ object HaqReminders {
             "failed" to prefs(c).getBoolean("scheduleError", false))
     }
     /** Explicit debug-only test through the real persisted AlarmManager path. */
-    fun schedulePrayerTest(c:Context,kind:String,voice:String,variant:String):Long {
+    fun schedulePrayerTest(c: Context, kind: String, voice: String, variant: String,
+        stopOnFlip: Boolean = true, stopOnKey: Boolean = true): Long {
         require(c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         require(kind in listOf("adhan","reminderVoice") && HaqAdhanRules.voiceId(voice))
         require(HaqAdhanRules.reminderAsset(variant, "dhuhr") != null)
@@ -109,6 +109,7 @@ object HaqReminders {
             .put("body",HaqReminders.ui(c, "native.testPrayerBody", "اختبار حق على الجهاز — ليس موعد صلاة فعليًا")).put("route","prayer")
             .put("at",at).put("minute",0).put("alertMode",kind).put("voice",clip).put("reminderVariant",variant)
             .put("fullAdhan",true).put("showAdhanScreen",true).put("volume",100).put("iqamaMinutes",15)
+        if (kind == "adhan") job.put("stopAdhanOnFlip", stopOnFlip).put("stopAdhanOnKey", stopOnKey)
         kept.put(job);p.put("jobs",kept)
         check(prefs(c).edit().putString("plan",p.toString()).commit())
         schedule(c,job,at)
@@ -478,10 +479,13 @@ class HaqAdhanService : Service(), SensorEventListener {
     private var legacyFocus: AudioManager.OnAudioFocusChangeListener? = null
     private var activeId: String? = null
     private var faceDownSince = 0L
+    private var stopOnFlip = true
+    var stopOnKeys = true
+        private set
     private var registered = false
     private var wake: PowerManager.WakeLock? = null
     private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, intent: Intent) { if (intent.action == Intent.ACTION_SCREEN_OFF && !dhikrPlayback) stopSelf() }
+        override fun onReceive(c: Context, intent: Intent) { if (intent.action == Intent.ACTION_SCREEN_OFF && !dhikrPlayback && stopOnKeys) stopSelf() }
     }
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -566,6 +570,8 @@ class HaqAdhanService : Service(), SensorEventListener {
         }
         testPlayback = job.optBoolean("test")
         dhikrPlayback = dhikr != null
+        stopOnFlip = job.optBoolean("stopAdhanOnFlip", true)
+        stopOnKeys = job.optBoolean("stopAdhanOnKey", true)
         dhikrTotal = recordingFiles.size - 1
         current = this
         HaqReminders.channels(this)
@@ -581,7 +587,8 @@ class HaqAdhanService : Service(), SensorEventListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, if (dhikr != null) "haq_dhikr_alarm" else "haq_adhan_playback") else Notification.Builder(this)
         builder.setSmallIcon(R.drawable.ic_haq_reminder).setContentTitle(job.optString("title"))
-            .setContentText(HaqReminders.ui(this@HaqAdhanService, "native.stopHint", "المس للإيقاف، أو اقلب الهاتف على وجهه"))
+            .setContentText(if (stopOnFlip) HaqReminders.ui(this@HaqAdhanService, "native.stopHint", "المس للإيقاف، أو اقلب الهاتف على وجهه")
+                else HaqReminders.ui(this@HaqAdhanService, "native.stopAdhan", "إيقاف الأذان"))
             .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true).setContentIntent(if (humanReminder) HaqReminders.open(this, "prayer", p.optString("scope")) else screen).setDeleteIntent(stop)
             .addAction(Notification.Action.Builder(null, if(humanReminder || dhikr != null)HaqReminders.ui(this@HaqAdhanService, "native.stopAudio", "إيقاف الصوت") else HaqReminders.ui(this@HaqAdhanService, "native.stopAdhan", "إيقاف الأذان"), stop).build())
@@ -608,8 +615,12 @@ class HaqAdhanService : Service(), SensorEventListener {
             } else audioManager.requestAudioFocus(listener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { stopSelf(); return START_NOT_STICKY }
             wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "haq:adhan").apply { acquire(if(dhikrPlayback) 2700000 else 360000) }
-            sensor = getSystemService(SENSOR_SERVICE) as SensorManager
-            sensor?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sensor?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+            if (stopOnFlip) {
+                sensor = getSystemService(SENSOR_SERVICE) as SensorManager
+                sensor?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
+                    sensor?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+                }
+            }
             originalVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
             var managedVolume = false
             if (!humanReminder && job.optInt("volume", 100) > 0 && !audioManager.isVolumeFixed && getSystemService(NotificationManager::class.java).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
@@ -618,7 +629,7 @@ class HaqAdhanService : Service(), SensorEventListener {
             }
             playbackVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
             originalMusicVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-            volume = object : ContentObserver(handler) {
+            if (stopOnKeys) volume = object : ContentObserver(handler) {
                 override fun onChange(selfChange: Boolean) {
                     val now = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
                     if (now != playbackVolume || audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != originalMusicVolume) { traceStop("volume-change"); stopSelf() }
@@ -719,7 +730,7 @@ class HaqAdhanActivity : Activity() {
                 listening?.text = if(index == 0) HaqReminders.ui(this@HaqAdhanActivity, "native.dhikrCue", "نداء التذكير") else HaqReminders.ui(this@HaqAdhanActivity, "native.dhikrProgress", "القراءة الصوتية · المقطع {index} من {total}", "index" to index, "total" to total)
             }
             val remaining=((deadline-System.currentTimeMillis())/1000).coerceAtLeast(0)
-            countdown.text=if(remaining>0) HaqReminders.ui(this@HaqAdhanActivity, "native.iqama", "الإقامة بعد\n{time}", "time" to String.format(HaqNativeText.locale(HaqReminders.plan(this@HaqAdhanActivity)), "%02d:%02d", remaining/60, remaining%60)) else HaqReminders.ui(this@HaqAdhanActivity, "native.prayerTime", "حان وقت الصلاة")
+            countdown.text=if(remaining>0) HaqReminders.ui(this@HaqAdhanActivity, "native.iqama", "الإقامة بعد\n{time}", "time" to String.format(Locale.ROOT, "%02d:%02d", remaining/60, remaining%60)) else HaqReminders.ui(this@HaqAdhanActivity, "native.prayerTime", "حان وقت الصلاة")
             handler.postDelayed(this,1000)
         }
     }
@@ -830,11 +841,11 @@ class HaqAdhanActivity : Activity() {
     }
     private fun stop() { HaqAdhanService.stop(this);finish() }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean {
-        if (!HaqDhikrRules.stopOnKey(dhikr != null, event.keyCode)) return super.dispatchKeyEvent(event)
+        if (HaqAdhanService.current?.stopOnKeys != true || !HaqDhikrRules.stopOnKey(dhikr != null, event.keyCode)) return super.dispatchKeyEvent(event)
         if(event.action==KeyEvent.ACTION_DOWN)stop();return true
     }
-    @Deprecated("Deprecated in Android") override fun onBackPressed() { stop() }
-    override fun onUserLeaveHint() { super.onUserLeaveHint();if(dhikr == null)stop() else finish() }
+    @Deprecated("Deprecated in Android") override fun onBackPressed() { if (HaqAdhanService.current?.stopOnKeys == true) stop() else finish() }
+    override fun onUserLeaveHint() { super.onUserLeaveHint();if(dhikr == null && HaqAdhanService.current?.stopOnKeys == true)stop() else finish() }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null);pulse?.cancel();if(::photo.isInitialized)photo.animate().cancel();super.onDestroy() }
 }
 
@@ -978,6 +989,22 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
 }
 
 class HaqRemindersBridge(private val activity: MainActivity, private val channel: MethodChannel) {
+    companion object { const val ADHAN_PERMISSION_SETTINGS = 7353 }
+    private var pendingAdhanSettings: MethodChannel.Result? = null
+
+    @Suppress("DEPRECATION")
+    private fun openAdhanSettings(intent: Intent, result: MethodChannel.Result) {
+        check(pendingAdhanSettings == null)
+        activity.startActivityForResult(intent, ADHAN_PERMISSION_SETTINGS)
+        pendingAdhanSettings = result
+    }
+
+    fun adhanSettingsResult() {
+        val result = pendingAdhanSettings
+        pendingAdhanSettings = null
+        result?.success(null)
+    }
+
     private var pendingRoute: String? = null
     private var pendingNotificationPermission: MethodChannel.Result? = null
     init {
@@ -990,7 +1017,8 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                     "status" -> result.success(HaqReminders.status(activity))
                     "schedulePrayerTest" -> result.success(HaqReminders.schedulePrayerTest(activity,
                         call.argument<String>("kind") ?: "reminderVoice",call.argument<String>("voice") ?: "alafasy",
-                        call.argument<String>("variant") ?: "ar-ps"))
+                        call.argument<String>("variant") ?: "ar-ps",
+                        call.argument<Boolean>("stopAdhanOnFlip") ?: true, call.argument<Boolean>("stopAdhanOnKey") ?: true))
                     "scheduleReminderTest" -> result.success(HaqReminders.scheduleReminderTest(activity,
                         call.argument<String>("kind") ?: "morning", call.argument<Boolean>("recurring") == true))
                     "clearReminderTests" -> { HaqReminders.clearReminderTests(activity); result.success(null) }
@@ -1032,6 +1060,33 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                             check(shortTemp.renameTo(shortTarget))
                         }
                         result.success(true)
+                    }
+                    "requestAdhanPermission" -> {
+                        val packageUri = Uri.parse("package:${activity.packageName}")
+                        when (call.arguments as String) {
+                            "notifications" -> {
+                                val permission = Manifest.permission.POST_NOTIFICATIONS
+                                val prefs = HaqReminders.prefs(activity)
+                                if (HaqReminders.allowed(activity)) result.success(null)
+                                else if (Build.VERSION.SDK_INT >= 33 &&
+                                    activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED &&
+                                    (!prefs.getBoolean("requestedNotifications", false) ||
+                                        activity.shouldShowRequestPermissionRationale(permission))) {
+                                    check(pendingNotificationPermission == null)
+                                    prefs.edit().putBoolean("requestedNotifications", true).apply()
+                                    pendingNotificationPermission = result
+                                    activity.requestPermissions(arrayOf(permission), HaqReminders.NOTIFICATION_PERMISSION)
+                                } else openAdhanSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName), result)
+                            }
+                            "exact" -> if (Build.VERSION.SDK_INT >= 31) {
+                                openAdhanSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri), result)
+                            } else result.success(null)
+                            "fullScreen" -> if (Build.VERSION.SDK_INT >= 34) {
+                                openAdhanSettings(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, packageUri), result)
+                            } else result.success(null)
+                            else -> result.notImplemented()
+                        }
                     }
                     "exactAlarmPermission" -> {
                         if (Build.VERSION.SDK_INT >= 31) activity.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${activity.packageName}")))
@@ -1099,7 +1154,11 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
         pendingNotificationPermission?.success(null); pendingNotificationPermission = null
         channel.invokeMethod("permissionChanged", HaqReminders.status(activity))
     }
-    fun dispose() { pendingNotificationPermission?.success(null); pendingNotificationPermission = null }
+    fun dispose() {
+        pendingNotificationPermission?.success(null)
+        pendingNotificationPermission = null
+        adhanSettingsResult()
+    }
 
     fun capture(intent: Intent?, deliver: Boolean = true) {
         val route = intent?.getStringExtra("haqRoute") ?: return

@@ -74,8 +74,16 @@ void main() {
       await c.save(c.config.copyWith(reminderLanguage: 'en'));
       expect(c.reminderVariant, 'en');
       job = c.reminderJobs().firstWhere((j) => j.alertMode == 'reminderVoice');
-      expect(job.title, contains('Fajr prayer'));
+      expect(job.title, contains('الفجر'));
       expect(job.voice, endsWith('-en-fajr'));
+      c.setAppLanguage('en');
+      expect(
+        c
+            .reminderJobs()
+            .firstWhere((j) => j.alertMode == 'reminderVoice')
+            .title,
+        contains('Fajr prayer'),
+      );
       await c.save(
         c.config.copyWith(
           reminderLanguage: 'auto',
@@ -106,13 +114,19 @@ void main() {
         ..remove('defaultAlert')
         ..remove('adhanVolume')
         ..remove('showAdhanScreen')
+        ..remove('stopAdhanOnFlip')
+        ..remove('stopAdhanOnKey')
         ..remove('iqamaMinutes');
       final old = PrayerConfig.fromJson(legacy);
       expect(old.adhanVolume, 100);
       expect(old.iqamaMinutes, 15);
+      expect(old.stopAdhanOnFlip, isTrue);
+      expect(old.stopAdhanOnKey, isTrue);
       final config = old.copyWith(
         adhanVolume: 70,
         showAdhanScreen: false,
+        stopAdhanOnFlip: false,
+        stopAdhanOnKey: false,
         iqamaMinutes: 20,
         defaultAlert: const PrayerAlert(
           mode: PrayerAlertMode.adhan,
@@ -157,6 +171,8 @@ void main() {
       final audio = jobs.firstWhere((j) => j.alertMode == 'adhan');
       expect(audio.toJson()['volume'], 70);
       expect(audio.toJson()['showAdhanScreen'], false);
+      expect(audio.toJson()['stopAdhanOnFlip'], false);
+      expect(audio.toJson()['stopAdhanOnKey'], false);
       expect(audio.toJson()['iqamaMinutes'], 20);
       expect(
         jobs.firstWhere((j) => j.alertMode == 'reminderVoice').voice,

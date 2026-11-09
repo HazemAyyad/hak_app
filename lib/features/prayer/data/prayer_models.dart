@@ -94,7 +94,8 @@ enum PrayerMethod {
   dubai('دبي'),
   jordan('الأردن'),
   kuwait('الكويت'),
-  moonsighting('لجنة رؤية الهلال');
+  moonsighting('لجنة رؤية الهلال'),
+  custom('حساب مخصص');
 
   const PrayerMethod(this.label);
   final String label;
@@ -108,6 +109,11 @@ enum PrayerMethod {
     jordan => adhan.CalculationMethodParameters.jordan(),
     kuwait => adhan.CalculationMethodParameters.kuwait(),
     moonsighting => adhan.CalculationMethodParameters.moonsightingCommittee(),
+    custom => adhan.CalculationParameters(
+      method: adhan.CalculationMethod.other,
+      fajrAngle: 18,
+      ishaAngle: 17,
+    ),
   };
 }
 
@@ -187,10 +193,15 @@ class PrayerLocation {
   );
 }
 
+bool validPrayerAngle(double value) => value > 0 && value <= 30;
+
 class PrayerConfig {
   PrayerConfig({
     this.location,
     this.method = PrayerMethod.worldLeague,
+    this.customFajrAngle = 18,
+    this.customIshaAngle = 17,
+    this.customIshaInterval = 0,
     this.hanafi = false,
     this.highLatitude = 'recommended',
     Map<String, int> adjustments = const {},
@@ -199,6 +210,8 @@ class PrayerConfig {
     this.afterMinutes = 0,
     this.adhanVolume = 100,
     this.showAdhanScreen = true,
+    this.stopAdhanOnFlip = true,
+    this.stopAdhanOnKey = true,
     this.iqamaMinutes = 15,
     this.defaultAlert = const PrayerAlert(),
     this.reminderLanguage = 'auto',
@@ -215,7 +228,11 @@ class PrayerConfig {
   }) : alerts = Map.unmodifiable(alerts),
        adjustments = Map.unmodifiable(adjustments),
        enabledPrayers = List.unmodifiable(enabledPrayers) {
-    if (!['auto', 'ar', 'en'].contains(reminderLanguage) ||
+    if (!validPrayerAngle(customFajrAngle) ||
+        !validPrayerAngle(customIshaAngle) ||
+        customIshaInterval < 0 ||
+        customIshaInterval > 180 ||
+        !['auto', 'ar', 'en'].contains(reminderLanguage) ||
         iqamaMinutes < 0 ||
         iqamaMinutes > 60 ||
         adhanVolume < 0 ||
@@ -240,11 +257,13 @@ class PrayerConfig {
   }
   final PrayerLocation? location;
   final PrayerMethod method;
+  final double customFajrAngle, customIshaAngle;
+  final int customIshaInterval;
   final bool hanafi, notifications;
   final String highLatitude;
   final Map<String, int> adjustments;
   final int beforeMinutes, afterMinutes, adhanVolume, iqamaMinutes;
-  final bool showAdhanScreen;
+  final bool showAdhanScreen, stopAdhanOnFlip, stopAdhanOnKey;
   final PrayerAlert defaultAlert;
   final String reminderLanguage;
   final PrayerReminderDialect reminderDialect;
@@ -258,6 +277,9 @@ class PrayerConfig {
     PrayerLocation? location,
     bool clearLocation = false,
     PrayerMethod? method,
+    double? customFajrAngle,
+    double? customIshaAngle,
+    int? customIshaInterval,
     bool? hanafi,
     String? highLatitude,
     Map<String, int>? adjustments,
@@ -267,6 +289,8 @@ class PrayerConfig {
     int? adhanVolume,
     int? iqamaMinutes,
     bool? showAdhanScreen,
+    bool? stopAdhanOnFlip,
+    bool? stopAdhanOnKey,
     PrayerAlert? defaultAlert,
     String? reminderLanguage,
     PrayerReminderDialect? reminderDialect,
@@ -276,6 +300,9 @@ class PrayerConfig {
   }) => PrayerConfig(
     location: clearLocation ? null : location ?? this.location,
     method: method ?? this.method,
+    customFajrAngle: customFajrAngle ?? this.customFajrAngle,
+    customIshaAngle: customIshaAngle ?? this.customIshaAngle,
+    customIshaInterval: customIshaInterval ?? this.customIshaInterval,
     hanafi: hanafi ?? this.hanafi,
     highLatitude: highLatitude ?? this.highLatitude,
     adjustments: adjustments ?? this.adjustments,
@@ -285,6 +312,8 @@ class PrayerConfig {
     adhanVolume: adhanVolume ?? this.adhanVolume,
     iqamaMinutes: iqamaMinutes ?? this.iqamaMinutes,
     showAdhanScreen: showAdhanScreen ?? this.showAdhanScreen,
+    stopAdhanOnFlip: stopAdhanOnFlip ?? this.stopAdhanOnFlip,
+    stopAdhanOnKey: stopAdhanOnKey ?? this.stopAdhanOnKey,
     defaultAlert: defaultAlert ?? this.defaultAlert,
     reminderLanguage: reminderLanguage ?? this.reminderLanguage,
     reminderDialect: reminderDialect ?? this.reminderDialect,
@@ -295,6 +324,9 @@ class PrayerConfig {
   Map<String, Object?> toJson() => {
     'location': location?.toJson(),
     'method': method.name,
+    'customFajrAngle': customFajrAngle,
+    'customIshaAngle': customIshaAngle,
+    'customIshaInterval': customIshaInterval,
     'hanafi': hanafi,
     'highLatitude': highLatitude,
     'adjustments': adjustments,
@@ -304,6 +336,8 @@ class PrayerConfig {
     'adhanVolume': adhanVolume,
     'iqamaMinutes': iqamaMinutes,
     'showAdhanScreen': showAdhanScreen,
+    'stopAdhanOnFlip': stopAdhanOnFlip,
+    'stopAdhanOnKey': stopAdhanOnKey,
     'defaultAlert': defaultAlert.toJson(),
     'reminderLanguage': reminderLanguage,
     'reminderDialect': reminderDialect.name,
@@ -316,6 +350,9 @@ class PrayerConfig {
         ? null
         : PrayerLocation.fromJson(data['location'] as Map),
     method: PrayerMethod.values.byName(data['method'] as String),
+    customFajrAngle: (data['customFajrAngle'] as num?)?.toDouble() ?? 18,
+    customIshaAngle: (data['customIshaAngle'] as num?)?.toDouble() ?? 17,
+    customIshaInterval: data['customIshaInterval'] as int? ?? 0,
     hanafi: data['hanafi'] as bool,
     highLatitude: data['highLatitude'] as String,
     adjustments: Map<String, int>.from(data['adjustments'] as Map),
@@ -332,6 +369,8 @@ class PrayerConfig {
     adhanVolume: data['adhanVolume'] as int? ?? 100,
     iqamaMinutes: data['iqamaMinutes'] as int? ?? 15,
     showAdhanScreen: data['showAdhanScreen'] as bool? ?? true,
+    stopAdhanOnFlip: data['stopAdhanOnFlip'] as bool? ?? true,
+    stopAdhanOnKey: data['stopAdhanOnKey'] as bool? ?? true,
     defaultAlert: data['defaultAlert'] == null
         ? const PrayerAlert()
         : PrayerAlert.fromJson(data['defaultAlert'] as Map),
@@ -371,6 +410,11 @@ PrayerDay calculatePrayerDay(PrayerConfig config, DateTime instant) {
       'angle' => adhan.HighLatitudeRule.twilightAngle,
       _ => adhan.HighLatitudeRule.recommended(coordinates),
     };
+  if (config.method == PrayerMethod.custom) {
+    params.fajrAngle = config.customFajrAngle;
+    params.ishaAngle = config.customIshaAngle;
+    params.ishaInterval = config.customIshaInterval;
+  }
   for (final prayer in PrayerName.values) {
     params.adjustments[adhan.Prayer.values.byName(prayer.name)] =
         config.adjustments[prayer.name] ?? 0;

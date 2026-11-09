@@ -1008,7 +1008,7 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
                     );
                     if (file != null && mounted) {
                       if (await file.length() > 20 * 1024 * 1024) {
-                        setState(() => _error = 'حجم الملف يتجاوز ٢٠ ميغابايت');
+                        setState(() => _error = 'حجم الملف يتجاوز 20 ميغابايت');
                         return;
                       }
                       setState(() {

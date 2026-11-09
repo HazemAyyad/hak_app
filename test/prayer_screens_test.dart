@@ -169,18 +169,24 @@ void main() {
   }
 
   testWidgets(
-    'granted permission hides the request; live settings persist and preview fits the viewport',
+    'one permission action requests each missing grant in sequence and settings persist',
     (tester) async {
-      var allowed = false;
+      final granted = <String>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(AdhanLibrary.bridge, (call) async {
-            if (call.method == 'requestPermission') {
-              allowed = true;
+            if (call.method == 'requestAdhanPermission') {
+              granted.add(call.arguments as String);
               return null;
             }
-            if (call.method == 'status') return {'allowed': allowed};
+            if (call.method == 'status') {
+              return {'allowed': granted.contains('notifications')};
+            }
             if (call.method == 'adhanStatus') {
-              return {'platform': 'android', 'exact': true, 'fullScreen': true};
+              return {
+                'platform': 'android',
+                'exact': granted.contains('exact'),
+                'fullScreen': granted.contains('fullScreen'),
+              };
             }
             return null;
           });
@@ -189,18 +195,18 @@ void main() {
             .setMockMethodCallHandler(AdhanLibrary.bridge, null),
       );
       await pump(tester, PrayerAdhanSettingsPage(controller: c));
-      await tester.tap(
-        find.byKey(const ValueKey('adhan-notification-permission')),
-      );
+      await tester.tap(find.text('إعداد أذونات الأذان'));
       await settle(tester);
-      expect(
-        find.byKey(const ValueKey('adhan-notification-permission')),
-        findsNothing,
-      );
-      expect(find.text('إذن الإشعارات مفعّل'), findsOneWidget);
+      expect(granted, ['notifications', 'exact', 'fullScreen']);
+      expect(find.text('إعداد أذونات الأذان'), findsNothing);
+      expect(find.text('أذونات الأذان المطلوبة مفعّلة'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('adhan-master')));
       await settle(tester);
       expect(c.config.notifications, true);
+      await tap(tester, 'إيقاف الأذان عند قلب الهاتف على وجهه');
+      await tap(tester, 'إيقاف الأذان بأزرار الهاتف');
+      expect(c.config.stopAdhanOnFlip, isFalse);
+      expect(c.config.stopAdhanOnKey, isFalse);
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('adhan-enabled-fajr')),
         300,
@@ -655,6 +661,17 @@ void main() {
         find.bySemanticsLabel('اتجاه القبلة من قراءة الحساس'),
         findsOneWidget,
       );
+      final bearing = qiblaBearing(place());
+      stream.add({'degrees': bearing, 'accuracy': 3, 'trueNorth': true});
+      await settle(tester);
+      final dial = find.byKey(const ValueKey('qibla-dial'));
+      final guidance = find.text('استقبال القبلة');
+      expect(guidance, findsOneWidget);
+      expect(
+        tester.getCenter(guidance).dy,
+        greaterThan(tester.getCenter(dial).dy),
+      );
+      expect(tester.getRect(dial).contains(tester.getCenter(guidance)), isTrue);
       await capture(tester, 'qibla-reading');
       await tap(tester, 'إعدادات الأذان');
       expect(heading.degrees, isNull);

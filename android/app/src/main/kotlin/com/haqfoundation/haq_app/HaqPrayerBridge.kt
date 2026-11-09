@@ -16,25 +16,58 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 internal object HaqPrayerLocationPolicy {
-    fun providers(fine: Boolean, gps: Boolean, network: Boolean): List<String> = buildList {
+    fun providers(fine: Boolean, gps: Boolean, network: Boolean, fused: Boolean = false): List<String> = buildList {
         if (fine && gps) add(LocationManager.GPS_PROVIDER)
+        if (fused) add("fused")
         if (network) add(LocationManager.NETWORK_PROVIDER)
     }
     fun usable(hasAccuracy: Boolean, accuracy: Float, ageNanos: Long) =
         hasAccuracy && accuracy.isFinite() && accuracy in 0f..5000f && ageNanos in 0L..300000000000L
 }
 
+// Match the reference compass: filter each sensor sample and publish at 20 Hz.
+internal class HaqHeadingFilter {
+    private var filtered: Double? = null
+    private var lastEmit = 0L
+
+    fun reset() {
+        filtered = null
+        lastEmit = 0L
+    }
+
+    fun update(degrees: Double, now: Long): Double? {
+        val previous = filtered
+        if (previous == null) {
+            filtered = degrees
+            lastEmit = now
+            return degrees
+        }
+        val delta = (degrees - previous + 540) % 360 - 180
+        val publish = now - lastEmit >= 50
+        if (!publish && kotlin.math.abs(delta) < 0.3) return null
+        val next = (previous + delta * 0.01 + 360) % 360
+        filtered = next
+        if (!publish) return null
+        lastEmit = now
+        return next
+    }
+}
+
 /** Foreground-only location and real orientation. System place naming is used
  * after an explicit location request, without background location grants. */
 class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel, events: EventChannel) : SensorEventListener {
-    companion object { const val PERMISSION = 7351 }
+    companion object {
+        const val PERMISSION = 7351
+        const val LOCATION_SETTINGS = 7352
+    }
     private val locations = activity.getSystemService(LocationManager::class.java)
     private val sensors = activity.getSystemService(SensorManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val geocoderWorker = Executors.newSingleThreadExecutor()
     private var pending: MethodChannel.Result? = null
     private var requestRevision = 0L
-    private val cancellations = mutableListOf<CancellationSignal>()
+    private var openingLocationSettings = false
+    private var fallback: Location? = null
     private val listeners = mutableListOf<LocationListener>()
     private var sink: EventChannel.EventSink? = null
     private var declination = 0f
@@ -42,11 +75,20 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
     private var useVector = false
     private var gravity: FloatArray? = null
     private var magnetic: FloatArray? = null
-    private var lastEmit = 0L
-    private val timeout = Runnable { finishError("timeout", "No recent location available") }
+    private val headingFilter = HaqHeadingFilter()
+    private val headingMatrix = FloatArray(9)
+    private val headingDisplay = FloatArray(9)
+    private val headingAngles = FloatArray(3)
+    private var headingRotation = -1
+    private val timeout = Runnable {
+        val recent = fallback?.takeIf(::usable)
+        if (recent != null) accept(recent) else finishError("timeout", "No recent location available")
+    }
+    private val acceptFallback = Runnable { fallback?.takeIf(::usable)?.let(::accept) }
     private fun permission() = activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    private fun enabled() = locations.isProviderEnabled(LocationManager.GPS_PROVIDER) || locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    private fun enabled() = if (Build.VERSION.SDK_INT >= 28) locations.isLocationEnabled else
+        locations.isProviderEnabled(LocationManager.GPS_PROVIDER) || locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
     init {
         channel.setMethodCallHandler { call, result ->
             try {
@@ -59,9 +101,8 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
                         if (pending != null) { result.error("busy", "Location request pending", null); return@setMethodCallHandler }
                         pending = result
                         requestRevision++
-                        handler.postDelayed(timeout, 30000)
                         if (!permission()) activity.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), PERMISSION)
-                        else locate()
+                        else locate(offerSettings = true)
                     }
                     "settings" -> { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))); result.success(null) }
                     "reverseGeocode" -> {
@@ -90,22 +131,23 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
                     val lat = (args["lat"] as Number).toDouble(); val lng = (args["lng"] as Number).toDouble()
                     require(lat.isFinite() && lng.isFinite() && lat in -90.0..90.0 && lng in -180.0..180.0)
                     declination = GeomagneticField(lat.toFloat(), lng.toFloat(), 0f, System.currentTimeMillis()).declination
-                    val vector = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-                    useVector = vector != null
-                    if (vector != null) {
-                        if (!sensors.registerListener(this@HaqPrayerBridge, vector, SensorManager.SENSOR_DELAY_UI)) throw IllegalStateException()
-                    } else {
-                        val a = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: throw IllegalStateException()
-                        val m = sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) ?: throw IllegalStateException()
-                        if (!sensors.registerListener(this@HaqPrayerBridge, a, SensorManager.SENSOR_DELAY_UI) ||
-                            !sensors.registerListener(this@HaqPrayerBridge, m, SensorManager.SENSOR_DELAY_UI)) throw IllegalStateException()
+                    val a = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                    val m = sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+                    val pairRegistered = a != null && m != null &&
+                        sensors.registerListener(this@HaqPrayerBridge, a, SensorManager.SENSOR_DELAY_FASTEST) &&
+                        sensors.registerListener(this@HaqPrayerBridge, m, SensorManager.SENSOR_DELAY_FASTEST)
+                    useVector = !pairRegistered
+                    if (useVector) {
+                        sensors.unregisterListener(this@HaqPrayerBridge)
+                        val vector = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: throw IllegalStateException()
+                        if (!sensors.registerListener(this@HaqPrayerBridge, vector, SensorManager.SENSOR_DELAY_FASTEST)) throw IllegalStateException()
                     }
                 } catch (_: Exception) { events.error("sensor", "Heading sensor unavailable", null); stopHeading() }
             }
             override fun onCancel(arguments: Any?) { stopHeading() }
         })
     }
-    fun permissionResult() { if (pending != null) { if (permission()) locate() else finishError("denied", "Location permission denied") } }
+    fun permissionResult() { if (pending != null) { if (permission()) locate(offerSettings = true) else finishError("denied", "Location permission denied") } }
     private fun reverseGeocode(lat: Double, lng: Double, result: MethodChannel.Result) {
         if (!permission() || !Geocoder.isPresent()) { result.success(null); return }
         var completed = false
@@ -141,56 +183,73 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
             }
         } catch (_: Exception) { finish(null) }
     }
-    private fun locate() {
+    fun locationSettingsResult() {
+        if (!openingLocationSettings) return
+        openingLocationSettings = false
+        if (pending != null) locate(offerSettings = false)
+    }
+
+    private fun usable(location: Location) = HaqPrayerLocationPolicy.usable(
+        location.hasAccuracy(), location.accuracy,
+        SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
+    )
+
+    private fun locate(offerSettings: Boolean) {
         val revision = requestRevision
         try {
-            if (!enabled()) { finishError("disabled", "Location services disabled"); return }
+            if (!enabled()) {
+                if (offerSettings) {
+                    openingLocationSettings = true
+                    @Suppress("DEPRECATION")
+                    activity.startActivityForResult(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), LOCATION_SETTINGS)
+                } else finishError("disabled", "Location services disabled")
+                return
+            }
             val fine = activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            val providers = HaqPrayerLocationPolicy.providers(fine,
-                locations.isProviderEnabled(LocationManager.GPS_PROVIDER),
-                locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER))
-            if (providers.isEmpty()) { finishError("disabled", "Network location unavailable"); return }
-            val waiting = providers.toMutableSet()
-            fun completed(provider: String, location: Location?) {
-                if (revision != requestRevision) return
-                if (location != null && HaqPrayerLocationPolicy.usable(location.hasAccuracy(), location.accuracy,
-                        SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos)) {
+            val gps = fine && locations.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            val providers = HaqPrayerLocationPolicy.providers(fine, gps,
+                locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER),
+                "fused" in locations.allProviders && locations.isProviderEnabled("fused"))
+            if (providers.isEmpty()) {
+                if (!fine) finishError("denied", "Precise location is needed on this device")
+                else finishError("disabled", "Location providers unavailable")
+                return
+            }
+            fun receive(location: Location) {
+                if (revision != requestRevision || !usable(location)) return
+                if (!gps || location.accuracy <= 200f) {
                     accept(location)
-                } else {
-                    waiting.remove(provider)
-                    // A missing GPS fix must not discard a usable network fix, or vice versa.
-                    if (waiting.isEmpty()) finishError("stale", "No accurate recent location")
+                } else if (fallback == null || location.accuracy < fallback!!.accuracy) {
+                    if (fallback == null) handler.postDelayed(acceptFallback, 5000)
+                    fallback = location
                 }
             }
             for (provider in providers) {
-                if (revision != requestRevision) break
+                val callback = object : LocationListener {
+                    override fun onLocationChanged(location: Location) { receive(location) }
+                    override fun onProviderDisabled(provider: String) {}
+                    override fun onProviderEnabled(provider: String) {}
+                    @Deprecated("Legacy location callback")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                }
                 try {
-                    if (Build.VERSION.SDK_INT >= 30) {
-                        val signal = CancellationSignal(); cancellations.add(signal)
-                        locations.getCurrentLocation(provider, signal, activity.mainExecutor) { completed(provider, it) }
-                    } else {
-                        val callback = object : LocationListener {
-                            override fun onLocationChanged(location: Location) { completed(provider, location) }
-                            override fun onProviderDisabled(provider: String) { completed(provider, null) }
-                            override fun onProviderEnabled(provider: String) {}
-                            @Deprecated("Legacy location callback")
-                            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-                        }
-                        listeners.add(callback)
-                        @Suppress("DEPRECATION")
-                        locations.requestSingleUpdate(provider, callback, Looper.getMainLooper())
-                    }
-                } catch (_: Exception) { completed(provider, null) }
+                    locations.requestLocationUpdates(provider, 1000L, 0f, callback, Looper.getMainLooper())
+                    listeners.add(callback)
+                } catch (_: IllegalArgumentException) { }
+                catch (_: SecurityException) { }
             }
+            handler.postDelayed(timeout, 25000)
+            // Fresh cached fixes provide a fallback indoors without preventing a GPS fix.
+            fallback = providers.mapNotNull { provider ->
+                try { locations.getLastKnownLocation(provider)?.takeIf(::usable) }
+                catch (_: Exception) { null }
+            }.minByOrNull { it.accuracy }
+            if (fallback != null) handler.postDelayed(acceptFallback, if (listeners.isEmpty()) 0L else 5000L)
         } catch (_: SecurityException) { finishError("denied", "Location permission denied") }
         catch (_: Exception) { finishError("location", "Location unavailable") }
     }
-    private fun accept(location: Location?) {
+    private fun accept(location: Location) {
         val result = pending ?: return
-        if (location == null || !HaqPrayerLocationPolicy.usable(location.hasAccuracy(), location.accuracy,
-                SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos)) {
-            finishError("stale", "No accurate recent location"); return
-        }
         pending = null; requestRevision++; cleanupLocation()
         result.success(mapOf("lat" to location.latitude, "lng" to location.longitude, "accuracy" to location.accuracy.toDouble(),
             "measured" to location.time, "zone" to TimeZone.getDefault().id,
@@ -198,17 +257,18 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
     }
     private fun cleanupLocation() {
         handler.removeCallbacks(timeout)
-        val signals = cancellations.toList(); cancellations.clear()
+        handler.removeCallbacks(acceptFallback)
+        openingLocationSettings = false
+        fallback = null
         val callbacks = listeners.toList(); listeners.clear()
-        signals.forEach { it.cancel() }
-        callbacks.forEach { locations.removeUpdates(it) }
+        callbacks.forEach { try { locations.removeUpdates(it) } catch (_: SecurityException) {} }
     }
     private fun finishError(code: String, message: String) {
         val result = pending; pending = null; requestRevision++; cleanupLocation(); result?.error(code, message, null)
     }
     fun stopHeading() {
         sensors.unregisterListener(this); sink = null; gravity = null; magnetic = null
-        accuracy = SensorManager.SENSOR_STATUS_UNRELIABLE; lastEmit = 0
+        accuracy = SensorManager.SENSOR_STATUS_UNRELIABLE; headingFilter.reset(); headingRotation = -1
     }
     fun dispose() { stopHeading(); finishError("cancelled", "Activity closed"); geocoderWorker.shutdownNow() }
     override fun onAccuracyChanged(sensor: Sensor?, value: Int) {
@@ -217,28 +277,38 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
     override fun onSensorChanged(event: SensorEvent) {
         if (sink == null) return
         if (SystemClock.elapsedRealtimeNanos() - event.timestamp > 5000000000L) return
-        val matrix = FloatArray(9)
+        val matrix = headingMatrix
         if (useVector) { SensorManager.getRotationMatrixFromVector(matrix, event.values); accuracy = event.accuracy }
         else {
-            if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) gravity = event.values.clone()
-            if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) { magnetic = event.values.clone(); accuracy = event.accuracy }
+            if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+                val sample = gravity ?: FloatArray(3).also { gravity = it }
+                event.values.copyInto(sample, endIndex = 3)
+            }
+            if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
+                val sample = magnetic ?: FloatArray(3).also { magnetic = it }
+                event.values.copyInto(sample, endIndex = 3)
+                accuracy = event.accuracy
+            }
             val a = gravity ?: return; val m = magnetic ?: return
             if (!SensorManager.getRotationMatrix(matrix, null, a, m)) return
         }
         val now = SystemClock.elapsedRealtime()
-        if (now - lastEmit < 100) return
-        lastEmit = now
         @Suppress("DEPRECATION") val rotation = activity.windowManager.defaultDisplay.rotation
+        if (headingRotation != rotation) {
+            headingRotation = rotation
+            headingFilter.reset()
+        }
         val axes = when (rotation) {
             Surface.ROTATION_90 -> Pair(SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X)
             Surface.ROTATION_180 -> Pair(SensorManager.AXIS_MINUS_X, SensorManager.AXIS_MINUS_Y)
             Surface.ROTATION_270 -> Pair(SensorManager.AXIS_MINUS_Y, SensorManager.AXIS_X)
             else -> Pair(SensorManager.AXIS_X, SensorManager.AXIS_Y)
         }
-        val display = FloatArray(9)
+        val display = headingDisplay
         if (!SensorManager.remapCoordinateSystem(matrix, axes.first, axes.second, display)) return
-        val angles = SensorManager.getOrientation(display, FloatArray(3))
+        val angles = SensorManager.getOrientation(display, headingAngles)
         val degrees = ((Math.toDegrees(angles[0].toDouble()) + declination) % 360 + 360) % 360
-        sink?.success(mapOf("degrees" to degrees, "accuracy" to accuracy, "trueNorth" to true))
+        val filtered = headingFilter.update(degrees, now) ?: return
+        sink?.success(mapOf("degrees" to filtered, "accuracy" to accuracy, "trueNorth" to true))
     }
 }

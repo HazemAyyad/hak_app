@@ -19,13 +19,15 @@ class ReminderJob {
     this.fullAdhan = false,
     this.volume,
     this.showAdhanScreen,
+    this.stopAdhanOnFlip,
+    this.stopAdhanOnKey,
     this.iqamaMinutes,
     this.reminderVariant,
   });
   final String id, title, body, route;
   final int minute;
   final int? weekday, interval, at, volume, iqamaMinutes;
-  final bool? showAdhanScreen;
+  final bool? showAdhanScreen, stopAdhanOnFlip, stopAdhanOnKey;
   final String? start, end;
   final String? alertMode, voice, reminderVariant;
   final bool fullAdhan;
@@ -46,6 +48,8 @@ class ReminderJob {
     if (alertMode == 'adhan') 'fullAdhan': fullAdhan,
     'volume': ?volume,
     'showAdhanScreen': ?showAdhanScreen,
+    'stopAdhanOnFlip': ?stopAdhanOnFlip,
+    'stopAdhanOnKey': ?stopAdhanOnKey,
     'iqamaMinutes': ?iqamaMinutes,
   };
 }

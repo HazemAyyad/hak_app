@@ -1,3 +1,4 @@
+import '../../../app_loading.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -479,7 +480,7 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
                         if (c.loading)
                           const Padding(
                             padding: EdgeInsets.all(18),
-                            child: LinearProgressIndicator(),
+                            child: AppLoadingSkeleton(page: false),
                           ),
                         if (c.error != null)
                           _CommunityNotice(c.error!, onRetry: refresh),

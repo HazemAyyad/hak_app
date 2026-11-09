@@ -47,7 +47,7 @@ class _LoadReminderSettingsState extends State<_LoadReminderSettings> {
         section: widget.section,
         onDestinationSelected: widget.onDestinationSelected,
         child: snapshot.connectionState != ConnectionState.done
-            ? const Center(child: CircularProgressIndicator())
+            ? const AppLoadingSkeleton()
             : Column(
                 children: [
                   _NoticeBox(

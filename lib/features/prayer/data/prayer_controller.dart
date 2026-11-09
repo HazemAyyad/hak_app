@@ -44,7 +44,7 @@ class PrayerController extends ChangeNotifier {
   PrayerDay? today;
   PrayerMoment? upcoming;
   String? error, calculationError;
-  String? locationNotice;
+  String? locationNotice, locationErrorCode;
   bool locating = false,
       _disposed = false,
       _corrupt = false,
@@ -101,6 +101,7 @@ class PrayerController extends ChangeNotifier {
   void _restore() {
     error = null;
     locationNotice = null;
+    locationErrorCode = null;
     _corrupt = false;
     try {
       final raw = preferences.getString('prayer.config.v1.$scope');
@@ -229,6 +230,7 @@ class PrayerController extends ChangeNotifier {
           config = next;
           error = null;
           locationNotice = null;
+          locationErrorCode = null;
           _calculate();
           notifyListeners();
         }
@@ -252,6 +254,7 @@ class PrayerController extends ChangeNotifier {
     final request = ++_locationRequest;
     error = null;
     locationNotice = null;
+    locationErrorCode = null;
     notifyListeners();
     try {
       final raw = await channel.invokeMapMethod<String, dynamic>(
@@ -259,10 +262,16 @@ class PrayerController extends ChangeNotifier {
       );
       if (_disposed || scope != owner || revision != _revision) return;
       if (raw == null) throw StateError('No location');
+      final reportedZone = raw['zone'];
+      final deviceZone =
+          reportedZone is String &&
+              tz.timeZoneDatabase.locations.containsKey(reportedZone)
+          ? reportedZone
+          : null;
       final measured = PrayerLocation(
         latitude: (raw['lat'] as num).toDouble(),
         longitude: (raw['lng'] as num).toDouble(),
-        zone: raw['zone'] as String,
+        zone: deviceZone ?? 'Etc/UTC',
         label: 'موقع الجهاز',
         fromDevice: true,
         accuracy: (raw['accuracy'] as num).toDouble(),
@@ -349,7 +358,10 @@ class PrayerController extends ChangeNotifier {
       final place = PrayerLocation(
         latitude: measured.latitude,
         longitude: measured.longitude,
-        zone: zone ?? measured.zone,
+        zone:
+            zone ??
+            deviceZone ??
+            (throw const FormatException('Unknown time zone')),
         label: label.length > 100 ? label.substring(0, 100) : label,
         city: validNames || nearbyDistrict != null ? city : null,
         country: validNames || nearbyDistrict != null ? country : null,
@@ -374,6 +386,7 @@ class PrayerController extends ChangeNotifier {
       }
     } on PlatformException catch (e) {
       if (!_disposed && scope == owner && revision == _revision) {
+        locationErrorCode = e.code;
         error = switch (e.code) {
           'denied' =>
             'لم يُسمح بالموقع. يمكنك تحديده يدوياً أو فتح إعدادات الجهاز.',
@@ -510,6 +523,16 @@ class PrayerController extends ChangeNotifier {
                     ? reminderVariantFor(m.name, m.time)
                     : null,
                 showAdhanScreen: entry.key == 0 ? config.showAdhanScreen : null,
+                stopAdhanOnFlip:
+                    entry.key == 0 &&
+                        config.alert(m.name).mode == PrayerAlertMode.adhan
+                    ? config.stopAdhanOnFlip
+                    : null,
+                stopAdhanOnKey:
+                    entry.key == 0 &&
+                        config.alert(m.name).mode == PrayerAlertMode.adhan
+                    ? config.stopAdhanOnKey
+                    : null,
                 iqamaMinutes: entry.key == 0 ? config.iqamaMinutes : null,
                 alertMode: entry.key == 0
                     ? config.alert(m.name).mode.name

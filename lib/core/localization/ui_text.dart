@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'app_localization.dart';
+import 'locale_formats.dart';
 import 'bundled_localization.dart';
 import 'package:intl/intl.dart' show Bidi;
 
@@ -39,6 +40,6 @@ extension FixedInterfaceText on BuildContext {
       _interfaceLabel(original, 'community');
   String _interfaceLabel(String original, String namespace) {
     final key = _sourceKeys['$namespace\u0000$original'];
-    return key == null ? original : tr(key, fallback: original);
+    return key == null ? westernDigits(original) : tr(key, fallback: original);
   }
 }
