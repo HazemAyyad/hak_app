@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_appearance.dart';
 import 'navigation/app_bottom_navigation.dart';
 import 'navigation/app_section.dart';
+import 'navigation/settings_header.dart';
 import 'features/settings/data/app_settings.dart';
 import 'features/settings/data/reminder_controller.dart';
 import 'features/prayer/data/prayer_models.dart';
@@ -17,12 +18,6 @@ part 'settings_reminders.dart';
 part 'settings_dhikr_picker.dart';
 
 const _teal = Color(0xFF0A8B80);
-
-ThemeMode _themeMode(String label) => switch (label) {
-  'فاتح' => ThemeMode.light,
-  'داكن' => ThemeMode.dark,
-  _ => ThemeMode.system,
-};
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
@@ -47,7 +42,6 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _SettingsShell(
     title: 'إعدادات التطبيق',
-    subtitle: 'خصص تجربتك بما يناسبك',
     icon: Icons.settings_outlined,
     section: section,
     onDestinationSelected: onDestinationSelected,
@@ -237,7 +231,6 @@ class _SettingsDetailPageState extends State<SettingsDetailPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.reminders ?? _settings ?? const _EmptySettings(),
     builder: (context, _) => _SettingsShell(
-      compact: widget.kind == SettingKind.notifications,
       title: widget.kind.title,
       subtitle: widget.kind.subtitle,
       icon: widget.kind.icon,
@@ -321,267 +314,284 @@ class _SettingsDetailPageState extends State<SettingsDetailPage> {
     ],
   );
 
-  Widget _appearance() => Column(
-    children: [
-      _SectionTitle('لون التطبيق'),
-      _Panel(
-        child: LayoutBuilder(
-          builder: (context, constraints) => Wrap(
-            spacing: 8,
-            runSpacing: 8,
+  Widget _appearance() {
+    final appearance = AppearanceScope.of(context);
+    final palette = AppPalette.of(context);
+    final modes = [
+      (
+        context.settingsLabel('فاتح'),
+        ThemeMode.light,
+        null,
+        Icons.light_mode_outlined,
+        const Color(0xFFFFFCF7),
+        const Color(0xFF87651F),
+      ),
+      (
+        context.settingsLabel('داكن'),
+        ThemeMode.dark,
+        AppDarkStyle.original,
+        Icons.dark_mode_outlined,
+        const Color(0xFF132331),
+        const Color(0xFF89DAD0),
+      ),
+      (
+        context.tr('settings.blackMode', fallback: 'أسود'),
+        ThemeMode.dark,
+        AppDarkStyle.black,
+        Icons.dark_mode_outlined,
+        Colors.black,
+        Colors.white,
+      ),
+      (
+        context.settingsLabel('تلقائي'),
+        ThemeMode.system,
+        null,
+        Icons.brightness_auto_outlined,
+        palette.neutral,
+        palette.tealHeading,
+      ),
+    ];
+    Widget modeButton(int index) {
+      final (label, mode, darkStyle, icon, background, foreground) =
+          modes[index];
+      return Expanded(
+        child: _AppearanceModeButton(
+          key: ValueKey('app-mode-${darkStyle?.name ?? mode.name}'),
+          label: label,
+          icon: icon,
+          background: background,
+          foreground: foreground,
+          selected:
+              !appearance.timed &&
+              appearance.mode == mode &&
+              (darkStyle == null || appearance.darkStyle == darkStyle),
+          onTap: () => appearance.setMode(mode, darkStyle: darkStyle),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        _SectionTitle('وضع التطبيق'),
+        Row(children: [modeButton(0), const SizedBox(width: 6), modeButton(1)]),
+        const SizedBox(height: 6),
+        Row(children: [modeButton(2), const SizedBox(width: 6), modeButton(3)]),
+        const SizedBox(height: 6),
+        _SettingsTile(
+          icon: Icons.schedule,
+          title: 'المظهر حسب الوقت',
+          subtitle: 'نهار فاتح وليل داكن حسب وقت الجهاز',
+          trailing: Switch(
+            value: appearance.timed,
+            onChanged: appearance.setTimed,
+          ),
+        ),
+        _Panel(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: ExpansionTile(
+            key: const PageStorageKey('appearance-schedule'),
+            tilePadding: EdgeInsets.zero,
+            minTileHeight: 48,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: Text(
+              context.settingsLabel('أوقات النهار والليل'),
+              style: TextStyle(
+                color: palette.tealHeading,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
             children: [
-              for (final color in AppColor.values)
-                SizedBox(
-                  width: (constraints.maxWidth - 8) / 2,
-                  child: Semantics(
-                    selected: AppearanceScope.of(context).color == color,
-                    child: OutlinedButton(
-                      key: ValueKey('app-color-${color.name}'),
-                      onPressed: () =>
-                          AppearanceScope.of(context).setColor(color),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 12,
-                        ),
-                        side: BorderSide(
-                          width: AppearanceScope.of(context).color == color
-                              ? 2
-                              : 1,
-                          color: AppearanceScope.of(context).color == color
-                              ? AppPalette.of(context).tealHeading
-                              : AppPalette.of(context).border,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 13,
-                            backgroundColor: color.seed,
-                            child: AppearanceScope.of(context).color == color
-                                ? const Icon(
-                                    Icons.check,
-                                    size: 17,
-                                    color: Colors.white,
-                                  )
+              _scheduleTime(appearance, day: true),
+              _scheduleTime(appearance, day: false),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  context.settingsLabel(
+                    'تتبدل بطاقة أذكار الرئيسية بين الصباح والمساء حسب هذين الوقتين، حتى عند اختيار المظهر يدويًا.',
+                  ),
+                  style: TextStyle(color: palette.muted, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _SectionTitle('لون التطبيق'),
+        _Panel(
+          padding: const EdgeInsets.all(4),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(1);
+              final columns = (constraints.maxWidth / (64 * textScale))
+                  .floor()
+                  .clamp(2, 5);
+              return Wrap(
+                children: [
+                  for (final color in AppColor.values)
+                    SizedBox(
+                      width: (constraints.maxWidth / columns).floorToDouble(),
+                      child: Semantics(
+                        selected: appearance.color == color,
+                        child: TextButton(
+                          key: ValueKey('app-color-${color.name}'),
+                          onPressed: () => appearance.setColor(color),
+                          style: TextButton.styleFrom(
+                            foregroundColor: palette.heading,
+                            backgroundColor: appearance.color == color
+                                ? palette.paleTeal
                                 : null,
-                          ),
-                          const SizedBox(width: 7),
-                          Expanded(
-                            child: Text(
-                              context.settingsLabel(color.label),
-                              style: TextStyle(
-                                color: AppPalette.of(context).heading,
-                              ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 2,
+                              vertical: 4,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
                             ),
                           ),
-                        ],
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircleAvatar(
+                                radius: 11,
+                                backgroundColor: color.seed,
+                                child: appearance.color == color
+                                    ? const Icon(
+                                        Icons.check,
+                                        size: 15,
+                                        color: Colors.white,
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                context.settingsLabel(color.label),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  height: 1.25,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
+                ],
+              );
+            },
+          ),
+        ),
+        _SectionTitle('خط التطبيق'),
+        _Panel(
+          child: DropdownButtonFormField<AppFont>(
+            key: ValueKey('app-font-${appearance.font.name}'),
+            initialValue: appearance.font,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            onChanged: (value) {
+              if (value != null) appearance.setFont(value);
+            },
+            items: [
+              for (final font in AppFont.values)
+                DropdownMenuItem(
+                  value: font,
+                  child: Text(
+                    context.settingsLabel(font.label),
+                    style: TextStyle(fontFamily: font.family),
                   ),
                 ),
             ],
           ),
         ),
-      ),
-      _SectionTitle('وضع التطبيق'),
-      Row(
-        children: ['فاتح', 'داكن', 'تلقائي']
-            .map(
-              (mode) => Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4),
-                  child: _ChoiceCard(
-                    label: mode,
-                    icon: mode == 'فاتح'
-                        ? Icons.light_mode_outlined
-                        : mode == 'داكن'
-                        ? Icons.dark_mode_outlined
-                        : Icons.sync,
-                    selected:
-                        !AppearanceScope.of(context).timed &&
-                        AppearanceScope.of(context).mode == _themeMode(mode),
-                    onTap: () =>
-                        AppearanceScope.of(context).setMode(_themeMode(mode)),
-                  ),
-                ),
+        _SectionTitle('حجم الخط'),
+        _Panel(
+          child: Column(
+            children: [
+              Slider(
+                value: appearance.fontScale,
+                min: .85,
+                max: 1.2,
+                onChanged: appearance.setFontScale,
+                activeColor: palette.tealHeading,
+                semanticFormatterCallback: (value) =>
+                    '${(value * 100).round()}%',
               ),
-            )
-            .toList(),
-      ),
-      _InfoBox(
-        'الوضع التلقائي',
-        'يتبع مظهر الجهاز تلقائياً، ويتغير عند تغيير إعداداته.',
-      ),
-      _SettingsTile(
-        icon: Icons.schedule,
-        title: 'المظهر حسب الوقت',
-        subtitle: 'نهار فاتح وليل داكن حسب وقت الجهاز',
-        trailing: Switch(
-          value: AppearanceScope.of(context).timed,
-          onChanged: AppearanceScope.of(context).setTimed,
-        ),
-      ),
-      _InfoBox(
-        'أوقات النهار والليل',
-        'تتبدل بطاقة أذكار الرئيسية بين الصباح والمساء حسب هذين الوقتين، حتى عند اختيار المظهر يدويًا.',
-      ),
-      ...[
-        for (final day in [true, false])
-          _SettingsTile(
-            icon: day ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-            title: day ? 'بداية النهار' : 'بداية الليل',
-            subtitle: 'التوقيت المحلي للجهاز',
-            value: AppSettings.clockLabel(
-              day
-                  ? AppearanceScope.of(context).dayStart
-                  : AppearanceScope.of(context).nightStart,
-            ),
-            onTap: () async {
-              final appearance = AppearanceScope.of(context);
-              final minute = day ? appearance.dayStart : appearance.nightStart;
-              final time = await showTimePicker(
-                context: context,
-                initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
-              );
-              if (!mounted || time == null) return;
-              final value = time.hour * 60 + time.minute;
-              if (value ==
-                  (day ? appearance.nightStart : appearance.dayStart)) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        context.settingsLabel(
-                          'اختر وقتين مختلفين للنهار والليل',
+              Row(
+                children: [
+                  for (final (label, size) in [
+                    ('صغير', .85),
+                    ('متوسط', 1.0),
+                    ('كبير', 1.2),
+                  ])
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => appearance.setFontScale(size),
+                        child: Text(
+                          context.settingsLabel(label),
+                          style: TextStyle(
+                            fontWeight:
+                                (appearance.fontScale - size).abs() < .04
+                                ? FontWeight.w900
+                                : FontWeight.w400,
+                            color: palette.tealHeading,
+                          ),
                         ),
                       ),
                     ),
-                  );
-                }
-                return;
-              }
-              await appearance.setSchedule(
-                day: day ? value : appearance.dayStart,
-                night: day ? appearance.nightStart : value,
-              );
-            },
+                ],
+              ),
+              Divider(height: 12, color: palette.border),
+              Text(
+                '﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 22, color: palette.tealHeading),
+              ),
+              Text(
+                context.settingsLabel('سورة الرعد — الآية 28 (مقتطف)'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: palette.muted),
+              ),
+            ],
           ),
+        ),
       ],
-      _SectionTitle('نوع الخط'),
-      _Panel(
-        child: DropdownButtonFormField<AppFont>(
-          key: ValueKey('app-font-${AppearanceScope.of(context).font.name}'),
-          initialValue: AppearanceScope.of(context).font,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: context.settingsLabel('خط التطبيق'),
-            border: OutlineInputBorder(),
-          ),
-          onChanged: (value) {
-            if (value != null) AppearanceScope.of(context).setFont(value);
-          },
-          items: [
-            for (final font in AppFont.values)
-              DropdownMenuItem(
-                value: font,
-                child: Text(
-                  context.settingsLabel(font.label),
-                  style: TextStyle(fontFamily: font.family),
-                ),
-              ),
-          ],
-        ),
-      ),
-      _InfoBox(
-        context.settingsLabel('خط التطبيق'),
-        'يُطبق الاختيار فورًا على الواجهة ويُحفظ على الجهاز. يبقى نص المصحف بخط قرآني مخصص لضبط الحركات.',
-      ),
-      _SectionTitle('حجم الخط'),
-      _Panel(
-        child: Column(
-          children: [
-            _PanelHeading(
-              'نصوص المحتوى الديني',
-              'اضبط حجم الخط بما يناسب القراءة',
-            ),
-            Slider(
-              value: AppearanceScope.of(context).fontScale,
-              min: .85,
-              max: 1.2,
-              onChanged: AppearanceScope.of(context).setFontScale,
-              activeColor: appAccent(context, _teal),
-            ),
-            Row(
-              children: [
-                for (final choice in [
-                  ('صغير', .85),
-                  ('متوسط', 1.0),
-                  ('كبير', 1.2),
-                ])
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () =>
-                          AppearanceScope.of(context).setFontScale(choice.$2),
-                      child: Text(
-                        context.settingsLabel(choice.$1),
-                        style: TextStyle(
-                          fontWeight:
-                              (AppearanceScope.of(context).fontScale -
-                                          choice.$2)
-                                      .abs() <
-                                  .04
-                              ? FontWeight.w900
-                              : FontWeight.w400,
-                          color: AppPalette.of(context).tealHeading,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      _SectionTitle('معاينة العرض'),
-      _Panel(
-        child: Column(
-          children: [
-            Text(
-              context.settingsLabel('مثال على حجم الخط'),
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: AppPalette.of(context).tealHeading,
+    );
+  }
+
+  Widget _scheduleTime(AppAppearance appearance, {required bool day}) {
+    final minute = day ? appearance.dayStart : appearance.nightStart;
+    return _SettingsTile(
+      icon: day ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+      title: day ? 'بداية النهار' : 'بداية الليل',
+      value: AppSettings.clockLabel(minute),
+      onTap: () async {
+        final time = await showTimePicker(
+          context: context,
+          initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
+        );
+        if (!mounted || time == null) return;
+        final value = time.hour * 60 + time.minute;
+        if (value == (day ? appearance.nightStart : appearance.dayStart)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                context.settingsLabel('اختر وقتين مختلفين للنهار والليل'),
               ),
             ),
-            SizedBox(height: 12),
-            Text(
-              '﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 23,
-                color: AppPalette.of(context).tealHeading,
-              ),
-            ),
-            Text(
-              context.settingsLabel('سورة الرعد — الآية 28 (مقتطف)'),
-              style: TextStyle(color: AppPalette.of(context).muted),
-            ),
-          ],
-        ),
-      ),
-      _SectionTitle('تفضيلات العرض'),
-      _SettingsTile(
-        title: 'تطبيق المظهر على جميع الصفحات',
-        subtitle: 'يُطبق فوراً ويحفظ الجهاز التفضيل المختار',
-        icon: Icons.palette_outlined,
-        trailing: Icon(
-          Icons.check_circle_outline,
-          color: AppPalette.of(context).tealHeading,
-        ),
-      ),
-    ],
-  );
+          );
+          return;
+        }
+        await appearance.setSchedule(
+          day: day ? value : appearance.dayStart,
+          night: day ? appearance.nightStart : value,
+        );
+      },
+    );
+  }
 
   Widget _quran() => const _InfoBox(
     'إعدادات القرآن الكريم',
@@ -840,20 +850,18 @@ class _SettingsDetailPageState extends State<SettingsDetailPage> {
 class _SettingsShell extends StatelessWidget {
   const _SettingsShell({
     required this.title,
-    required this.subtitle,
     required this.icon,
     required this.child,
+    this.subtitle,
     this.section = AppSection.more,
     this.onDestinationSelected,
-    this.compact = false,
   });
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final IconData icon;
   final Widget child;
   final AppSection section;
   final ValueChanged<int>? onDestinationSelected;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -862,27 +870,21 @@ class _SettingsShell extends StatelessWidget {
         TextDirection.rtl,
     child: Scaffold(
       backgroundColor: AppPalette.of(context).background,
-      extendBody: true,
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: _Header(
-              title: title,
-              subtitle: subtitle,
-              icon: icon,
-              compact: compact,
-            ),
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          SettingsHeader(
+            title: context.settingsLabel(title),
+            subtitle: subtitle == null
+                ? null
+                : context.settingsLabel(subtitle!),
+            icon: icon,
           ),
-          SliverToBoxAdapter(
-            child: Container(
-              transform: Matrix4.translationValues(0, -22, 0),
-              padding: EdgeInsets.fromLTRB(18, compact ? 12 : 28, 18, 125),
-              decoration: BoxDecoration(
-                color: AppPalette.of(context).background,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-              ),
-              child: child,
-            ),
+          SafeArea(
+            top: false,
+            bottom: onDestinationSelected == null,
+            minimum: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            child: child,
           ),
         ],
       ),
@@ -896,122 +898,19 @@ class _SettingsShell extends StatelessWidget {
   );
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    this.compact = false,
-  });
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: compact ? 200 : 265,
-    padding: EdgeInsets.fromLTRB(
-      18,
-      MediaQuery.paddingOf(context).top + 12,
-      18,
-      20,
-    ),
-    decoration: BoxDecoration(
-      image: DecorationImage(
-        image: AssetImage('assets/images/home_header.png'),
-        fit: BoxFit.cover,
-        alignment: Alignment.topCenter,
-        colorFilter: Theme.of(context).brightness == Brightness.dark
-            ? const ColorFilter.mode(Color(0xB3102A43), BlendMode.darken)
-            : null,
-      ),
-    ),
-    child: Stack(
-      children: [
-        PositionedDirectional(
-          start: 0,
-          top: 0,
-          child: Material(
-            color: AppPalette.of(context).surface,
-            elevation: 2,
-            shape: CircleBorder(),
-            child: InkWell(
-              customBorder: CircleBorder(),
-              onTap: () => Navigator.maybePop(context),
-              child: SizedBox(
-                width: 60,
-                height: 60,
-                child: Icon(
-                  Icons.arrow_back_ios_new,
-                  textDirection: Directionality.of(context),
-                  color: AppPalette.of(context).tealHeading,
-                ),
-              ),
-            ),
-          ),
-        ),
-        Align(
-          alignment: Alignment.topCenter,
-          child: Column(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: AppPalette.of(context).paleTeal,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: appAccent(context, _teal), size: 31),
-              ),
-              SizedBox(height: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  context.settingsLabel(title),
-                  maxLines: 1,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppPalette.of(context).tealHeading,
-                    fontSize: 29,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  context.settingsLabel(subtitle),
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: AppPalette.of(context).heading,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle(this.text);
   final String text;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(6, 13, 6, 8),
+    padding: const EdgeInsets.fromLTRB(3, 8, 3, 5),
     child: Align(
       alignment: AlignmentDirectional.centerStart,
       child: Text(
         context.settingsLabel(text),
         style: TextStyle(
           color: AppPalette.of(context).gold,
-          fontSize: 17,
+          fontSize: 14,
           fontWeight: FontWeight.w900,
         ),
       ),
@@ -1023,7 +922,7 @@ class _SettingsTile extends StatelessWidget {
   const _SettingsTile({
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.subtitle = '',
     this.value,
     this.trailing,
     this.onTap,
@@ -1037,108 +936,100 @@ class _SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact =
+    final palette = AppPalette.of(context);
+    final showValueBelow =
         context.dependOnInheritedWidgetOfExactType<_CompactSmartSettings>() !=
         null;
+    const radius = BorderRadius.all(Radius.circular(12));
     return Padding(
-      padding: EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Material(
-        color: AppPalette.of(context).surface,
-        elevation: .5,
-        shadowColor: AppPalette.of(context).heading.withValues(alpha: .14),
-        borderRadius: BorderRadius.circular(18),
+        color: palette.surface,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: palette.border),
+          borderRadius: radius,
+        ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Container(
-            constraints: BoxConstraints(minHeight: compact ? 64 : 82),
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 10 : 14,
-              vertical: compact ? 8 : 11,
-            ),
-            decoration: BoxDecoration(
-              border: Border.all(color: AppPalette.of(context).border),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: compact ? 36 : 50,
-                  height: compact ? 36 : 50,
-                  decoration: BoxDecoration(
-                    color: AppPalette.of(context).paleTeal,
-                    shape: BoxShape.circle,
+          borderRadius: radius,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: subtitle.isEmpty ? 48 : 55),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Row(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: palette.paleTeal,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: SizedBox.square(
+                      dimension: 32,
+                      child: Icon(icon, color: palette.tealHeading, size: 19),
+                    ),
                   ),
-                  child: Icon(
-                    icon,
-                    color: appAccent(context, _teal),
-                    size: compact ? 22 : 27,
-                  ),
-                ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        context.settingsLabel(title),
-                        style: TextStyle(
-                          color: AppPalette.of(context).tealHeading,
-                          fontSize: compact ? 15 : 18,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      if (subtitle.isNotEmpty) SizedBox(height: 2),
-                      if (subtitle.isNotEmpty)
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          context.settingsLabel(subtitle),
+                          context.settingsLabel(title),
                           style: TextStyle(
-                            color: AppPalette.of(context).muted,
-                            fontSize: 12.5,
+                            color: palette.tealHeading,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
                             height: 1.25,
                           ),
                         ),
-                      if (compact && value != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            context.settingsLabel(value!),
+                        if (subtitle.isNotEmpty)
+                          Text(
+                            context.settingsLabel(subtitle),
                             style: TextStyle(
-                              color: AppPalette.of(context).gold,
-                              fontSize: 12,
+                              color: palette.muted,
+                              fontSize: 11.5,
+                              height: 1.25,
                             ),
                           ),
-                        ),
-                    ],
+                        if (showValueBelow && value != null)
+                          Text(
+                            context.settingsLabel(value!),
+                            style: TextStyle(color: palette.gold, fontSize: 11),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                if (trailing != null)
-                  trailing!
-                else ...[
-                  if (!compact && value != null)
-                    Flexible(
-                      child: Text(
-                        context.settingsLabel(value!),
-                        textAlign: TextAlign.end,
-                        style: TextStyle(
-                          color: Color(0xFF9C875B),
-                          fontSize: 12,
+                  if (trailing != null)
+                    trailing!
+                  else ...[
+                    if (!showValueBelow && value != null) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          context.settingsLabel(value!),
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            color: palette.heading,
+                            fontSize: 11,
+                          ),
                         ),
                       ),
-                    ),
-                  SizedBox(width: 5),
-                  if (onTap != null)
-                    Icon(
-                      Directionality.of(context) == TextDirection.rtl
-                          ? Icons.chevron_left
-                          : Icons.chevron_right,
-                      textDirection: TextDirection.ltr,
-                      color: AppPalette.of(context).tealHeading,
-                      size: 19,
-                    ),
+                    ],
+                    if (onTap != null) ...[
+                      const SizedBox(width: 4),
+                      Icon(
+                        Directionality.of(context) == TextDirection.rtl
+                            ? Icons.chevron_left
+                            : Icons.chevron_right,
+                        textDirection: TextDirection.ltr,
+                        color: palette.tealHeading,
+                        size: 18,
+                      ),
+                    ],
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1149,25 +1040,30 @@ class _SettingsTile extends StatelessWidget {
 
 class _CompactSmartSettings extends InheritedWidget {
   const _CompactSmartSettings({required super.child});
+
   @override
   bool updateShouldNotify(_CompactSmartSettings oldWidget) => false;
 }
 
 class _Panel extends StatelessWidget {
-  const _Panel({required this.child});
+  const _Panel({required this.child, this.padding = const EdgeInsets.all(10)});
   final Widget child;
+  final EdgeInsetsGeometry padding;
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    margin: EdgeInsets.only(bottom: 9),
-    padding: EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: AppPalette.of(context).surface,
-      border: Border.all(color: AppPalette.of(context).border),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Material(type: MaterialType.transparency, child: child),
-  );
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 5),
+      padding: padding,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border.all(color: palette.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Material(type: MaterialType.transparency, child: child),
+    );
+  }
 }
 
 class _PanelHeading extends StatelessWidget {
@@ -1261,75 +1157,69 @@ class _FeatureCard extends StatelessWidget {
   );
 }
 
-class _ChoiceCard extends StatelessWidget {
-  const _ChoiceCard({
+class _AppearanceModeButton extends StatelessWidget {
+  const _AppearanceModeButton({
+    super.key,
     required this.label,
     required this.icon,
+    required this.background,
+    required this.foreground,
     required this.selected,
     required this.onTap,
   });
   final String label;
   final IconData icon;
+  final Color background;
+  final Color foreground;
   final bool selected;
   final VoidCallback onTap;
+
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(18),
-    child: Container(
-      height: 125,
-      decoration: BoxDecoration(
-        color: selected
-            ? AppPalette.of(context).paleTeal
-            : AppPalette.of(context).neutral,
-        border: Border.all(
-          color: selected
-              ? appAccent(context, _teal)
-              : AppPalette.of(context).border,
-          width: selected ? 2 : 1,
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Semantics(
+      selected: selected,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: palette.heading,
+          backgroundColor: selected ? palette.paleTeal : palette.surface,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          side: BorderSide(
+            color: selected ? palette.tealHeading : palette.border,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Stack(
-        children: [
-          if (selected)
-            Positioned(
-              right: 9,
-              top: 9,
-              child: CircleAvatar(
-                radius: 10,
-                backgroundColor: appAccentFill(context, _teal),
-                child: Icon(Icons.check, size: 13, color: Colors.white),
+        child: Row(
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: background,
+                border: Border.all(color: palette.border),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: SizedBox.square(
+                dimension: 28,
+                child: Icon(icon, color: foreground, size: 17),
               ),
             ),
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  color: selected
-                      ? appAccent(context, _teal)
-                      : AppPalette.of(context).gold,
-                  size: 30,
-                ),
-                SizedBox(height: 13),
-                Text(
-                  context.settingsLabel(label),
-                  style: TextStyle(
-                    color: selected
-                        ? AppPalette.of(context).tealHeading
-                        : AppPalette.of(context).heading,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
             ),
-          ),
-        ],
+            if (selected)
+              Icon(Icons.check_circle, size: 15, color: palette.tealHeading),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _InfoBox extends StatelessWidget {
@@ -1339,8 +1229,8 @@ class _InfoBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: EdgeInsets.symmetric(vertical: 10),
-    padding: EdgeInsets.all(15),
+    margin: const EdgeInsets.symmetric(vertical: 5),
+    padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
       color: AppPalette.of(context).paleTeal,
       borderRadius: BorderRadius.circular(17),
@@ -1376,8 +1266,8 @@ class _NoticeBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: EdgeInsets.symmetric(vertical: 10),
-    padding: EdgeInsets.all(15),
+    margin: const EdgeInsets.symmetric(vertical: 5),
+    padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
       color: AppPalette.of(context).notice,
       borderRadius: BorderRadius.circular(17),

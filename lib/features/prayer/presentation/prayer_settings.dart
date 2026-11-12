@@ -359,14 +359,14 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
         builder: (context, _) => CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
-              child: DirectoryHeader(
+              child: SettingsHeader(
                 title: context.prayerLabel('الموقع وحساب المواقيت'),
                 subtitle: context.prayerLabel('المدينة والدولة وطريقة الحساب'),
-                onBack: () => Navigator.maybePop(context),
+                icon: Icons.location_on_outlined,
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
               sliver: SliverToBoxAdapter(
                 child: Form(
                   key: _form,

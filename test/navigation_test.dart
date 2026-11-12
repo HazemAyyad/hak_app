@@ -22,6 +22,7 @@ import 'package:haq_app/navigation/feature_routes.dart';
 import 'package:haq_app/navigation/more_page.dart';
 import 'package:haq_app/navigation/more_service_grid.dart';
 import 'package:haq_app/navigation/section_entry_page.dart';
+import 'package:haq_app/navigation/settings_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/visual_audit.dart';
 
@@ -262,6 +263,50 @@ void main() {
       },
     );
   }
+
+  testWidgets('compact settings show more rows and offer both dark palettes', (
+    tester,
+  ) async {
+    await appearance.setFontScale(1.2);
+    await pumpApp(tester, width: 360);
+    await tab(tester, AppSection.more);
+    await tester.tap(find.byTooltip('الإعدادات'));
+    await tester.pumpAndSettle();
+
+    final header = find.byType(SettingsHeader);
+    expect(tester.getSize(header).height, lessThan(90));
+    expect(find.text('التاريخ الهجري').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('المظهر وإعدادات العرض'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(header).height, lessThan(90));
+
+    final black = find.byKey(const ValueKey('app-mode-black'));
+    final original = find.byKey(const ValueKey('app-mode-original'));
+    await tester.tap(black);
+    await tester.pumpAndSettle();
+    var context = tester.element(black);
+    expect(Theme.of(context).brightness, Brightness.dark);
+    expect(Theme.of(context).scaffoldBackgroundColor, Colors.black);
+    expect(AppPalette.of(context).background, Colors.black);
+    expect(AppPalette.of(context).surface, AppPalette.blackSurface);
+    final reopened = AppAppearance(appearance.preferences);
+    expect(reopened.mode, ThemeMode.dark);
+    expect(reopened.darkStyle, AppDarkStyle.black);
+    reopened.dispose();
+    await capture(tester, 'settings-appearance-black');
+
+    await tester.tap(original);
+    await tester.pumpAndSettle();
+    context = tester.element(original);
+    expect(AppPalette.of(context).background, const Color(0xFF0B1722));
+    await tester.tap(black);
+    await tester.pumpAndSettle();
+    await tab(tester, AppSection.home);
+    context = tester.element(find.byType(NavigationBar));
+    expect(AppPalette.of(context).background, Colors.black);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'settings detail system back keeps settings and the bar responsive',

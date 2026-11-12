@@ -75,8 +75,10 @@ class _LanguagePageState extends State<LanguagePage> {
   @override
   Widget build(BuildContext context) {
     final controller = LocalizationScope.maybeOf(context);
+    final compact = widget.onContinue == null;
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: compact ? 52 : null,
         title: Text(
           context.tr(
             widget.contentOnly ? 'language.content' : 'language.title',
@@ -86,10 +88,13 @@ class _LanguagePageState extends State<LanguagePage> {
       body: controller == null
           ? const SizedBox.shrink()
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: compact
+                  ? const EdgeInsets.fromLTRB(8, 4, 8, 12)
+                  : const EdgeInsets.all(16),
               children: [
                 if (widget.contentOnly)
                   ListTile(
+                    dense: compact,
                     title: Text(context.tr('language.followInterface')),
                     leading: controller.contentSelection == null
                         ? const Icon(Icons.check_circle)
@@ -100,6 +105,7 @@ class _LanguagePageState extends State<LanguagePage> {
                   ),
                 if (!widget.contentOnly && widget.onContinue == null)
                   ListTile(
+                    dense: compact,
                     title: Text(context.tr('language.content')),
                     subtitle: Text(controller.contentLanguage.name),
                     onTap: () => Navigator.push(

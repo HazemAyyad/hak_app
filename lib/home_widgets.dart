@@ -50,11 +50,14 @@ class _HeroHeader extends StatelessWidget {
   final VoidCallback onAccount, onLanguage, onSearch, onNotifications;
   @override
   Widget build(BuildContext context) {
-    final dark = AppPalette.of(context).dark;
+    final palette = AppPalette.of(context);
+    final dark = palette.dark;
     final top = MediaQuery.paddingOf(context).top;
     final greetingBackground =
         (LocalizationScope.maybeOf(context)?.code ?? 'ar') == 'ar'
         ? null
+        : palette.black
+        ? const Color(0xE6000000)
         : dark
         ? const Color(0xE6102D3A)
         : const Color(0xE6FFFCF7);
@@ -68,6 +71,9 @@ class _HeroHeader extends StatelessWidget {
           ),
           fit: BoxFit.cover,
           alignment: Alignment.topCenter,
+          colorFilter: palette.black
+              ? const ColorFilter.mode(Colors.grey, BlendMode.saturation)
+              : null,
         ),
       ),
       child: Stack(

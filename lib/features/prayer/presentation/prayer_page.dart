@@ -17,6 +17,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../../core/localization/locale_formats.dart';
 import '../../../app_appearance.dart';
 import '../../../navigation/more_page.dart';
+import '../../../navigation/settings_header.dart';
 import '../data/prayer_controller.dart';
 import '../data/prayer_models.dart';
 import '../data/heading_controller.dart';

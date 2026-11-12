@@ -7,6 +7,7 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../app_appearance.dart';
 import '../../../app_experience.dart';
+import '../../../navigation/settings_header.dart';
 import '../data/quran_controller.dart';
 import '../data/quran_repository.dart';
 import 'quran_widgets.dart';
@@ -1265,17 +1266,17 @@ class QuranReadingSettings extends StatelessWidget {
     builder: (context, _) => ListView(
       padding: EdgeInsets.zero,
       children: [
-        QuranHeader(
+        SettingsHeader(
           title: context.quranLabel('إعدادات القراءة'),
           subtitle: context.quranLabel('خصص تجربة القراءة بما يناسبك'),
-          onBack: () => Navigator.pop(context),
-          height: 150,
+          icon: Icons.tune,
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 105),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 105),
           child: Column(
             children: [
               QCard(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(
@@ -1304,8 +1305,9 @@ class QuranReadingSettings extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               QCard(
+                padding: const EdgeInsets.all(10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1335,8 +1337,9 @@ class QuranReadingSettings extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               QCard(
+                padding: const EdgeInsets.all(10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1445,8 +1448,9 @@ class QuranReadingSettings extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               QCard(
+                padding: const EdgeInsets.all(10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

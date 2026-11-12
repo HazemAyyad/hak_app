@@ -16,9 +16,16 @@ class ReligiousColors {
       palette = AppPalette.of(context);
   final bool dark;
   final AppPalette palette;
-  Color get background =>
-      dark ? const Color(0xFF0C2028) : const Color(0xFFFFFDF9);
-  Color get card => dark ? const Color(0xFF142D33) : const Color(0xFFFFFDF9);
+  Color get background => palette.black
+      ? palette.background
+      : dark
+      ? const Color(0xFF0C2028)
+      : const Color(0xFFFFFDF9);
+  Color get card => palette.black
+      ? palette.surface
+      : dark
+      ? const Color(0xFF142D33)
+      : const Color(0xFFFFFDF9);
   Color get heading => palette.accent != null && !palette.accent!.original
       ? palette.tealHeading
       : dark
@@ -26,8 +33,16 @@ class ReligiousColors {
       : rTeal;
   Color get text => dark ? const Color(0xFFE2ECEE) : const Color(0xFF293845);
   Color get muted => dark ? const Color(0xFFABBDC4) : const Color(0xFF65717F);
-  Color get subtle => dark ? const Color(0xFF203A3E) : const Color(0xFFF6F2E9);
-  Color get border => dark ? const Color(0xFF294348) : const Color(0xFFF2EFE7);
+  Color get subtle => palette.black
+      ? palette.neutral
+      : dark
+      ? const Color(0xFF203A3E)
+      : const Color(0xFFF6F2E9);
+  Color get border => palette.black
+      ? palette.border
+      : dark
+      ? const Color(0xFF294348)
+      : const Color(0xFFF2EFE7);
 }
 
 TextStyle rText(

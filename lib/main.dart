@@ -210,8 +210,13 @@ class _HaqAppState extends State<HaqApp> {
 
   ThemeData _theme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final accent = AppAccent(_appearance!.color, brightness);
-    final scheme = ColorScheme.fromSeed(
+    final appearance = _appearance!;
+    final accent = AppAccent(
+      appearance.color,
+      brightness,
+      darkStyle: appearance.darkStyle,
+    );
+    var scheme = ColorScheme.fromSeed(
       seedColor: _appearance!.color.seed,
       brightness: brightness,
       primary: accent.original ? AppColors.teal : accent.primary,
@@ -223,12 +228,29 @@ class _HaqAppState extends State<HaqApp> {
       secondary: AppColors.gold,
       surface: isDark ? Color(0xFF132331) : Color(0xFFFFFCF7),
     );
+    if (accent.black) {
+      scheme = scheme.copyWith(
+        surface: Colors.black,
+        surfaceDim: Colors.black,
+        surfaceBright: const Color(0xFF282828),
+        surfaceContainerLowest: Colors.black,
+        surfaceContainerLow: AppPalette.blackSurface,
+        surfaceContainer: AppPalette.blackNeutral,
+        surfaceContainerHigh: const Color(0xFF242424),
+        surfaceContainerHighest: const Color(0xFF303030),
+        outlineVariant: AppPalette.blackBorder,
+      );
+    }
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
       extensions: [accent],
-      scaffoldBackgroundColor: isDark ? Color(0xFF081722) : Color(0xFFFFFCF7),
+      scaffoldBackgroundColor: accent.black
+          ? Colors.black
+          : isDark
+          ? const Color(0xFF081722)
+          : const Color(0xFFFFFCF7),
       fontFamily: _appearance!.font.family,
       navigationBarTheme: NavigationBarThemeData(
         iconTheme: WidgetStateProperty.resolveWith(
@@ -262,7 +284,11 @@ class _HaqAppState extends State<HaqApp> {
         displayColor: isDark ? Color(0xFFF1F5F9) : AppColors.navy,
       ),
       cardTheme: CardThemeData(
-        color: isDark ? Color(0xFF132331) : Colors.white,
+        color: accent.black
+            ? AppPalette.blackSurface
+            : isDark
+            ? const Color(0xFF132331)
+            : Colors.white,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       ),
@@ -1228,7 +1254,7 @@ class SocialMediaSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final palette = AppPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1245,10 +1271,10 @@ class SocialMediaSection extends StatelessWidget {
         Container(
           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 16),
           decoration: BoxDecoration(
-            color: dark ? Color(0xFF132331) : Colors.white,
+            color: palette.surface,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: dark ? Colors.white10 : Color(0xFFE8EDF0),
+              color: palette.dark ? Colors.white10 : Color(0xFFE8EDF0),
             ),
           ),
           child: Row(

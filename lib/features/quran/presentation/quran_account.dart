@@ -1,4 +1,5 @@
 import '../../../core/localization/ui_text.dart';
+import '../../../navigation/settings_header.dart';
 import '../../account/presentation/account_labels.dart';
 import 'package:flutter/material.dart';
 import '../data/quran_controller.dart';
@@ -194,14 +195,15 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
       return ListView(
         padding: const EdgeInsets.only(bottom: 100),
         children: [
-          QuranHeader(
+          SettingsHeader(
             title: context.accountLabel('الحساب والمزامنة'),
             subtitle: context.accountLabel('حسابك ومحفوظاتك ونسخك الاحتياطية'),
-            onBack: () => Navigator.pop(context),
+            icon: Icons.account_circle_outlined,
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
             child: QCard(
+              padding: const EdgeInsets.all(10),
               child: account.profile != null && !account.sessionExpired
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

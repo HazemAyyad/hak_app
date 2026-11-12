@@ -305,16 +305,17 @@ class _PrayerReminderRecordingsPageState
     child: Scaffold(
       backgroundColor: AppPalette.of(context).background,
       body: ListView(
+        padding: EdgeInsets.zero,
         children: [
-          DirectoryHeader(
+          SettingsHeader(
             title: context.prayerLabel('أصوات التذكير قبل الصلاة'),
             subtitle: context.prayerLabel(
               'صوت مضمّن لكل صلاة، أو تسجيلك الخاص',
             ),
-            onBack: () => Navigator.maybePop(context),
+            icon: Icons.mic_none,
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
             child: Column(
               children: [
                 _notice(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_section.dart';
+import '../app_appearance.dart';
 import '../core/localization/app_localization.dart';
 
 /// Lets overlays reserve space above bars hosted on root navigator routes.
@@ -21,14 +22,16 @@ class AppBottomNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final palette = AppPalette.of(context);
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
       child: NavigationBar(
         key: const ValueKey('haq-bottom-navigation'),
         selectedIndex: section.index,
         height: 72,
-        backgroundColor: dark
+        backgroundColor: palette.black
+            ? palette.surface
+            : palette.dark
             ? const Color(0xF2132331)
             : const Color(0xF9FFFFFF),
         indicatorColor: Colors.transparent,

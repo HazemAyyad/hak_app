@@ -15,6 +15,8 @@ enum AppFont {
 
 enum MoreDirectoryLayout { grid, list }
 
+enum AppDarkStyle { original, black }
+
 enum AppColor {
   haq('حق الأصلي', Color(0xFF2A8C82)),
   emerald('زمردي', Color(0xFF26734D)),
@@ -34,23 +36,41 @@ enum AppColor {
 
 /// Keeps the original artwork's palette until a different accent is selected.
 class AppAccent extends ThemeExtension<AppAccent> {
-  const AppAccent(this.color, this.brightness);
+  const AppAccent(
+    this.color,
+    this.brightness, {
+    this.darkStyle = AppDarkStyle.original,
+  });
   final AppColor color;
   final Brightness brightness;
+  final AppDarkStyle darkStyle;
   bool get original => color == AppColor.haq;
+  bool get black =>
+      brightness == Brightness.dark && darkStyle == AppDarkStyle.black;
   Color get primary => brightness == Brightness.dark
       ? Color.lerp(color.seed, Colors.white, .55)!
       : color.seed;
   Color get strong => Color.lerp(color.seed, Colors.black, .2)!;
   Color get soft => Color.lerp(
     color.seed,
-    brightness == Brightness.dark ? const Color(0xFF0B1722) : Colors.white,
+    black
+        ? Colors.black
+        : brightness == Brightness.dark
+        ? const Color(0xFF0B1722)
+        : Colors.white,
     brightness == Brightness.dark ? .75 : .91,
   )!;
 
   @override
-  AppAccent copyWith({AppColor? color, Brightness? brightness}) =>
-      AppAccent(color ?? this.color, brightness ?? this.brightness);
+  AppAccent copyWith({
+    AppColor? color,
+    Brightness? brightness,
+    AppDarkStyle? darkStyle,
+  }) => AppAccent(
+    color ?? this.color,
+    brightness ?? this.brightness,
+    darkStyle: darkStyle ?? this.darkStyle,
+  );
 
   @override
   AppAccent lerp(covariant AppAccent? other, double t) =>
@@ -76,6 +96,10 @@ class AppAppearance extends ChangeNotifier {
       (value) => value.name == preferences.getString('appearance.mode'),
       orElse: () => ThemeMode.system,
     );
+    darkStyle =
+        preferences.getString('appearance.darkStyle') == AppDarkStyle.black.name
+        ? AppDarkStyle.black
+        : AppDarkStyle.original;
     fontScale = (preferences.getDouble('appearance.fontScale') ?? 1).clamp(
       .85,
       1.2,
@@ -110,6 +134,7 @@ class AppAppearance extends ChangeNotifier {
 
   final SharedPreferences preferences;
   late ThemeMode mode;
+  late AppDarkStyle darkStyle;
   late double fontScale;
   late AppFont font;
   late AppColor color;
@@ -202,13 +227,18 @@ class AppAppearance extends ChangeNotifier {
     await preferences.setString('appearance.font', value.id);
   }
 
-  Future<void> setMode(ThemeMode value) async {
+  Future<void> setMode(ThemeMode value, {AppDarkStyle? darkStyle}) async {
     mode = value;
+    if (darkStyle != null) this.darkStyle = darkStyle;
     timed = false;
     _startClock();
     notifyListeners();
-    await preferences.setBool('appearance.timed', false);
-    await preferences.setString('appearance.mode', value.name);
+    await Future.wait([
+      preferences.setBool('appearance.timed', false),
+      preferences.setString('appearance.mode', value.name),
+      if (darkStyle != null)
+        preferences.setString('appearance.darkStyle', darkStyle.name),
+    ]);
   }
 
   Future<void> setFontScale(double value) async {
@@ -242,23 +272,42 @@ class AppPalette {
       accent = Theme.of(context).extension<AppAccent>();
   final bool dark;
   final AppAccent? accent;
+  static const blackSurface = Color(0xFF121212);
+  static const blackNeutral = Color(0xFF1C1C1C);
+  static const blackBorder = Color(0xFF383838);
+  bool get black => dark && accent?.black == true;
   Color get heading => dark ? const Color(0xFFF1F5F9) : const Color(0xFF102A43);
   Color get tealHeading => accent != null && !accent!.original
       ? accent!.primary
       : dark
       ? const Color(0xFF89DAD0)
       : const Color(0xFF075C57);
-  Color get background =>
-      dark ? const Color(0xFF0B1722) : const Color(0xFFFFFCF7);
-  Color get surface => dark ? const Color(0xFF132331) : Colors.white;
+  Color get background => black
+      ? Colors.black
+      : dark
+      ? const Color(0xFF0B1722)
+      : const Color(0xFFFFFCF7);
+  Color get surface => black
+      ? blackSurface
+      : dark
+      ? const Color(0xFF132331)
+      : Colors.white;
   Color get muted => dark ? const Color(0xFFA9B8C5) : const Color(0xFF78838D);
-  Color get border => dark ? const Color(0xFF314452) : const Color(0xFFE9E5DC);
+  Color get border => black
+      ? blackBorder
+      : dark
+      ? const Color(0xFF314452)
+      : const Color(0xFFE9E5DC);
   Color get paleTeal => accent != null && !accent!.original
       ? accent!.soft
       : dark
       ? const Color(0xFF173C3E)
       : const Color(0xFFEAF5F2);
-  Color get neutral => dark ? const Color(0xFF1C2C39) : const Color(0xFFFAF8F4);
+  Color get neutral => black
+      ? blackNeutral
+      : dark
+      ? const Color(0xFF1C2C39)
+      : const Color(0xFFFAF8F4);
   Color get notice => dark ? const Color(0xFF342F24) : const Color(0xFFFFF6E6);
   Color get gold => dark ? const Color(0xFFD7B76B) : const Color(0xFFB9964C);
 }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../../app_appearance.dart';
 import '../../../app_loading.dart';
+import '../../../navigation/settings_header.dart';
 import '../data/quran_audio.dart';
 import '../data/quran_audio_models.dart';
 import '../data/quran_controller.dart';
@@ -331,7 +332,7 @@ class _QuranDownloadPageState extends State<QuranDownloadPage> {
             return CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(
-                  child: QuranHeader(
+                  child: SettingsHeader(
                     title: tab == 2
                         ? context.quranLabel('إدارة التلاوات المحمّلة')
                         : context.quranLabel('التحميل والاستخدام دون إنترنت'),
@@ -342,13 +343,11 @@ class _QuranDownloadPageState extends State<QuranDownloadPage> {
                         : context.quranLabel(
                             'تنزيل السور أو الأجزاء للاستماع دون إنترنت',
                           ),
-                    height: 164,
-                    dark: tab == 2,
-                    onBack: () => Navigator.pop(context),
+                    icon: Icons.download_outlined,
                   ),
                 ),
                 SliverPadding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       children: [

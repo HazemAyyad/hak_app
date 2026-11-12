@@ -213,15 +213,15 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
           return ListView(
             padding: EdgeInsets.zero,
             children: [
-              DirectoryHeader(
-                title: 'إعدادات الأذان',
+              SettingsHeader(
+                title: context.prayerLabel('إعدادات الأذان'),
                 subtitle: context.prayerLabel(
                   'مؤذّنك وتنبيهات صلواتك في مكان واحد',
                 ),
-                onBack: () => Navigator.maybePop(context),
+                icon: Icons.notifications_outlined,
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
                 child: Column(
                   children: [
                     if (c.error case final error?) _notice(context, error),

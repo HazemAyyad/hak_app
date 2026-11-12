@@ -442,7 +442,7 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
             builder: (context, _) => CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(
-                  child: DirectoryHeader(
+                  child: SettingsHeader(
                     title: widget.general
                         ? context.prayerLabel('المؤذّن ونمط الأذان العام')
                         : context.tr(
@@ -454,11 +454,12 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
                     subtitle: context.prayerLabel(
                       'نداء الصلاة… بالصوت الذي تختاره',
                     ),
+                    icon: Icons.volume_up_outlined,
                     onBack: _leave,
                   ),
                 ),
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 35),
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       children: [

@@ -1394,6 +1394,11 @@
     "ar": "وضع التطبيق",
     "tr": "Görünüm modu"
   },
+  "settings.blackMode": {
+    "en": "Black",
+    "ar": "أسود",
+    "tr": "Siyah"
+  },
   "settings.label.aabb4f12fa31": {
     "en": "Light",
     "ar": "فاتح",
