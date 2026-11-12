@@ -22,49 +22,71 @@ String adhkarRepetitions(BuildContext context, int count) =>
 
 TextDirection adhkarTextDirection(String value) => contentTextDirection(value);
 
+const adhkarTilePadding = 12.0;
+const adhkarTileIconSize = 20.0;
+const adhkarTileGap = 6.0;
+const adhkarTileProgressHeight = 4.0;
+const adhkarTileTitleStyle = TextStyle(
+  fontSize: 14,
+  height: 1.35,
+  fontWeight: FontWeight.w700,
+);
+const adhkarTileSummaryStyle = TextStyle(fontSize: 11, height: 1.35);
+
 double adhkarTileExtent(
   BuildContext context,
   List<DhikrGroup> groups,
   double width,
 ) {
   final scaler = MediaQuery.textScalerOf(context);
-  var required = scaler.scale(152).clamp(156.0, 240.0);
-  for (final group in groups) {
-    final title = TextPainter(
-      text: TextSpan(
-        text: group.displayTitle(context),
-        style: DefaultTextStyle.of(context).style.merge(
-          const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
-      ),
-      textDirection: Directionality.of(context),
+  final direction = Directionality.of(context);
+  final baseStyle = DefaultTextStyle.of(context).style;
+  double heightOf(String text, TextStyle style, double width, {int? maxLines}) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: baseStyle.merge(style)),
+      textDirection: direction,
       textScaler: scaler,
+      maxLines: maxLines,
     )..layout(maxWidth: width);
-    final summary = TextPainter(
-      text: TextSpan(
-        text: context.tr(
-          'adhkar.progress',
-          args: {
-            'completed': '100',
-            'total': '100',
-            'read': '1000',
-            'target': '1000',
-          },
-        ),
-        style: DefaultTextStyle.of(
-          context,
-        ).style.merge(const TextStyle(fontSize: 11)),
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: scaler,
-      maxLines: 2,
-    )..layout(maxWidth: width);
-    final height = 86 + title.height + summary.height;
-    if (height > required) required = height;
-    title.dispose();
-    summary.dispose();
+    final height = painter.height;
+    painter.dispose();
+    return height;
   }
-  return required;
+
+  final contentWidth = width - 2 * adhkarTilePadding;
+  final summaryHeight = heightOf(
+    context.tr(
+      'adhkar.progress',
+      args: {
+        'completed': '100',
+        'total': '100',
+        'read': '1000',
+        'target': '1000',
+      },
+    ),
+    adhkarTileSummaryStyle,
+    contentWidth,
+    maxLines: 2,
+  );
+  var headingHeight = adhkarTileIconSize;
+  for (final group in groups) {
+    final titleHeight = heightOf(
+      group.displayTitle(context),
+      adhkarTileTitleStyle,
+      (contentWidth - adhkarTileIconSize - adhkarTileGap).clamp(
+        1.0,
+        double.infinity,
+      ),
+      maxLines: 2,
+    );
+    if (titleHeight > headingHeight) headingHeight = titleHeight;
+  }
+  return (2 * adhkarTilePadding +
+          headingHeight +
+          adhkarTileProgressHeight +
+          summaryHeight +
+          2 * adhkarTileGap)
+      .ceilToDouble();
 }
 
 extension DhikrGroupInterface on DhikrGroup {

@@ -396,18 +396,21 @@ Future<bool?> _editDhikrDialog(
   BuildContext context,
   PersonalAdhkar editor, {
   DhikrEntry? item,
+  PersonalDhikrGroup? addToGroup,
 }) async {
   return showDialog<bool>(
     context: context,
     useRootNavigator: false,
-    builder: (_) => _DhikrEditDialog(editor: editor, item: item),
+    builder: (_) =>
+        _DhikrEditDialog(editor: editor, item: item, addToGroup: addToGroup),
   );
 }
 
 class _DhikrEditDialog extends StatefulWidget {
-  const _DhikrEditDialog({required this.editor, this.item});
+  const _DhikrEditDialog({required this.editor, this.item, this.addToGroup});
   final PersonalAdhkar editor;
   final DhikrEntry? item;
+  final PersonalDhikrGroup? addToGroup;
   @override
   State<_DhikrEditDialog> createState() => _DhikrEditDialogState();
 }
@@ -447,6 +450,7 @@ class _DhikrEditDialogState extends State<_DhikrEditDialog> {
         target: count.text,
         source: note.text,
         preface: preface.text,
+        addToGroup: widget.addToGroup,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
@@ -576,11 +580,13 @@ class _GroupEditDialog extends StatefulWidget {
     required this.library,
     this.group,
     this.readOnlyTitle = false,
+    this.reorderOnly = false,
   });
   final PersonalAdhkar editor;
   final AdhkarLibrary library;
   final PersonalDhikrGroup? group;
   final bool readOnlyTitle;
+  final bool reorderOnly;
   @override
   State<_GroupEditDialog> createState() => _GroupEditDialogState();
 }
@@ -598,6 +604,7 @@ class _GroupEditDialogState extends State<_GroupEditDialog> {
     title = TextEditingController(text: widget.group?.title);
     selected = [...?widget.group?.itemIds];
     entries = {...widget.library.entries};
+    ordering = widget.reorderOnly;
   }
 
   Future<void> _newDhikr() async {
@@ -679,49 +686,55 @@ class _GroupEditDialogState extends State<_GroupEditDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                widget.group == null
+                widget.reorderOnly
+                    ? context.tr('adhkar.reorder')
+                    : widget.group == null
                     ? context.adhkarLabel('إنشاء مجموعة')
                     : context.adhkarLabel('تعديل المجموعة'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('group-title'),
-                readOnly: widget.readOnlyTitle,
-                controller: title,
-                textDirection: adhkarTextDirection(title.text),
-                onChanged: (_) => setState(() {}),
-                maxLength: 160,
-                decoration: _input(
-                  context,
-                  context.adhkarLabel('اسم المجموعة'),
+              if (!widget.reorderOnly)
+                TextField(
+                  key: const ValueKey('group-title'),
+                  readOnly: widget.readOnlyTitle,
+                  controller: title,
+                  textDirection: adhkarTextDirection(title.text),
+                  onChanged: (_) => setState(() {}),
+                  maxLength: 160,
+                  decoration: _input(
+                    context,
+                    context.adhkarLabel('اسم المجموعة'),
+                  ),
                 ),
-              ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: Text(
-                      context.tr(
-                        'adhkar.selectedCount',
-                        args: {'count': adhkarNumber(context, selected.length)},
+              if (!widget.reorderOnly)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: Text(
+                        context.tr(
+                          'adhkar.selectedCount',
+                          args: {
+                            'count': adhkarNumber(context, selected.length),
+                          },
+                        ),
                       ),
+                      selected: !ordering,
+                      onSelected: (_) => setState(() => ordering = false),
                     ),
-                    selected: !ordering,
-                    onSelected: (_) => setState(() => ordering = false),
-                  ),
-                  ChoiceChip(
-                    label: Text(context.adhkarLabel('الترتيب')),
-                    selected: ordering,
-                    onSelected: (_) => setState(() => ordering = true),
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 18),
-                    label: Text(context.adhkarLabel('ذكر جديد')),
-                    onPressed: saving ? null : _newDhikr,
-                  ),
-                ],
-              ),
+                    ChoiceChip(
+                      label: Text(context.adhkarLabel('الترتيب')),
+                      selected: ordering,
+                      onSelected: (_) => setState(() => ordering = true),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.add, size: 18),
+                      label: Text(context.adhkarLabel('ذكر جديد')),
+                      onPressed: saving ? null : _newDhikr,
+                    ),
+                  ],
+                ),
               const SizedBox(height: 8),
               if (!ordering)
                 TextField(
@@ -736,6 +749,7 @@ class _GroupEditDialogState extends State<_GroupEditDialog> {
               Expanded(
                 child: ordering
                     ? ReorderableListView.builder(
+                        buildDefaultDragHandles: false,
                         itemCount: selected.length,
                         onReorderItem: (old, index) => setState(() {
                           final id = selected.removeAt(old);
@@ -750,8 +764,15 @@ class _GroupEditDialogState extends State<_GroupEditDialog> {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            leading: Text('${index + 1}'),
-                            trailing: const Icon(Icons.drag_handle),
+                            leading: Text(adhkarNumber(context, index + 1)),
+                            trailing: ReorderableDragStartListener(
+                              index: index,
+                              enabled: !saving,
+                              child: const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: Icon(Icons.drag_handle),
+                              ),
+                            ),
                           );
                         },
                       )

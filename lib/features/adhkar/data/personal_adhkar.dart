@@ -29,20 +29,32 @@ class PersonalAdhkar {
     required String target,
     String source = '',
     String preface = '',
+    PersonalDhikrGroup? addToGroup,
   }) async {
     _owner();
     final number = int.tryParse(adhkarDigits(target).trim());
     if (number == null) throw const FormatException('Invalid count');
-    await activity.store.save(
-      scope,
-      PersonalDhikr(
-        id: id ?? operationId(),
-        text: text,
-        target: number,
-        source: source,
-        preface: preface,
-      ),
+    final entry = PersonalDhikr(
+      id: id ?? operationId(),
+      text: text,
+      target: number,
+      source: source,
+      preface: preface,
     );
+    if (addToGroup == null) {
+      await activity.store.save(scope, entry);
+    } else {
+      await activity.store.updateGroup(scope, addToGroup.id, (existing) {
+        _owner();
+        final group = existing ?? addToGroup;
+        return PersonalDhikrGroup(
+          id: group.id,
+          title: group.title,
+          order: group.order,
+          itemIds: [...group.itemIds, entry.key],
+        );
+      }, newDhikr: entry);
+    }
     activity.changed(scope);
   }
 

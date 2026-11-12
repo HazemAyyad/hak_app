@@ -1,6 +1,7 @@
 import '../../../app_loading.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
@@ -16,14 +17,19 @@ import '../../quran/data/quran_repository.dart';
 import '../../quran/presentation/quran_audio_widgets.dart';
 import '../../religious_activity/data/activity_controller.dart';
 import '../../religious_activity/data/activity_models.dart';
+import '../../religious_activity/data/activity_store.dart'
+    show religiousActivityScope;
 import '../../religious_content/data/religious_controller.dart';
 import '../data/adhkar_repository.dart';
 import '../data/adhkar_progress.dart';
 import '../data/adhkar_session_controller.dart';
 import '../data/adhkar_volume_controls.dart';
+import '../data/adhkar_preferences.dart';
 import '../data/personal_adhkar.dart';
 
 part 'adhkar_reader.dart';
+part 'adhkar_focus_reader.dart';
+part 'adhkar_display_settings.dart';
 part 'personal_adhkar_page.dart';
 part 'adhkar_empty_group.dart';
 
@@ -35,12 +41,14 @@ class AdhkarSectionPage extends StatefulWidget {
     required this.onExit,
     this.active = true,
     this.initialRepository,
+    this.onReadingChanged,
   });
   final ReligiousController controller;
   final ValueChanged<AppFeature> onFeature;
   final VoidCallback onExit;
   final bool active;
   final AdhkarRepository? initialRepository;
+  final ValueChanged<bool>? onReadingChanged;
   @override
   State<AdhkarSectionPage> createState() => AdhkarSectionPageState();
 }
@@ -77,7 +85,12 @@ class AdhkarSectionPageState extends State<AdhkarSectionPage> {
       widget.initialRepository == null &&
           widget.controller.initialAdhkarCatalog == null &&
           widget.controller.managedContent != null
-      ? Future.value(widget.controller.managedContent!.adhkar)
+      ? (_source ??= AdhkarRepository.load(
+          widget.controller.quran.repository!,
+        )).then(
+          (bundled) => widget.controller.managedContent!.adhkar
+              .withBundledBenefits(bundled),
+        )
       : _source ??=
             (widget.initialRepository ??
                     widget.controller.initialAdhkarCatalog) !=
@@ -187,12 +200,17 @@ class AdhkarSectionPageState extends State<AdhkarSectionPage> {
     }
     setState(() => _working = false);
     _sessions.add(session);
-    await navigator.currentState?.push(
-      MaterialPageRoute<void>(
-        settings: RouteSettings(name: '/adhkar/read/$id'),
-        builder: (_) => _AdhkarReader(host: this, controller: session),
-      ),
-    );
+    widget.onReadingChanged?.call(true);
+    try {
+      await navigator.currentState?.push(
+        MaterialPageRoute<void>(
+          settings: RouteSettings(name: '/adhkar/read/$id'),
+          builder: (_) => _AdhkarReader(host: this, controller: session),
+        ),
+      );
+    } finally {
+      if (mounted) widget.onReadingChanged?.call(false);
+    }
     if (_sessions.remove(session)) {
       await session.flush();
       session.dispose();
@@ -298,6 +316,256 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
     super.dispose();
   }
 
+  Future<void> _showOptions() async {
+    final host = widget.host;
+    final quran = host.widget.controller.quran;
+    if (!mounted || !host.widget.active) return;
+    String currentScope() =>
+        religiousActivityScope(quran.account.profile?['id'].toString());
+    final scope = currentScope(), preferences = quran.preferences!;
+    final settings = AdhkarPreferences.load(preferences, scope);
+    final action = await _showAdhkarDisplaySettings<String>(
+      context,
+      settings: settings,
+      title: context.tr('adhkar.settings'),
+      useRootNavigator: true,
+      volumeSupported: AdhkarVolumeControls().supported,
+      onSave: () async {
+        if (currentScope() == scope) await settings.save(preferences, scope);
+      },
+      beforeSettings: (context) => [
+        TextFormField(
+          key: const ValueKey('adhkar-search'),
+          initialValue: query,
+          onChanged: (value) => setState(() => query = value),
+          decoration: _input(
+            context,
+            context.adhkarLabel('ابحث في مجموعات الأذكار...'),
+            icon: Icons.search,
+          ),
+        ),
+        for (final (id, key, icon, label) in [
+          ('personal', 'adhkar-personal', Icons.edit_note, 'أذكاري الشخصية'),
+          ('saved', 'adhkar-saved', Icons.favorite_border, 'الأذكار المحفوظة'),
+          (
+            'legacy',
+            'adhkar-personalAdhkar',
+            Icons.bookmarks_outlined,
+            'المواد المحفوظة سابقًا',
+          ),
+        ])
+          ListTile(
+            key: ValueKey(key),
+            leading: Icon(icon),
+            title: Text(context.adhkarLabel(label)),
+            onTap: () => Navigator.pop(context, id),
+          ),
+        const Divider(),
+      ],
+    );
+    if (!mounted || currentScope() != scope) return;
+    switch (action) {
+      case 'personal':
+        await host.openPersonal();
+      case 'saved':
+        await host.openGroup('group:${AdhkarRepository.savedGroupId}');
+      case 'legacy':
+        host.widget.onFeature(AppFeature.personalAdhkar);
+    }
+  }
+
+  Widget _todaySection(BuildContext context, List<DhikrGroup> groups) {
+    final colors = AppPalette.of(context);
+    final daily = [
+      for (final id in ['daily:morning', 'daily:evening', 'daily:sleep'])
+        for (final group in groups)
+          if (group.id == id) group,
+    ];
+    if (daily.isEmpty) return const SizedBox.shrink();
+    final done = daily.where((group) {
+      final p = progress?.groups[group.id];
+      return p != null && p.total > 0 && p.completed == p.total;
+    }).length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: _card(
+        context,
+        key: const ValueKey('adhkar-today'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    context.tr('adhkar.today'),
+                    style: TextStyle(
+                      color: colors.heading,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  context.tr(
+                    'adhkar.todayProgress',
+                    args: {
+                      'completed': adhkarNumber(context, done),
+                      'total': adhkarNumber(context, daily.length),
+                    },
+                  ),
+                  style: TextStyle(
+                    color: colors.tealHeading,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final group in daily)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: group.displayTitle(context),
+                      child: InkWell(
+                        key: ValueKey('today-${group.id}'),
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => widget.host.openGroup(group.id),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 4,
+                          ),
+                          child: Column(
+                            children: [
+                              SizedBox.square(
+                                dimension: 42,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Positioned.fill(
+                                      child: CircularProgressIndicator(
+                                        key: ValueKey(
+                                          'today-progress-${group.id}',
+                                        ),
+                                        value:
+                                            progress
+                                                ?.groups[group.id]
+                                                ?.fraction ??
+                                            0,
+                                        strokeWidth: 3,
+                                        color: colors.tealHeading,
+                                        backgroundColor: colors.border,
+                                      ),
+                                    ),
+                                    Icon(
+                                      group.id == 'daily:evening'
+                                          ? Icons.wb_twilight
+                                          : _groupIcon(group.icon),
+                                      size: 22,
+                                      color: colors.tealHeading,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                group.displayTitle(context),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: colors.heading,
+                                  fontSize: 13,
+                                  height: 1.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _groupTile(BuildContext context, DhikrGroup group) {
+    final colors = AppPalette.of(context);
+    final summary = progress?.groups[group.id];
+    return _card(
+      context,
+      key: ValueKey(group.id),
+      onTap: () => widget.host.openGroup(group.id),
+      padding: const EdgeInsets.all(adhkarTilePadding),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: adhkarTileGap,
+        children: [
+          Row(
+            children: [
+              Icon(
+                _groupIcon(group.icon),
+                color: colors.gold,
+                size: adhkarTileIconSize,
+              ),
+              const SizedBox(width: adhkarTileGap),
+              Expanded(
+                child: Text(
+                  group.displayTitle(context),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: adhkarTileTitleStyle.copyWith(color: colors.heading),
+                ),
+              ),
+            ],
+          ),
+          if (summary != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                key: ValueKey('progress-bar-${group.id}'),
+                value: summary.fraction,
+                minHeight: adhkarTileProgressHeight,
+                color: colors.tealHeading,
+                backgroundColor: colors.border,
+              ),
+            ),
+            Text(
+              context.tr(
+                'adhkar.progress',
+                args: {
+                  'completed': adhkarNumber(context, summary.completed),
+                  'total': adhkarNumber(context, summary.total),
+                  'read': adhkarNumber(context, summary.read),
+                  'target': adhkarNumber(context, summary.target),
+                },
+              ),
+              key: ValueKey('progress-count-${group.id}'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: adhkarTileSummaryStyle.copyWith(color: colors.muted),
+            ),
+          ] else
+            Text(
+              context.adhkarLabel('تحميل تقدّم اليوم…'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: adhkarTileSummaryStyle.copyWith(color: colors.muted),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final host = widget.host, colors = AppPalette.of(context);
@@ -328,64 +596,32 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
                     key: const PageStorageKey('adhkar-section'),
                     slivers: [
                       SliverToBoxAdapter(
-                        child: DirectoryHeader(
-                          title: context.adhkarLabel('أذكار المسلم'),
-                          subtitle: context.adhkarLabel('اذكر الله واطمئن'),
+                        child: Stack(
+                          children: [
+                            DirectoryHeader(
+                              key: const ValueKey('adhkar-index-header'),
+                              preferredHeight: 132,
+                              title: context.adhkarLabel('أذكار المسلم'),
+                              subtitle: context.adhkarLabel('اذكر الله واطمئن'),
+                            ),
+                            Positioned(
+                              left: 12,
+                              top: MediaQuery.paddingOf(context).top + 10,
+                              child: IconButton.filledTonal(
+                                key: const ValueKey('adhkar-index-settings'),
+                                tooltip: context.tr('adhkar.settings'),
+                                onPressed: _showOptions,
+                                icon: const Icon(Icons.settings_outlined),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
                         sliver: SliverList.list(
                           children: [
-                            TextField(
-                              key: const ValueKey('adhkar-search'),
-                              onChanged: (value) =>
-                                  setState(() => query = value),
-                              decoration: _input(
-                                context,
-                                context.adhkarLabel(
-                                  'ابحث في مجموعات الأذكار...',
-                                ),
-                                icon: Icons.search,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                ActionChip(
-                                  key: const ValueKey('adhkar-personal'),
-                                  avatar: const Icon(Icons.edit_note),
-                                  label: Text(
-                                    context.adhkarLabel('أذكاري الشخصية'),
-                                  ),
-                                  onPressed: host.openPersonal,
-                                ),
-                                ActionChip(
-                                  avatar: const Icon(Icons.favorite_border),
-                                  label: Text(
-                                    context.adhkarLabel('الأذكار المحفوظة'),
-                                  ),
-                                  onPressed: () => host.openGroup(
-                                    'group:${AdhkarRepository.savedGroupId}',
-                                  ),
-                                ),
-                                ActionChip(
-                                  key: const ValueKey('adhkar-personalAdhkar'),
-                                  avatar: const Icon(Icons.bookmarks_outlined),
-                                  label: Text(
-                                    context.adhkarLabel(
-                                      'المواد المحفوظة سابقًا',
-                                    ),
-                                  ),
-                                  onPressed: () => host.widget.onFeature(
-                                    AppFeature.personalAdhkar,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
+                            _todaySection(context, groups),
                             if (snapshot.hasError)
                               _notice(
                                 context,
@@ -413,137 +649,34 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
                                 action: _loadProgress,
                               ),
                             LayoutBuilder(
-                              builder: (context, constraints) => GridView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: groups.length,
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount:
-                                          constraints.maxWidth >= 600 ? 3 : 2,
-                                      crossAxisSpacing: 10,
-                                      mainAxisSpacing: 10,
-                                      mainAxisExtent: adhkarTileExtent(
-                                        context,
-                                        groups,
-                                        (constraints.maxWidth -
-                                                    (constraints.maxWidth >= 600
-                                                        ? 20
-                                                        : 10)) /
-                                                (constraints.maxWidth >= 600
-                                                    ? 3
-                                                    : 2) -
-                                            32,
+                              builder: (context, constraints) {
+                                const spacing = 10.0;
+                                final columns = constraints.maxWidth >= 600
+                                    ? 3
+                                    : 2;
+                                final width =
+                                    (constraints.maxWidth -
+                                        (columns - 1) * spacing) /
+                                    columns;
+                                return GridView.builder(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  itemCount: groups.length,
+                                  gridDelegate:
+                                      SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: columns,
+                                        crossAxisSpacing: spacing,
+                                        mainAxisSpacing: spacing,
+                                        mainAxisExtent: adhkarTileExtent(
+                                          context,
+                                          groups,
+                                          width,
+                                        ),
                                       ),
-                                    ),
-                                itemBuilder: (context, index) {
-                                  final group = groups[index];
-                                  return _card(
-                                    context,
-                                    onTap: () => host.openGroup(group.id),
-                                    key: ValueKey(group.id),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Icon(
-                                              _groupIcon(group.icon),
-                                              color: colors.gold,
-                                              size: 26,
-                                            ),
-                                            const Spacer(),
-                                            if (progress?.groups[group.id]
-                                                case final p?)
-                                              Text(
-                                                adhkarPercent(
-                                                  context,
-                                                  p.percent / 100,
-                                                ),
-                                                key: ValueKey(
-                                                  'progress-percent-${group.id}',
-                                                ),
-                                                style: TextStyle(
-                                                  color: colors.tealHeading,
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                        Text(
-                                          group.displayTitle(context),
-                                          style: TextStyle(
-                                            color: colors.heading,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 15,
-                                          ),
-                                        ),
-                                        if (progress?.groups[group.id]
-                                            case final p?) ...[
-                                          ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            child: LinearProgressIndicator(
-                                              key: ValueKey(
-                                                'progress-bar-${group.id}',
-                                              ),
-                                              value: p.fraction,
-                                              minHeight: 5,
-                                              color: colors.tealHeading,
-                                              backgroundColor: colors.border,
-                                            ),
-                                          ),
-                                          Text(
-                                            context.tr(
-                                              'adhkar.progress',
-                                              args: {
-                                                'completed': adhkarNumber(
-                                                  context,
-                                                  p.completed,
-                                                ),
-                                                'total': adhkarNumber(
-                                                  context,
-                                                  p.total,
-                                                ),
-                                                'read': adhkarNumber(
-                                                  context,
-                                                  p.read,
-                                                ),
-                                                'target': adhkarNumber(
-                                                  context,
-                                                  p.target,
-                                                ),
-                                              },
-                                            ),
-                                            key: ValueKey(
-                                              'progress-count-${group.id}',
-                                            ),
-                                            maxLines: 2,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: colors.muted,
-                                            ),
-                                          ),
-                                        ] else
-                                          Text(
-                                            context.adhkarLabel(
-                                              'تحميل تقدّم اليوم…',
-                                            ),
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: colors.muted,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
+                                  itemBuilder: (context, index) =>
+                                      _groupTile(context, groups[index]),
+                                );
+                              },
                             ),
                             const SizedBox(height: 16),
                             Text(

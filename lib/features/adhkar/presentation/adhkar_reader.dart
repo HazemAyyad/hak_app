@@ -16,6 +16,9 @@ class _AdhkarReaderState extends State<_AdhkarReader>
       _resumed = true,
       _saved = false;
   int _dialogs = 0;
+  final _pendingCounts = <String, int>{};
+  final _visibleRemaining = <String, int>{};
+  int _displayRemaining(String id) => _visibleRemaining[id] ?? c.remaining(id);
   Set<String> _savedItems = {};
   bool _routeVisible = true;
   ModalRoute<dynamic>? _route;
@@ -113,7 +116,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     if (!mounted) return;
     setState(() {});
     _visibilityChanged();
-    unawaited(_loadSaved());
+    _saved = _savedItems.contains(c.current.id);
     if (!c.completed) _completionShown = false;
     if (c.completed &&
         c.available &&
@@ -228,8 +231,25 @@ class _AdhkarReaderState extends State<_AdhkarReader>
   }
 
   Future<void> _count(DhikrEntry item) async {
+    final display = _displayRemaining(item.id);
+    if (!c.available || display == 0) return;
     final before = c.remaining(item.id);
-    await c.count(item.id);
+    setState(() {
+      _pendingCounts[item.id] = (_pendingCounts[item.id] ?? 0) + 1;
+      _visibleRemaining[item.id] = display - 1;
+    });
+    try {
+      await c.count(item.id);
+    } finally {
+      final pending = (_pendingCounts[item.id] ?? 1) - 1;
+      if (pending == 0) {
+        _pendingCounts.remove(item.id);
+        _visibleRemaining.remove(item.id);
+      } else {
+        _pendingCounts[item.id] = pending;
+      }
+      if (mounted) setState(() {});
+    }
     if (!mounted || c.remaining(item.id) >= before) return;
     if (c.settings.hapticZero && c.remaining(item.id) == 0) {
       unawaited(HapticFeedback.mediumImpact().catchError((Object _) {}));
@@ -253,6 +273,72 @@ class _AdhkarReaderState extends State<_AdhkarReader>
         () => chooseContentShare(context, ShareCardContent.adhkar(item.text)),
       ),
     );
+  }
+
+  PersonalDhikrGroup? get _editableGroup {
+    final group = c.group;
+    if (group.id == 'personal:all') return null;
+    return group.personal ??
+        PersonalDhikrGroup(
+          id: group.id.startsWith('daily:')
+              ? adhkarIdentity('override:${group.id}')
+              : group.id.substring('group:'.length),
+          title: group.title,
+          itemIds: group.itemIds,
+        );
+  }
+
+  Future<void> _addToGroup() async {
+    if (!c.available || _dialogs > 0) return;
+    final added = await _overlay(
+      () => _editDhikrDialog(
+        context,
+        PersonalAdhkar(c.activity),
+        addToGroup: _editableGroup,
+      ),
+    );
+    if (added == true && mounted && c.activity.scope == c.scope) {
+      await _reopen();
+    }
+  }
+
+  Future<void> _editPersonalInGroup() async {
+    final entries = c.items.where((item) => item.personal).toList();
+    final selected = await _overlay(
+      () => showDialog<DhikrEntry>(
+        context: context,
+        useRootNavigator: false,
+        builder: (context) => SimpleDialog(
+          title: Text(context.tr('adhkar.editMode')),
+          children: [
+            if (entries.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                child: Text(context.tr('adhkar.noPersonalToEdit')),
+              ),
+            for (final entry in entries)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, entry),
+                child: Text(
+                  entry.text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.adhkarLabel('تم')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && c.available && selected != null) {
+      await _options('edit', selected);
+    }
   }
 
   Future<void> _options(String action, DhikrEntry item) async {
@@ -329,19 +415,12 @@ class _AdhkarReaderState extends State<_AdhkarReader>
           await _reopen();
         }
       case 'group':
+      case 'reorder':
         final repository = await widget.host.source;
         final library = await repository.library(c.activity.store, c.scope);
         if (!mounted || !c.available) return;
-        final isDaily = c.group.id.startsWith('daily:');
-        final model =
-            c.group.personal ??
-            PersonalDhikrGroup(
-              id: isDaily
-                  ? adhkarIdentity('override:${c.group.id}')
-                  : c.group.id.substring('group:'.length),
-              title: c.group.title,
-              itemIds: c.group.itemIds,
-            );
+        final model = _editableGroup;
+        if (model == null) return;
         final changed = await _overlay(
           () => showDialog<bool>(
             context: context,
@@ -350,21 +429,15 @@ class _AdhkarReaderState extends State<_AdhkarReader>
               editor: PersonalAdhkar(c.activity),
               library: library,
               group: model,
+              reorderOnly: action == 'reorder',
               readOnlyTitle:
-                  isDaily || model.id == AdhkarRepository.savedGroupId,
+                  c.group.id.startsWith('daily:') ||
+                  model.id == AdhkarRepository.savedGroupId,
             ),
           ),
         );
         if (changed == true && mounted) {
-          await c.flush();
-          if (!mounted) return;
-          setState(() => _allowPop = true);
-          Navigator.pop(context);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (widget.host.mounted) {
-              unawaited(widget.host.openGroup(c.group.id));
-            }
-          });
+          await _reopen();
         }
     }
   }
@@ -409,149 +482,23 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     ],
   );
 
-  Future<void> _settings() async {
-    await _overlay(
-      () => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (context) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: .82,
-          maxChildSize: .95,
-          builder: (context, scroll) => StatefulBuilder(
-            builder: (context, update) {
-              final settings = c.settings;
-              void change(VoidCallback action) {
-                update(action);
-                unawaited(c.saveSettings());
-              }
+  Future<void> _settings() => _overlay(
+    () => _showAdhkarDisplaySettings(
+      context,
+      settings: c.settings,
+      onSave: c.saveSettings,
+      volumeSupported: volume.supported,
+    ),
+  );
 
-              Widget toggle(
-                String key,
-                String label,
-                bool value,
-                ValueChanged<bool> changeValue, {
-                bool enabled = true,
-              }) => SwitchListTile(
-                key: ValueKey('adhkar-setting-$key'),
-                title: Text(label),
-                value: value,
-                onChanged: enabled ? (v) => change(() => changeValue(v)) : null,
-                contentPadding: EdgeInsets.zero,
-              );
-              return ListView(
-                controller: scroll,
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
-                children: [
-                  Text(
-                    context.adhkarLabel('عرض الأذكار والجلسة'),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: settings.font,
-                    decoration: _input(context, context.adhkarLabel('الخط')),
-                    items: [
-                      for (final (id, label) in [
-                        ('QuranUI', context.adhkarLabel('القاهرة')),
-                        ('Tajawal', context.adhkarLabel('تجوال')),
-                        ('AmiriQuran', context.adhkarLabel('أميري')),
-                      ])
-                        DropdownMenuItem(value: id, child: Text(label)),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) change(() => settings.font = v);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    context.tr(
-                      'adhkar.fontSize',
-                      args: {
-                        'size': adhkarNumber(context, settings.size.round()),
-                      },
-                    ),
-                  ),
-                  Slider(
-                    value: settings.size,
-                    min: 16,
-                    max: 42,
-                    divisions: 26,
-                    onChanged: (v) => change(() => settings.size = v),
-                  ),
-                  toggle(
-                    'zero',
-                    context.adhkarLabel('اهتزاز عند الصفر'),
-                    settings.hapticZero,
-                    (v) => settings.hapticZero = v,
-                  ),
-                  toggle(
-                    'every',
-                    context.adhkarLabel('اهتزاز عند كل ضغطة'),
-                    settings.hapticEvery,
-                    (v) => settings.hapticEvery = v,
-                  ),
-                  toggle(
-                    'hide',
-                    context.adhkarLabel('إخفاء الذكر عند الصفر'),
-                    settings.hideCompleted,
-                    (v) => settings.hideCompleted = v,
-                  ),
-                  toggle(
-                    'tap',
-                    context.adhkarLabel('العدّ بالضغط على نص الذكر'),
-                    settings.tapText,
-                    (v) => settings.tapText = v,
-                  ),
-                  const Divider(),
-                  toggle(
-                    'auto',
-                    context.adhkarLabel('الانتقال التلقائي في الجلسة'),
-                    settings.autoAdvance,
-                    (v) => settings.autoAdvance = v,
-                  ),
-                  toggle(
-                    'dim',
-                    context.adhkarLabel('الوضع الخافت أثناء الجلسة'),
-                    settings.dim,
-                    (v) => settings.dim = v,
-                  ),
-                  toggle(
-                    'volume',
-                    context.adhkarLabel('العدّ بأزرار الصوت في جلسة أندرويد'),
-                    settings.volumeKeys,
-                    (v) => settings.volumeKeys = v,
-                    enabled: volume.supported,
-                  ),
-                  toggle(
-                    'exit',
-                    context.adhkarLabel('تأكيد مغادرة الأذكار'),
-                    settings.confirmExit,
-                    (v) => settings.confirmExit = v,
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(context.adhkarLabel('تم')),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _entry(BuildContext context, DhikrEntry item, {required bool list}) {
-    final colors = AppPalette.of(context), remaining = c.remaining(item.id);
-    final translated = item.presentation(context);
+  Widget _entry(BuildContext context, DhikrEntry item) {
+    final colors = AppPalette.of(context),
+        remaining = _displayRemaining(item.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _card(
           context,
-          onTap: c.settings.tapText && c.available ? () => _count(item) : null,
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -571,83 +518,23 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                       ),
                     ),
                   ),
-                  if (list) _listMenu(item),
+                  _listMenu(item),
                 ],
               ),
               const SizedBox(height: 22),
-              if (item.preface.isNotEmpty && translated == null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    item.preface,
-                    textDirection: adhkarTextDirection(item.preface),
-                    style: TextStyle(
-                      color: colors.muted,
-                      fontSize: 14,
-                      height: 1.7,
-                    ),
-                  ),
-                ),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: list
-                      ? double.infinity
-                      : MediaQuery.sizeOf(context).height * .30,
-                ),
-                child: SingleChildScrollView(
-                  key: ValueKey('dhikr-text-scroll-${item.id}'),
-                  child: translated != null && !item.hasScripture
-                      ? PresentedSourceText(
-                          translated,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: colors.tealHeading,
-                            fontSize: c.settings.size,
-                            height: 1.7,
-                          ),
-                        )
-                      : Text(
-                          item.text,
-                          textDirection: item.contentDirection,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: c.settings.font,
-                            color: colors.tealHeading,
-                            fontSize: c.settings.size,
-                            height: 1.95,
-                          ),
-                        ),
-                ),
+              _DhikrTapSelection(
+                onTap: c.settings.tapText && c.available
+                    ? () => _count(item)
+                    : null,
+                child: _readingText(context, item),
               ),
-              const SizedBox(height: 20),
-              if (translated != null && item.hasScripture)
-                PresentedSourceText(
-                  translated,
-                  style: TextStyle(
-                    color: colors.tealHeading,
-                    fontSize: c.settings.size,
-                    height: 1.7,
-                  ),
-                ),
-              if (translated != null)
-                PresentedSourceFooter(translated)
-              else
-                Text(
-                  item.source,
-                  textDirection: adhkarTextDirection(item.source),
-                  style: TextStyle(
-                    color: colors.muted,
-                    fontSize: 11,
-                    height: 1.8,
-                  ),
-                ),
             ],
           ),
         ),
         const SizedBox(height: 12),
         _card(
           context,
-          padding: EdgeInsets.symmetric(vertical: list ? 10 : 15),
+          padding: EdgeInsets.symmetric(vertical: 10),
           child: Column(
             children: [
               Semantics(
@@ -669,7 +556,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                     customBorder: const CircleBorder(),
                     onTap: c.available ? () => _count(item) : null,
                     child: SizedBox.square(
-                      dimension: list ? 82 : 116,
+                      dimension: 82,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -679,7 +566,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                               adhkarNumber(context, remaining),
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: list ? 30 : 42,
+                                fontSize: 30,
                                 fontWeight: FontWeight.w700,
                                 height: 1.2,
                               ),
@@ -738,76 +625,9 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                   ],
                 ),
               ),
-              if (!list)
-                Padding(
-                  padding: const EdgeInsets.only(top: 9),
-                  child: Text(
-                    context.adhkarLabel('اضغط على الرقم للعدّ'),
-                    style: TextStyle(color: colors.muted, fontSize: 12),
-                  ),
-                ),
             ],
           ),
         ),
-        if (!list) ...[
-          const SizedBox(height: 12),
-          _card(
-            context,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _action(
-                    context,
-                    Icons.settings_outlined,
-                    context.adhkarLabel('العرض'),
-                    _settings,
-                  ),
-                ),
-                Expanded(
-                  child: _action(
-                    context,
-                    _saved ? Icons.favorite : Icons.favorite_border,
-                    context.adhkarLabel('حفظ'),
-                    _favorite,
-                  ),
-                ),
-                Expanded(
-                  child: _action(
-                    context,
-                    Icons.share_outlined,
-                    context.adhkarLabel('مشاركة'),
-                    () => _share(item),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: context.adhkarLabel('خيارات الذكر'),
-                  onSelected: (value) => _options(value, item),
-                  itemBuilder: (_) => [
-                    for (final (id, label) in [
-                      ('copy', context.adhkarLabel('نسخ النص')),
-                      ('source', context.adhkarLabel('المصدر')),
-                      ('complete', context.adhkarLabel('إكمال هذا الذكر')),
-                      (
-                        'edit',
-                        item.personal
-                            ? context.adhkarLabel('تعديل الذكر الشخصي')
-                            : context.adhkarLabel('حفظ نسخة شخصية'),
-                      ),
-                      ('restart', context.adhkarLabel('بدء العدّ من جديد')),
-                      if (c.group.id != 'personal:all')
-                        (
-                          'group',
-                          context.adhkarLabel('تعديل المجموعة وترتيب الأذكار'),
-                        ),
-                    ])
-                      PopupMenuItem(value: id, child: Text(label)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -838,271 +658,57 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     final dim = c.settings.mode == DhikrReadingMode.focus && c.settings.dim;
     final content = Builder(
       builder: (context) {
+        if (c.settings.mode != DhikrReadingMode.list) {
+          return _readingPage(context);
+        }
         final colors = AppPalette.of(context);
-        final entries = c.settings.mode == DhikrReadingMode.list
-            ? c.items
-                  .where(
-                    (e) => !c.settings.hideCompleted || c.remaining(e.id) > 0,
-                  )
-                  .toList()
-            : [c.current];
+        final entries = c.items
+            .where(
+              (item) => !c.settings.hideCompleted || c.remaining(item.id) > 0,
+            )
+            .toList();
         return ColoredBox(
           color: colors.background,
-          child: ListView.builder(
-            key: PageStorageKey(
-              'reader-${c.session.id}-${c.settings.mode.name}',
-            ),
-            padding: const EdgeInsets.only(bottom: 112),
-            itemCount: entries.length + 2,
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return Stack(
-                  children: [
-                    DirectoryHeader(
-                      title: c.group.displayTitle(context),
-                      maxTitleLines: 2,
-                      subtitle: context.adhkarLabel('اذكر الله واطمئن'),
-                    ),
-                    Positioned(
-                      left: 12,
-                      top: MediaQuery.paddingOf(context).top + 12,
-                      child: IconButton.filledTonal(
-                        tooltip: context.adhkarLabel('العودة للأذكار'),
-                        onPressed: _leave,
-                        icon: const Icon(
-                          Icons.arrow_forward,
-                          textDirection: TextDirection.ltr,
+          child: SafeArea(
+            child: Column(
+              children: [
+                _readerToolbar(context),
+                if (c.error != null || !c.available)
+                  _notice(
+                    context,
+                    c.error ??
+                        context.adhkarLabel(
+                          'تغيّر الحساب أو اليوم؛ ارجع لفتح أذكارك الحالية',
                         ),
-                      ),
-                    ),
-                  ],
-                );
-              }
-              if (index == 1) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                  child: Column(
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          for (final (mode, label) in [
-                            (
-                              DhikrReadingMode.cards,
-                              context.adhkarLabel('أفقي'),
-                            ),
-                            (
-                              DhikrReadingMode.list,
-                              context.adhkarLabel('عمودي'),
-                            ),
-                            (
-                              DhikrReadingMode.focus,
-                              context.adhkarLabel('جلسة'),
-                            ),
-                          ])
-                            ChoiceChip(
-                              key: ValueKey('adhkar-mode-${mode.name}'),
-                              selected: c.settings.mode == mode,
-                              showCheckmark: false,
-                              selectedColor: const Color(0xFF278B83),
-                              backgroundColor: colors.neutral,
-                              side: BorderSide.none,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              labelStyle: TextStyle(
-                                color: c.settings.mode == mode
-                                    ? Colors.white
-                                    : colors.muted,
-                              ),
-                              label: Text(label),
-                              onSelected: (_) {
-                                c.settings.mode = mode;
-                                unawaited(c.saveSettings());
-                              },
-                            ),
-                          ActionChip(
-                            avatar: const Icon(Icons.undo, size: 18),
-                            label: Text(context.adhkarLabel('تراجع')),
-                            onPressed: c.available ? c.undo : null,
-                          ),
-                          ActionChip(
-                            avatar: const Icon(
-                              Icons.settings_outlined,
-                              size: 18,
-                            ),
-                            label: Text(context.adhkarLabel('العرض')),
-                            onPressed: _settings,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 15),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              context.tr(
-                                'adhkar.sessionProgress',
-                                args: {
-                                  'index': adhkarNumber(context, c.cursor + 1),
-                                  'total': adhkarNumber(
-                                    context,
-                                    c.items.length,
-                                  ),
-                                },
-                              ),
-                              style: TextStyle(
-                                color: colors.muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            context.tr(
-                              'adhkar.completed',
-                              args: {
-                                'count': adhkarNumber(
-                                  context,
-                                  c.completedItems,
-                                ),
-                              },
-                            ),
-                            style: TextStyle(color: colors.muted, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: c.progress,
-                          minHeight: 6,
-                          color: colors.tealHeading,
-                          backgroundColor: colors.border,
-                        ),
-                      ),
-                      if (c.completed)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            context.adhkarLabel(
-                              'تقبّل الله منك • اكتملت الجلسة',
-                            ),
-                            style: TextStyle(
-                              color: colors.tealHeading,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      if (c.error != null || !c.available)
-                        _notice(
-                          context,
-                          c.error ??
-                              context.adhkarLabel(
-                                'تغيّر الحساب أو اليوم؛ ارجع لفتح أذكارك الحالية',
-                              ),
-                        ),
-                      if (c.activity.syncError case final message?)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: Text(
-                            message,
-                            style: TextStyle(
-                              color: colors.muted,
-                              fontSize: 11,
-                              height: 1.7,
-                            ),
-                          ),
-                        ),
-                    ],
                   ),
-                );
-              }
-              final item = entries[index - 2];
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: GestureDetector(
-                  onHorizontalDragEnd: c.settings.mode == DhikrReadingMode.list
-                      ? null
-                      : (details) {
-                          final velocity = details.primaryVelocity ?? 0;
-                          if (velocity.abs() > 120) {
-                            unawaited(
-                              c.select(c.cursor + (velocity > 0 ? 1 : -1)),
-                            );
-                          }
-                        },
-                  child: Column(
-                    children: [
-                      _entry(
-                        context,
-                        item,
-                        list: c.settings.mode == DhikrReadingMode.list,
-                      ),
-                      if (c.settings.mode != DhikrReadingMode.list) ...[
-                        const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            TextButton.icon(
-                              onPressed: c.cursor > 0
-                                  ? () => c.select(c.cursor - 1)
-                                  : null,
-                              icon: const Icon(
-                                Icons.chevron_right,
-                                textDirection: TextDirection.ltr,
-                              ),
-                              label: Text(context.adhkarLabel('السابق')),
-                            ),
-                            TextButton.icon(
-                              onPressed: c.cursor < c.items.length - 1
-                                  ? () => c.select(c.cursor + 1)
-                                  : null,
-                              icon: const Icon(
-                                Icons.chevron_left,
-                                textDirection: TextDirection.ltr,
-                              ),
-                              label: Text(context.adhkarLabel('التالي')),
-                            ),
-                          ],
-                        ),
-                        if (item.audioUrl != null)
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.headphones_outlined),
-                            label: Text(context.adhkarLabel('استماع')),
-                            onPressed: c.available
-                                ? () async {
-                                    await widget.host.widget.controller
-                                        .playExternal([
-                                          QuranAudioTrack(
-                                            id: 'adhkar:${item.id}',
-                                            recitation: 'hisn-ar',
-                                            reciter: context.adhkarLabel(
-                                              'حصن المسلم • التسجيل الأصلي',
-                                            ),
-                                            title: item.title,
-                                            surah: 0,
-                                            url: item.audioUrl!,
-                                            version: c.session.catalogVersion,
-                                            quality: 'المصدر الأصلي',
-                                          ),
-                                        ]);
-                                    if (mounted) setState(() {});
-                                  }
-                                : null,
-                          ),
-                        QuranPlayerPanel(
-                          media: widget.host.widget.controller.media,
-                          repository: c.activity.quran.repository!,
-                          compact: true,
-                        ),
-                      ],
-                    ],
+                if (c.activity.syncError case final message?)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: Text(
+                      message,
+                      style: TextStyle(color: colors.muted, fontSize: 11),
+                    ),
+                  ),
+                if (c.completed)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      context.adhkarLabel('تقبّل الله منك • اكتملت الجلسة'),
+                    ),
+                  ),
+                Expanded(
+                  child: ListView.builder(
+                    key: PageStorageKey('reader-${c.session.id}-list'),
+                    padding: const EdgeInsets.all(16),
+                    itemCount: entries.length,
+                    itemBuilder: (context, index) => Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: _entry(context, entries[index]),
+                    ),
                   ),
                 ),
-              );
-            },
+              ],
+            ),
           ),
         );
       },
@@ -1127,27 +733,3 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     );
   }
 }
-
-Widget _action(
-  BuildContext context,
-  IconData icon,
-  String label,
-  VoidCallback onTap,
-) => InkWell(
-  onTap: onTap,
-  borderRadius: BorderRadius.circular(15),
-  child: Padding(
-    padding: const EdgeInsets.symmetric(vertical: 9),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: AppPalette.of(context).tealHeading),
-        const SizedBox(height: 5),
-        Text(
-          label,
-          style: TextStyle(color: AppPalette.of(context).muted, fontSize: 11),
-        ),
-      ],
-    ),
-  ),
-);

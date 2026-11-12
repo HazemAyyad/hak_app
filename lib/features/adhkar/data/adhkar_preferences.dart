@@ -5,7 +5,7 @@ import '../../religious_activity/data/activity_models.dart';
 class AdhkarPreferences {
   DhikrReadingMode mode = DhikrReadingMode.cards;
   String font = 'QuranUI';
-  double size = 23;
+  double size = 28;
   bool hapticZero = true,
       hapticEvery = false,
       hideCompleted = false,
@@ -26,7 +26,7 @@ class AdhkarPreferences {
       if (['QuranUI', 'Tajawal', 'AmiriQuran'].contains(font)) {
         result.font = font!;
       }
-      result.size = ((data['size'] as num?)?.toDouble() ?? 23).clamp(16, 42);
+      result.size = ((data['size'] as num?)?.toDouble() ?? 28).clamp(16, 42);
       result.hapticZero = data['haptic_zero'] as bool? ?? true;
       result.hapticEvery = data['haptic_every'] as bool? ?? false;
       result.hideCompleted = data['hide_completed'] as bool? ?? false;

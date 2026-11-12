@@ -402,10 +402,10 @@ void main() {
       await tester.tap(mic);
       await settle(tester);
       expect(speech.starts, 1);
-      speech.result!(counter.definition.text);
+      speech.result!(counter.definition.text, true);
       await settle(tester);
       expect(counter.total, 1);
-      speech.result!(counter.definition.text);
+      speech.result!(counter.definition.text, true);
       await settle(tester);
       expect(counter.total, 1);
       await tester.tap(mic);
@@ -413,7 +413,7 @@ void main() {
       final stale = speech.result!;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await settle(tester);
-      stale(counter.definition.text);
+      stale(counter.definition.text, true);
       await settle(tester);
       expect(counter.total, 1);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

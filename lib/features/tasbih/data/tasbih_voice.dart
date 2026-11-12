@@ -5,7 +5,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 abstract interface class TasbihSpeech {
   Future<String?> start(
     Object owner, {
-    required void Function(String) onFinal,
+    required void Function(String, bool) onResult,
     required void Function(bool, String?) onStatus,
   });
   Future<void> cancel(Object owner);
@@ -23,7 +23,7 @@ class DeviceTasbihSpeech implements TasbihSpeech {
   @override
   Future<String?> start(
     Object owner, {
-    required void Function(String) onFinal,
+    required void Function(String, bool) onResult,
     required void Function(bool, String?) onStatus,
   }) async {
     final generation = ++_generation;
@@ -60,11 +60,11 @@ class DeviceTasbihSpeech implements TasbihSpeech {
       }
       await _speech.listen(
         onResult: (result) {
-          if (current() && result.finalResult) onFinal(result.recognizedWords);
+          if (current()) onResult(result.recognizedWords, result.finalResult);
         },
         listenOptions: SpeechListenOptions(
           localeId: arabic.localeId,
-          partialResults: false,
+          partialResults: true,
           cancelOnError: true,
           listenMode: ListenMode.dictation,
           listenFor: const Duration(seconds: 30),
@@ -103,8 +103,9 @@ String normalizeTasbihSpeech(String text) => text
     .replaceAll(RegExp(r'[^\u0621-\u063a\u0641-\u064a0-9a-z]+'), ' ')
     .trim();
 
-/// A short recognition session counts its final phrase once. No transcript or
-/// microphone recording is persisted. Partial/duplicate callbacks never count.
+/// Count complete phrases from cumulative live hypotheses. A high-water mark
+/// prevents partial, revised and final results from counting a phrase twice.
+/// No transcript or microphone recording is persisted.
 class TasbihVoice extends ChangeNotifier {
   TasbihVoice(this.speech);
   final TasbihSpeech speech;
@@ -120,6 +121,8 @@ class TasbihVoice extends ChangeNotifier {
     message = null;
     notifyListeners();
     var delivered = false;
+    var counted = 0;
+    Future<void> counts = Future.value();
     final expected = normalizeTasbihSpeech(phrase).split(' ');
     final error = await speech.start(
       lease,
@@ -129,9 +132,9 @@ class TasbihVoice extends ChangeNotifier {
         message = error;
         notifyListeners();
       },
-      onFinal: (words) {
+      onResult: (words, finalResult) {
         if (_disposed || _lease != lease || delivered) return;
-        delivered = true;
+        if (finalResult) delivered = true;
         final spoken = normalizeTasbihSpeech(words).split(' ');
         var matches = 0;
         for (var i = 0; i <= spoken.length - expected.length;) {
@@ -142,23 +145,30 @@ class TasbihVoice extends ChangeNotifier {
             i++;
           }
         }
-        // Bound a recognition result so a malformed provider cannot flood writes.
-        unawaited(() async {
-          // A final result ends this explicit microphone session on every OS,
-          // even if its recognizer would otherwise keep listening.
-          await speech.cancel(lease);
-          for (
-            var i = 0;
-            i < matches.clamp(0, 50) && _lease == lease && !_disposed;
-            i++
-          ) {
-            await increment();
-          }
-        }());
-        message = matches == 0
-            ? 'لم أتعرف على الذكر المختار؛ اضغط الميكروفون للمحاولة'
-            : 'تم التعرف على الذكر؛ اضغط الميكروفون للاستماع مجددًا';
-        active = false;
+        // Results are cumulative within this recognition session. Reserve each
+        // newly completed occurrence before scheduling persistence.
+        final target = matches.clamp(0, 50);
+        final delta = (target - counted).clamp(0, 50);
+        if (target > counted) counted = target;
+        counts = counts
+            .then((_) async {
+              for (var i = 0; i < delta && _lease == lease && !_disposed; i++) {
+                await increment();
+              }
+            })
+            .catchError((Object _) {
+              if (!_disposed && _lease == lease) {
+                message = 'تعذّر حفظ العدّ؛ جرّب مجددًا';
+                notifyListeners();
+              }
+            });
+        if (finalResult) {
+          unawaited(speech.cancel(lease));
+          message = counted == 0
+              ? 'لم أتعرف على الذكر المختار؛ اضغط الميكروفون للمحاولة'
+              : 'تم التعرف على الذكر؛ اضغط الميكروفون للاستماع مجددًا';
+          active = false;
+        }
         notifyListeners();
       },
     );

@@ -396,6 +396,8 @@ void main() {
       await tester.tap(find.text('عرض الأذكار'));
       await tester.pumpAndSettle();
       expect(find.byType(AdhkarSectionPage), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('adhkar-index-settings')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('adhkar-personalAdhkar')));
       await tester.pumpAndSettle();
       expect(find.byType(ReligiousHost), findsOneWidget);

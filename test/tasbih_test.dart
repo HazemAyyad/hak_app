@@ -16,7 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class FakeSpeech implements TasbihSpeech {
-  void Function(String)? result;
+  void Function(String, bool)? result;
   void Function(bool, String?)? status;
   String? failure;
   Object? owner;
@@ -25,12 +25,12 @@ class FakeSpeech implements TasbihSpeech {
   @override
   Future<String?> start(
     Object value, {
-    required void Function(String) onFinal,
+    required void Function(String, bool) onResult,
     required void Function(bool, String?) onStatus,
   }) async {
     starts++;
     owner = value;
-    result = onFinal;
+    result = onResult;
     status = onStatus;
     if (gate != null) await gate!.future;
     if (failure == null && owner == value) onStatus(true, null);
@@ -235,20 +235,50 @@ void main() {
       await v.start('سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', () async {
         count++;
       });
-      fake.result!('سبحان الله وبحمده سبحان الله وبحمده');
-      fake.result!('سبحان الله وبحمده سبحان الله وبحمده');
+      fake.result!('سبحان الله وبحمده سبحان الله وبحمده', true);
+      fake.result!('سبحان الله وبحمده سبحان الله وبحمده', true);
       await Future<void>.delayed(Duration.zero);
       expect(count, 2);
       await v.start('الله أكبر', () async {
         count++;
       });
-      fake.result!('كلام آخر');
+      fake.result!('كلام آخر', true);
       expect(count, 2);
       final old = fake.result!;
       await v.stop();
-      old('الله أكبر');
+      old('الله أكبر', true);
       expect(count, 2);
       v.dispose();
+    },
+  );
+  test(
+    'voice counts live complete phrases before final and deduplicates revisions',
+    () async {
+      final fake = FakeSpeech(), voice = TasbihVoice(FakeSpeech());
+      voice.dispose();
+      final live = TasbihVoice(fake);
+      var count = 0;
+      await live.start('سبحان الله', () async {
+        count++;
+      });
+      fake.result!('سبحان', false);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 0);
+      fake.result!('سبحان الله', false);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 1);
+      expect(live.active, isTrue);
+      fake.result!('سبحان الله', false);
+      fake.result!('سبحان', false);
+      fake.result!('سبحان الله سبحان الله', false);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 2);
+      fake.result!('سبحان الله سبحان الله', true);
+      fake.result!('سبحان الله سبحان الله سبحان الله', true);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 2);
+      expect(live.active, isFalse);
+      live.dispose();
     },
   );
   test(
@@ -269,7 +299,7 @@ void main() {
       await voice.stop();
       fake.gate!.complete();
       await starting;
-      lateResult(c.definition.text);
+      lateResult(c.definition.text, true);
       await Future<void>.delayed(Duration.zero);
       expect(c.total, 1);
       voice.dispose();

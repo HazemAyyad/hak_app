@@ -1,0 +1,128 @@
+{
+  "hisn-api-075": {
+    "ar": "سورة البقرة ، آية 255 من قالها حين يمسي أجير منهم حتى يصبح أخرجه الحاكم 1/ 562وصححه الألباني في صحيح الترغيب والترهيب 1/ 273 وعزاه إلى النسائي والطبراني وقال : وإسناد الطبراني جيد",
+    "en": "Whoever recites it in the evening is protected from them until morning.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 1
+  },
+  "hisn-api-076": {
+    "ar": "من قالها ثلاث مرات حين يصبح وحين يمسي كفته من كل شيء . أبو داود 4/ 322 والترمذي 5/ 567وانظر صحيح الترمذي 3/ 182",
+    "en": "Reciting these three times in the morning and evening suffices as protection from everything.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 2
+  },
+  "hisn-api-079": {
+    "ar": "من قالها موقناً بها حين يمسي فمات من ليلته دخل الجنة ، وكذلك إذا أصبح أخرجه البخاري 7/150",
+    "en": "Whoever says this with certainty in the evening and dies that night will enter Paradise; the same applies in the morning.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 9
+  },
+  "hisn-api-080": {
+    "ar": "من قالها حين يصبح وحين يمسي أربع مرات أعتقه الله من النار . أخرجه أبو داود 4/ 317 والبخاري في الأدب المفرد برقم 1201 والنسائي في عمل اليوم والليلة برقم 9، وابن السني برقم 70 وحسن سماحة الشيخ ابن باز إسناد النسائي وأبي داود في تحفة الأخيار ص 23",
+    "en": "Whoever says this four times in the morning and evening will be freed by Allah from the Fire.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 11
+  },
+  "hisn-api-081": {
+    "ar": "من قالها حين يصبح فقد أدي شكر يومه ، ومن قالها حين يمسى فقد أدى شكر ليلته . أخرجه أبو داود 4/318 ، والنسائي في عمل اليوم والليلة برقم 7وابن السني برقم 41 وابن حبان (( موارد)) رقم 2361وحسن ابن باز إسناده في تحفة الأخيار ص24",
+    "en": "Whoever says this in the morning has fulfilled the gratitude due for that day; whoever says it in the evening has fulfilled the gratitude due for that night.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 13
+  },
+  "hisn-api-083": {
+    "ar": "من قالها حين يصبح ويمسي سبع مرات كفاه الله ما أهمه من أمر الدنيا والآخرة .أخرجه ابن السني برقم 71مرفوعاً وأبو موقوف 4/321،وصحح إسناده شعيب وعبد القادر الأرناؤوط . انظر زاد المعاد 2/ 376",
+    "en": "Whoever says this seven times in the morning and evening, Allah will suffice them concerning their worries in this world and the Hereafter.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 15
+  },
+  "hisn-api-086": {
+    "ar": "من قالها ثلاثاً إذا أصبح وثلاثاً إذا أمسى لم يضره شيء أخرجه أبو داود 4/ 323 والترمذي 5/ 465 وابن ماجه وأحمد . انظر : صحيح ابن ماجه 2/332 وحسن إسناده العلامة ابن باز في تحفة الأخيار ص39",
+    "en": "Whoever says this three times in the morning and evening will not be harmed by anything.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 18
+  },
+  "hisn-api-087": {
+    "ar": "من قالها ثلاثاً حين يصبح وحين يمسي كان حقاً على الله أن يرضيه يوم القيامة . أحمد 4/ 337 والنسائي في عمل اليوم والليلة برقم 4 وابن السني برقم 68 وأبو داود 4/418 والترمذي 5/465 وحسنه ابن باز في تحفة الأخيار ص 39",
+    "en": "Whoever says this three times in the morning and evening has Allah’s promise to please them on the Day of Resurrection.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 19
+  },
+  "hisn-api-091": {
+    "ar": "من قالها مائة مرة حين يصبح وحين يمسي لم يأت أحد يوم القيامة بأفضل مما جاء به إلا أحد قال مثل ما قال أو زاد رواه مسلم4 / 2071",
+    "en": "Whoever says this one hundred times in the morning and evening: no one will come on the Day of Resurrection with anything better, except someone who said the same or more.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 26
+  },
+  "hisn-api-093": {
+    "ar": "من قالها مائة مرة في يوم كانت له عدل عشر رقاب، وكتب له مائة حسنة ،ومحيت عنه مائة سيئة ، وكانت حرزاً من الشيطان يومه ذلك حتى يمسي ،ولم يأت أحد بأفضل مما جاء به إلا أحد عمل أكثر من ذلك . البخاري 4/95،ومسلم 4/2071",
+    "en": "Whoever says this one hundred times in a day receives the reward of freeing ten slaves; one hundred good deeds are recorded and one hundred sins erased. It protects them from Satan until evening; no one does better except someone who does more.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 29
+  },
+  "hisn-api-097": {
+    "ar": "من قالها حين يمسي ثلاث مرات لم تضره حمة تلك الليلة أخرجه أحمد 2/290 والنسائي في عمل اليوم والليلة برقم 590 وابن السني برقم 68وانظر : صحيح الترمذي 3/187، وصحيح ابن ماجه 2/266 وتحفة الأخيار ص45",
+    "en": "Whoever says this three times in the evening will not be harmed by a venomous sting that night.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 33
+  },
+  "hisn-api-098": {
+    "ar": "من صلى علي حين يُصبح عشراً ، وحين يُمسي عشراً أدركتهُ شفاعتي يوم القيامة... ,رواه الطبراني بإسنادين أحدهما جيد ، انظر الزائد 10/ 120 وصحيح الترغيب والترهيب 1/273",
+    "en": "Whoever sends blessings upon me ten times in the morning and ten times in the evening will receive my intercession on the Day of Resurrection.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار الصباح والمساء",
+    "footnote_index": 34
+  },
+  "hisn-api-069": {
+    "ar": "مسلم 1/ 418من قال ذلك دبر كل صلاة غفرت خطاياه وإن كانت مثل زبد البحر مسلم 1/ 418",
+    "en": "Whoever says this after every prayer will have their sins forgiven, even if they are like the foam of the sea.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "الأذكار بعد السلام من الصلاة",
+    "footnote_index": 3
+  },
+  "hisn-api-071": {
+    "ar": "من قرأها دبر كل صلاة لم يمنعه من دخول الجنة إلا أن يموت . والنسائي في عمل اليوم والليلة برقم 100 ، وابن السني برقم 121 وصححه الجامع 5/339 وسلسلة الأحاديث الصحيحة 2/697 برقم 972",
+    "en": "Whoever recites it after every prayer: nothing prevents them from entering Paradise except death.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "الأذكار بعد السلام من الصلاة",
+    "footnote_index": 5
+  },
+  "hisn-api-100": {
+    "ar": "من قرأها إذا أوى إلى فراشه فإنه لن يزال عليه من الله حافظ ولا يقربه شيطان حتى يصبح البخاري مع الفتح 4/487",
+    "en": "Whoever recites it when going to bed will remain under Allah’s protection, and no devil will approach them until morning.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار النوم",
+    "footnote_index": 1
+  },
+  "hisn-api-101": {
+    "ar": "من قرأها في ليلة كفتاه، البخاري مع الفتح 9/ 94 ومسلم 1/ 554 ، والآيتان من سورة البقرة ، 285 – 286",
+    "en": "Whoever recites these two verses at night, they will suffice them. These are verses 285–286 of Surat Al-Baqarah.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار النوم",
+    "footnote_index": 2
+  },
+  "hisn-api-106": {
+    "ar": "من قال ذلك عندما يأوي إلى فراشه كان خيراً له من خادم البخاري مع الفتح 7/71 ومسلم 4/ 2091",
+    "en": "Saying this when going to bed is better for a person than having a servant.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار النوم",
+    "footnote_index": 9
+  },
+  "hisn-api-111": {
+    "ar": "قال صلى الله عليه وسلم لمن قال ذلك : فإن متَّ،متَّ على الفطرة  البخاري مع الفتح 11/113 ومسلم 4/ 2081",
+    "en": "The Prophet, peace and blessings be upon him, said to the one who says this: if you die, you will die upon the natural disposition of faith.",
+    "source": "tool/religious_sources/hisn.json",
+    "chapter": "أذكار النوم",
+    "footnote_index": 15
+  }
+}

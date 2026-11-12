@@ -373,8 +373,9 @@ class ReligiousActivityStore {
   Future<void> updateGroup(
     String scope,
     String id,
-    PersonalDhikrGroup Function(PersonalDhikrGroup?) change,
-  ) async {
+    PersonalDhikrGroup Function(PersonalDhikrGroup?) change, {
+    PersonalDhikr? newDhikr,
+  }) async {
     _scope(scope);
     final key = 'group:${activityUuid(id)}';
     await database.transaction((tx) async {
@@ -389,7 +390,11 @@ class ReligiousActivityStore {
               ),
       );
       if (updated.key != key) throw StateError('Group identity changed');
-      ledger.record({...visible, key: updated.toJson()});
+      ledger.record({
+        ...visible,
+        key: updated.toJson(),
+        if (newDhikr != null) newDhikr.key: newDhikr.toJson(),
+      });
       await _saveLedger(tx, scope, ledger);
     });
   }

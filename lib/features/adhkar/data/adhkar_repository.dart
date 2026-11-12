@@ -51,12 +51,31 @@ class DhikrEntry {
     this.personal = false,
     this.preface = '',
     this.hasScripture = false,
+    this.benefit = '',
+    this.benefitEn = '',
   });
   final String id, title, text, source, preface;
+  final String benefit, benefitEn;
   final int target;
   final String? sourceUrl, audioUrl, haqContentId;
   final bool personal;
   final bool hasScripture;
+
+  DhikrEntry withBenefits(DhikrEntry bundled) => DhikrEntry(
+    id: id,
+    title: title,
+    text: text,
+    target: target,
+    source: source,
+    sourceUrl: sourceUrl,
+    audioUrl: audioUrl,
+    haqContentId: haqContentId,
+    personal: personal,
+    preface: preface,
+    hasScripture: hasScripture,
+    benefit: bundled.benefit,
+    benefitEn: bundled.benefitEn,
+  );
 }
 
 class DhikrGroup {
@@ -78,6 +97,22 @@ class AdhkarRepository {
   final String version;
   final List<DhikrGroup> groups;
   final Map<String, DhikrEntry> items;
+
+  /// Older published snapshots do not carry virtues. Only attach a bundled
+  /// footnote to the identical source text; edited text keeps its own metadata.
+  AdhkarRepository withBundledBenefits(AdhkarRepository bundled) =>
+      AdhkarRepository._(
+        version,
+        groups,
+        Map.unmodifiable({
+          for (final item in items.values)
+            item.id:
+                item.benefit.isEmpty &&
+                    bundled.items[item.id]?.text == item.text
+                ? item.withBenefits(bundled.items[item.id]!)
+                : item,
+        }),
+      );
   static Future<AdhkarRepository> load(QuranRepository quran) async => fromJson(
     jsonDecode(await rootBundle.loadString('assets/religious/adhkar.json'))
         as Map<String, dynamic>,
@@ -126,6 +161,8 @@ class AdhkarRepository {
         audioUrl: audio,
         haqContentId: item['haq_content_id'] as String,
         hasScripture: (item['scripture'] as List).isNotEmpty,
+        benefit: item['benefit'] as String? ?? '',
+        benefitEn: item['benefit_en'] as String? ?? '',
       );
     }
     final groups = <DhikrGroup>[];

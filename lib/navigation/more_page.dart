@@ -294,18 +294,25 @@ class DirectoryHeader extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.maxTitleLines,
+    this.preferredHeight,
     this.onBack,
     this.imageAsset = 'assets/navigation/more_header.png',
   });
   final String title, subtitle;
   final String imageAsset;
   final int? maxTitleLines;
+  final double? preferredHeight;
   final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final textWidth = MediaQuery.sizeOf(context).width * .53;
+    final shortHeader = preferredHeight != null;
+    final textWidth =
+        MediaQuery.sizeOf(context).width * (shortHeader ? .58 : .53);
+    final titleSize = shortHeader ? 24.0 : 29.0;
+    final topInset = shortHeader ? 12.0 : 25.0;
+    final bottomInset = shortHeader ? 12.0 : 24.0;
     double labelHeight(String value, TextStyle style, {int? maxLines}) {
       final painter = TextPainter(
         text: TextSpan(
@@ -323,31 +330,33 @@ class DirectoryHeader extends StatelessWidget {
 
     final contentHeight =
         MediaQuery.paddingOf(context).top +
-        49 +
+        topInset +
+        bottomInset +
         5 +
         labelHeight(
           title,
-          const TextStyle(fontSize: 29, fontWeight: FontWeight.w900),
+          TextStyle(fontSize: titleSize, fontWeight: FontWeight.w900),
           maxLines: maxTitleLines,
         ) +
         labelHeight(subtitle, const TextStyle(fontSize: 13, height: 1.7));
     return SizedBox(
       height:
-          (218 +
-                  (onBack == null
-                      ? 0
-                      : 60 +
-                            (MediaQuery.textScalerOf(context).scale(1) - 1)
-                                    .clamp(0, 3) *
-                                180) +
-                  MediaQuery.paddingOf(context).top +
-                  (imageAsset == 'assets/navigation/more_header.png'
-                      ? 0
-                      : (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(
-                              0,
-                              3,
-                            ) *
-                            110))
+          (preferredHeight != null
+                  ? preferredHeight! + MediaQuery.paddingOf(context).top
+                  : 218 +
+                        (onBack == null
+                            ? 0
+                            : 60 +
+                                  (MediaQuery.textScalerOf(context).scale(1) -
+                                              1)
+                                          .clamp(0, 3) *
+                                      180) +
+                        MediaQuery.paddingOf(context).top +
+                        (imageAsset == 'assets/navigation/more_header.png'
+                            ? 0
+                            : (MediaQuery.textScalerOf(context).scale(1) - 1)
+                                      .clamp(0, 3) *
+                                  110))
               .clamp(contentHeight, double.infinity),
       child: Stack(
         fit: StackFit.expand,
@@ -371,9 +380,9 @@ class DirectoryHeader extends StatelessWidget {
           Padding(
             padding: EdgeInsets.fromLTRB(
               18,
-              MediaQuery.paddingOf(context).top + 25,
+              MediaQuery.paddingOf(context).top + topInset,
               20,
-              24,
+              bottomInset,
             ),
             child: Align(
               alignment: Alignment.centerRight,
@@ -392,7 +401,7 @@ class DirectoryHeader extends StatelessWidget {
                           : TextOverflow.ellipsis,
                       style: TextStyle(
                         color: palette.heading,
-                        fontSize: 29,
+                        fontSize: titleSize,
                         fontWeight: FontWeight.w900,
                       ),
                     ),

@@ -15758,5 +15758,35 @@
     "ar": "تعيين",
     "en": "Set timer",
     "tr": "Zamanlayıcıyı ayarla"
+  },
+  "adhkar.today": {
+    "ar": "أذكار اليوم",
+    "en": "Today’s remembrances",
+    "tr": "Bugünün zikirleri"
+  },
+  "adhkar.settings": {
+    "ar": "إعدادات الأذكار",
+    "en": "Remembrance settings",
+    "tr": "Zikir ayarları"
+  },
+  "adhkar.todayProgress": {
+    "ar": "{completed} من {total}",
+    "en": "{completed} of {total}",
+    "tr": "{completed} / {total}"
+  },
+  "adhkar.editMode": {
+    "ar": "وضع التعديل",
+    "en": "Edit personal remembrances",
+    "tr": "Kişisel zikirleri düzenle"
+  },
+  "adhkar.reorder": {
+    "ar": "ترتيب الأذكار",
+    "en": "Reorder remembrances",
+    "tr": "Zikirleri sırala"
+  },
+  "adhkar.noPersonalToEdit": {
+    "ar": "أضف ذكرًا إلى هذه المجموعة لتتمكن من تعديله هنا.",
+    "en": "Add a personal remembrance to this group to edit it here.",
+    "tr": "Burada düzenlemek için bu gruba kişisel bir zikir ekleyin."
   }
 }

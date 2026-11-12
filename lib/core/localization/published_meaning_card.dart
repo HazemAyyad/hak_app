@@ -14,10 +14,12 @@ class PublishedTranslationText extends StatelessWidget {
     super.key,
     this.style,
     this.textAlign = TextAlign.start,
+    this.selectable = true,
   });
   final String text;
   final TextStyle? style;
   final TextAlign textAlign;
+  final bool selectable;
   InlineSpan _span(dom.Node node) {
     if (node is dom.Text) return TextSpan(text: node.data);
     if (node is! dom.Element) return const TextSpan();
@@ -53,17 +55,28 @@ class PublishedTranslationText extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => SelectableText.rich(
-    key: const PageStorageKey('published-source-text-scroll'),
-    style: style,
-    textAlign: textAlign,
-    textDirection: contentTextDirection(text),
-    TextSpan(
+  Widget build(BuildContext context) {
+    final span = TextSpan(
       children: [
         for (final node in html.parseFragment(text).nodes) _span(node),
       ],
-    ),
-  );
+    );
+    if (!selectable) {
+      return Text.rich(
+        span,
+        style: style,
+        textAlign: textAlign,
+        textDirection: contentTextDirection(text),
+      );
+    }
+    return SelectableText.rich(
+      key: const PageStorageKey('published-source-text-scroll'),
+      style: style,
+      textAlign: textAlign,
+      textDirection: contentTextDirection(text),
+      span,
+    );
+  }
 }
 
 class PublishedMeaningCard extends StatelessWidget {

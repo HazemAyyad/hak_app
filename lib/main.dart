@@ -295,6 +295,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _visited = <AppSection>{AppSection.home, AppSection.quran};
   final _openFeatureRoutes = <String>{};
   bool _quranFullscreen = false;
+  bool _adhkarReading = false;
   late final QuranController _quran;
   final _quranKey = GlobalKey<QuranHostState>();
   final _religiousKey = GlobalKey<ReligiousHostState>();
@@ -552,6 +553,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _section = section;
       _visited.add(section);
     });
+    _experience?.setBottomBarVisible(
+      !(section == AppSection.adhkar && _adhkarReading) &&
+          !(section == AppSection.quran && _quranFullscreen),
+    );
   }
 
   void _selectBottomDestination(int index) {
@@ -1149,6 +1154,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               _visited.contains(AppSection.adhkar)
                   ? AdhkarSectionPage(
                       key: _adhkarKey,
+                      onReadingChanged: (value) {
+                        if (mounted && value != _adhkarReading) {
+                          _experience?.setBottomBarVisible(
+                            !(_section == AppSection.adhkar && value) &&
+                                !(_section == AppSection.quran &&
+                                    _quranFullscreen),
+                          );
+                          setState(() => _adhkarReading = value);
+                        }
+                      },
                       controller: _religious,
                       onFeature: _openFeature,
                       active: _section == AppSection.adhkar,
@@ -1187,7 +1202,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ],
           ),
           extendBody: true,
-          bottomNavigationBar: _quranFullscreen && _section == AppSection.quran
+          bottomNavigationBar:
+              (_quranFullscreen && _section == AppSection.quran) ||
+                  (_adhkarReading && _section == AppSection.adhkar)
               ? null
               : AppBottomNavigation(
                   section: _section,

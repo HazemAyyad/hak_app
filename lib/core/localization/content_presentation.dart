@@ -195,10 +195,12 @@ class PresentedSourceText extends StatelessWidget {
     super.key,
     this.style,
     this.textAlign = TextAlign.start,
+    this.selectable = true,
   });
   final PresentedSourceContent content;
   final TextStyle? style;
   final TextAlign textAlign;
+  final bool selectable;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -208,6 +210,7 @@ class PresentedSourceText extends StatelessWidget {
           padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
           child: PublishedTranslationText(
             row['text'] as String,
+            selectable: selectable,
             style: style,
             textAlign: textAlign,
           ),

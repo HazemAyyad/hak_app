@@ -39,6 +39,8 @@ def main():
     parser.add_argument('--backend-root', type=Path)
     args = parser.parse_args()
     manifest = read('manifest.json')
+    benefits = json.loads((SOURCE.parent / 'adhkar-benefits.json').read_text(encoding='utf-8'))
+    original = json.loads((SOURCE.parent / 'hisn.json').read_text(encoding='utf-8'))
     for name, entry in manifest['files'].items():
         assert hashlib.sha256((SOURCE / name).read_bytes()).hexdigest() == entry['sha256'], name
     quran = json.loads((ROOT / 'assets/quran/quran.json').read_text(encoding='utf-8'))
@@ -98,6 +100,11 @@ def main():
                       'source_url': f'https://www.hisnmuslim.com/api/ar/{number}.json',
                       'haq_content_id': f'hisn-{number:03}', 'scripture': citations}
             assert key not in records
+            if key in benefits:
+                benefit = benefits[key]
+                assert original[benefit['chapter']]['footnote'][benefit['footnote_index']] == benefit['ar']
+                record['benefit'] = benefit['ar']
+                record['benefit_en'] = benefit['en']
             records[key] = record
             ids.append(key)
         chapters[number] = {'id': f'hisn-chapter-{number:03}', 'title': title, 'item_ids': ids}
@@ -119,7 +126,7 @@ def main():
         exclude = {'hisn-api-097'} if key == 'morning' else {'hisn-api-093', 'hisn-api-094', 'hisn-api-095'} if key == 'evening' else set()
         groups.append({'id': f'daily:{key}', 'title': title, 'icon': icon,
                        'chapter_ids': numbers, 'item_ids': [i for i in items if i not in exclude]})
-    payload = {'schema_version': 1, 'version': '2026-10-24.1', 'source': manifest['source'], 'source_sha256': manifest['files']['husn_ar.json']['sha256'],
+    payload = {'schema_version': 1, 'version': '2026-11-12.1', 'source': manifest['source'], 'source_sha256': manifest['files']['husn_ar.json']['sha256'],
                'quran_source': {'url': quran.get('sourceUrl', 'https://tanzil.net'), 'license': quran['textLicense']},
                'groups': groups, 'chapters': list(chapters.values()), 'items': list(records.values()),
                'corrections': [{'id': f'hisn-api-{i:03}', 'upstream_repeat': 1, 'target': n,

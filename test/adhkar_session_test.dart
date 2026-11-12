@@ -27,6 +27,58 @@ void main() {
         as Map<String, dynamic>,
     quranData,
   );
+  test(
+    'bundled virtues retain exact archived footnotes and optional English meanings',
+    () {
+      final benefits =
+          jsonDecode(
+                File(
+                  'tool/religious_sources/adhkar-benefits.json',
+                ).readAsStringSync(),
+              )
+              as Map;
+      final archive =
+          jsonDecode(
+                File('tool/religious_sources/hisn.json').readAsStringSync(),
+              )
+              as Map;
+      expect(benefits.length, 18);
+      for (final entry in benefits.entries) {
+        final metadata = entry.value as Map;
+        final dhikr = repository.items[entry.key]!;
+        expect(
+          dhikr.benefit,
+          archive[metadata['chapter']]['footnote'][metadata['footnote_index']],
+        );
+        expect(dhikr.benefitEn, metadata['en']);
+        expect(dhikr.benefitEn, isNotEmpty);
+      }
+      expect(repository.items['hisn-api-077']!.benefit, isEmpty);
+    },
+  );
+  test(
+    'older managed snapshots inherit virtues only for identical source text',
+    () {
+      final data =
+          jsonDecode(File('assets/religious/adhkar.json').readAsStringSync())
+              as Map<String, dynamic>;
+      for (final item in data['items'] as List) {
+        (item as Map).remove('benefit');
+        item.remove('benefit_en');
+        if (item['id'] == 'hisn-api-079') item['text'] = 'نص محرّر';
+      }
+      final merged = AdhkarRepository.fromJson(
+        data,
+        quranData,
+      ).withBundledBenefits(repository);
+      expect(
+        merged.items['hisn-api-075']!.benefit,
+        repository.items['hisn-api-075']!.benefit,
+      );
+      expect(merged.items['hisn-api-079']!.benefit, isEmpty);
+      expect(merged.items['hisn-api-079']!.text, 'نص محرّر');
+    },
+  );
   late QuranController quran;
   late ReligiousActivityController activity;
   late ReligiousActivityStore store;
