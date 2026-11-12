@@ -31,6 +31,7 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
   int _generation = 0;
   String search = '';
   final _voicesScroll = ScrollController();
+  final _searchFocus = FocusNode();
   Map<String, dynamic> device = {};
   String get snapshot => jsonEncode({'enabled': enabled, ...draft.toJson()});
   bool get dirty => snapshot != _initial;
@@ -38,6 +39,7 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _searchFocus.addListener(_searchChanged);
     _owner = widget.controller.scope;
     _fill();
     widget.controller.addListener(_account);
@@ -76,6 +78,7 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
     _owner = widget.controller.scope;
     _saving = false;
     ++_generation;
+    _searchFocus.unfocus();
     unawaited(library.stop());
     if (mounted) setState(_fill);
   }
@@ -237,6 +240,7 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     _voicesScroll.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_account);
@@ -248,6 +252,160 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
     super.dispose();
   }
 
+  void _searchChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _importVoice() async {
+    if (_saving) return;
+    final owner = _owner;
+    final generation = _generation;
+    _searchFocus.unfocus();
+    setState(() => _saving = true);
+    try {
+      final file = await openFile(
+        acceptedTypeGroups: [
+          const XTypeGroup(
+            label: 'MP3',
+            extensions: ['mp3'],
+            mimeTypes: ['audio/mpeg'],
+          ),
+        ],
+      );
+      if (file == null ||
+          !mounted ||
+          owner != _owner ||
+          generation != _generation) {
+        return;
+      }
+      final size = await file.length();
+      if (size < 1000 || size > AdhanLibrary.maxBytes) {
+        throw const FormatException();
+      }
+      if (!mounted || owner != _owner || generation != _generation) return;
+      var name = file.name.replaceFirst(
+        RegExp(r'\.mp3$', caseSensitive: false),
+        '',
+      );
+      final label = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.prayerLabel('تسمية صوت المؤذن')),
+          content: TextFormField(
+            initialValue: name,
+            onChanged: (value) => name = value,
+            autofocus: true,
+            maxLength: 80,
+            decoration: InputDecoration(
+              labelText: context.prayerLabel('اسم المؤذن أو التسجيل'),
+            ),
+            onFieldSubmitted: (value) {
+              if (value.trim().isNotEmpty) {
+                Navigator.pop(context, value.trim());
+              }
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.prayerLabel('إلغاء')),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (name.trim().isNotEmpty) {
+                  Navigator.pop(context, name.trim());
+                }
+              },
+              child: Text(context.prayerLabel('إضافة')),
+            ),
+          ],
+        ),
+      );
+      if (label == null ||
+          !mounted ||
+          owner != _owner ||
+          generation != _generation) {
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted || owner != _owner || generation != _generation) return;
+      final voice = await library.importRecording(label, bytes);
+      if (voice != null &&
+          mounted &&
+          owner == _owner &&
+          generation == _generation) {
+        setState(() => draft = draft.copyWith(voice: voice.id));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.prayerLabel(
+                'تعذّر إضافة التسجيل. اختر ملف MP3 صالحًا لا يتجاوز 20 ميغابايت.',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted && owner == _owner && generation == _generation) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  Widget _selectedVoice(BuildContext context) {
+    final voice = adhanVoiceById(draft.voice)!;
+    return _panel(
+      context,
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(
+          context.tr(
+            'prayer.selectedVoice',
+            args: {'voice': voice.displayLabel(context)},
+          ),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!voice.custom && !library.downloaded.contains(voice.id))
+              IconButton(
+                tooltip: context.tr(
+                  'prayer.downloadVoice',
+                  args: {'voice': voice.displayLabel(context)},
+                ),
+                onPressed: _saving || library.downloading != null
+                    ? null
+                    : () => library.download(voice),
+                icon: library.downloading == voice.id
+                    ? SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(
+                          value: library.progress,
+                        ),
+                      )
+                    : const Icon(Icons.download_outlined),
+              ),
+            IconButton(
+              key: const ValueKey('selected-adhan-preview'),
+              tooltip: context.prayerLabel(
+                library.playing == voice.id ? 'إيقاف المعاينة' : 'معاينة',
+              ),
+              onPressed: _saving ? null : () => library.preview(voice),
+              icon: Icon(
+                library.playing == voice.id
+                    ? Icons.pause_circle
+                    : Icons.play_circle_outline,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _voiceList(BuildContext context) {
     final p = AppPalette.of(context);
     final shown = adhanVoices
@@ -257,31 +415,11 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
           ).contains(normalizePlaceQuery(search)),
         )
         .toList();
-    final selected = adhanVoiceById(draft.voice)!;
     return _panel(
       context,
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            context.prayerLabel(
-              'صوتان مرفقان بدون إنترنت، وباقي الأصوات تُنزّل عند الطلب.',
-            ),
-            style: TextStyle(fontSize: 12),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            context.tr(
-              'prayer.selectedVoice',
-              args: {'voice': selected.displayLabel(context)},
-            ),
-            style: TextStyle(
-              color: p.tealHeading,
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
-          ),
-          const SizedBox(height: 4),
           Text(
             context.tr('prayer.recordingCount', args: {'count': shown.length}),
             style: TextStyle(color: p.muted, fontSize: 11),
@@ -306,9 +444,12 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
                     key: ValueKey('adhan-voice-${voice.id}'),
                     onTap: _saving
                         ? null
-                        : () => setState(
-                            () => draft = draft.copyWith(voice: voice.id),
-                          ),
+                        : () {
+                            setState(
+                              () => draft = draft.copyWith(voice: voice.id),
+                            );
+                            _searchFocus.unfocus();
+                          },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 9),
                       child: Row(
@@ -410,13 +551,6 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
                 },
               ),
             ),
-          ),
-          TextButton(
-            onPressed: () => launchUrl(
-              Uri.parse(selected.sourceUrl),
-              mode: LaunchMode.externalApplication,
-            ),
-            child: Text(context.prayerLabel('مصدر التسجيل المختار')),
           ),
         ],
       ),
@@ -651,7 +785,9 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
                               ),
                             ),
                             const SizedBox(height: 12),
+                            _selectedVoice(context),
                             TextField(
+                              focusNode: _searchFocus,
                               decoration: InputDecoration(
                                 hintText: context.prayerLabel(
                                   'ابحث عن المؤذن…',
@@ -666,22 +802,23 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
                               }),
                             ),
                             const SizedBox(height: 14),
-                            _voiceList(context),
-                            if (!adhanVoices.any(
-                              (v) => normalizePlaceQuery(
-                                '${v.name} ${v.englishName ?? ''}',
-                              ).contains(normalizePlaceQuery(search)),
-                            ))
+                            if (_searchFocus.hasFocus) _voiceList(context),
+                            if (_searchFocus.hasFocus &&
+                                !adhanVoices.any(
+                                  (v) => normalizePlaceQuery(
+                                    '${v.name} ${v.englishName ?? ''}',
+                                  ).contains(normalizePlaceQuery(search)),
+                                ))
                               _notice(
                                 context,
                                 context.prayerLabel('لا يوجد مؤذن يطابق البحث'),
                               ),
-                            Text(
-                              context.prayerLabel(
-                                'تسجيلات المؤذنين من نسك. الأصوات المنزّلة تُحفظ على جهازك وتعمل بدون إنترنت.',
+                            TextButton.icon(
+                              onPressed: _saving ? null : _importVoice,
+                              icon: const Icon(Icons.audio_file_outlined),
+                              label: Text(
+                                context.prayerLabel('إضافة صوت مؤذن من الجهاز'),
                               ),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 12),
                             ),
                           ],
                           _notice(

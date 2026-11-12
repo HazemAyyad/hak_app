@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'prayer_alert.dart';
 
 abstract class AdhanPreviewAudio {
@@ -172,7 +173,7 @@ class AdhanLibrary extends ChangeNotifier {
               await _cached(root, voice, false) &&
               (!voice.hasShort || await _cached(root, voice, true));
           if (!valid && voice.bundled) {
-            // Only the two bundled voices are installed at startup. No HTTP.
+            // Install bundled recordings from assets for offline use.
             final full =
                 await (assetLoader?.call(voice.asset!) ??
                     rootBundle.load(voice.asset!));
@@ -236,6 +237,36 @@ class AdhanLibrary extends ChangeNotifier {
     }
   }
 
+  Future<AdhanVoice?> importRecording(String name, List<int> bytes) async {
+    final label = name.trim();
+    if (_disposed || label.isEmpty || label.length > 80) return null;
+    error = null;
+    try {
+      final hash = sha256.convert(bytes).toString();
+      final voice = AdhanVoice(
+        'custom-${hash.substring(0, 32)}',
+        label,
+        '',
+        bytes: bytes.length,
+        sha256: hash,
+      );
+      _verify(bytes, voice, false);
+      final root = await _folder();
+      await _store(root, voice, false, bytes);
+      await CustomAdhanRegistry.add(
+        await SharedPreferences.getInstance(),
+        voice,
+      );
+      downloaded.add(voice.id);
+      _emit();
+      return voice;
+    } catch (_) {
+      error = 'تعذّر إضافة التسجيل. اختر ملف MP3 صالحًا لا يتجاوز 20 ميغابايت.';
+      _emit();
+      return null;
+    }
+  }
+
   Future<bool> download(AdhanVoice voice) async {
     if (_voice(voice.id)?.sameRecording(voice) != true) {
       return false;
@@ -244,6 +275,7 @@ class AdhanLibrary extends ChangeNotifier {
     await initialize();
     if (_disposed || downloading != null) return false;
     if (downloaded.contains(voice.id)) return prepareVoice(voice.id);
+    if (voice.custom) return false;
     downloading = voice.id;
     progress = null;
     error = null;

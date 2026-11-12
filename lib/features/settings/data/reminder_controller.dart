@@ -9,6 +9,8 @@ import '../../religious_activity/data/activity_models.dart';
 import 'app_settings.dart';
 import 'reminder_plan.dart';
 import '../../prayer/data/prayer_controller.dart';
+import '../../prayer/data/adhan_library.dart';
+import '../../prayer/data/prayer_alert.dart';
 import '../../../core/localization/interface_messages.dart';
 
 class ReminderDeviceState {
@@ -49,6 +51,7 @@ class ReminderController extends ChangeNotifier {
     MethodChannel? channel,
     this.onOpen,
     this.prayer,
+    this.adhanLibrary,
   }) : channel =
            channel ??
            const MethodChannel('com.haqfoundation.haq_app/reminders') {
@@ -70,6 +73,7 @@ class ReminderController extends ChangeNotifier {
   final MethodChannel channel;
   final void Function(String)? onOpen;
   final PrayerController? prayer;
+  final AdhanLibrary? adhanLibrary;
   late AppSettings settings;
   ReminderDeviceState device = const ReminderDeviceState();
   String? error;
@@ -212,6 +216,38 @@ class ReminderController extends ChangeNotifier {
             .convert(utf8.encode(fingerprint))
             .toString();
         if (force || fingerprint != _fingerprint) {
+          final bundledVoices = plan
+              .where((job) => job.alertMode == 'adhan')
+              .map((job) => job.voice)
+              .whereType<String>()
+              .where((id) => adhanVoiceById(id)?.bundled == true)
+              .toSet();
+          if (bundledVoices.isNotEmpty &&
+              device.supported &&
+              (device.platform == 'android' || device.platform == 'ios')) {
+            final library =
+                adhanLibrary ??
+                AdhanLibrary(
+                  preparePair: (id, path, shortPath) async =>
+                      await channel.invokeMethod<bool>('prepareAdhan', {
+                        'id': id,
+                        'path': path,
+                        'shortPath': shortPath,
+                      }) ==
+                      true,
+                );
+            try {
+              await library.initialize();
+              for (final id in bundledVoices) {
+                if (!await library.prepareVoice(id)) {
+                  throw StateError('Unable to prepare adhan');
+                }
+              }
+            } finally {
+              if (adhanLibrary == null) library.dispose();
+            }
+            if (_disposed || activity.scope != scope) return;
+          }
           await channel.invokeMethod<void>('replace', payload);
           _fingerprint = fingerprint;
         }

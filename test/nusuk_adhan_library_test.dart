@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:haq_app/features/prayer/data/adhan_library.dart';
 import 'package:haq_app/features/prayer/data/prayer_alert.dart';
 
@@ -24,6 +25,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory folder;
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    CustomAdhanRegistry.restore(await SharedPreferences.getInstance());
     folder = await Directory.systemTemp.createTemp('haq-nusuk-');
   });
   tearDown(() async {
@@ -31,7 +34,7 @@ void main() {
   });
 
   test(
-    'exactly two bundled pairs install without any network request and repair damaged cache',
+    'three bundled pairs install offline and repair damaged cache',
     () async {
       final dio = Dio();
       var requests = 0;
@@ -57,7 +60,7 @@ void main() {
       );
       await library.initialize();
       expect(library.error, isNull);
-      expect(library.downloaded, {'nusuk-1', 'nusuk-2'});
+      expect(library.downloaded, {'nusuk-1', 'nusuk-2', 'nusuk-7'});
       expect(requests, 0);
       expect(await library.download(adhanVoices.first), true);
       expect(prepared.first, 'nusuk-1');
@@ -84,9 +87,45 @@ void main() {
         audio: _Audio(),
       );
       await restored.initialize();
-      expect(restored.downloaded, {'nusuk-1', 'nusuk-2'});
+      expect(restored.downloaded, {'nusuk-1', 'nusuk-2', 'nusuk-7'});
       expect(restored.error, isNull);
       expect(requests, 0);
+      restored.dispose();
+    },
+  );
+
+  test(
+    'named imported adhan restores, previews offline and prepares native audio',
+    () async {
+      final audio = _Audio();
+      final library = AdhanLibrary(
+        directory: () async => folder,
+        audio: audio,
+        preparePair: (id, path, short) async =>
+            File(path).existsSync() && short == null,
+      );
+      await library.initialize();
+      final bytes = List<int>.filled(1200, 4)..setRange(0, 3, [73, 68, 51]);
+      final imported = await library.importRecording('مؤذني', bytes);
+      expect(imported, isNotNull);
+      expect(adhanVoiceById(imported!.id)!.name, 'مؤذني');
+      expect(await library.prepareVoice(imported.id), true);
+      await library.preview(imported);
+      expect(audio.calls.single.scheme, 'file');
+      final alert = PrayerAlert(voice: imported.id);
+      library.dispose();
+      CustomAdhanRegistry.voices = [];
+      expect(PrayerAlert.fromJson(alert.toJson()).voice, imported.id);
+      CustomAdhanRegistry.restore(await SharedPreferences.getInstance());
+      expect(adhanVoiceById(imported.id)!.name, 'مؤذني');
+      final restored = AdhanLibrary(
+        directory: () async => folder,
+        audio: _Audio(),
+      );
+      await restored.initialize();
+      expect(restored.downloaded, contains(imported.id));
+      expect(await restored.importRecording('ملف تالف', [1, 2, 3]), isNull);
+      expect(CustomAdhanRegistry.voices, hasLength(1));
       restored.dispose();
     },
   );

@@ -57,6 +57,10 @@ class _QiblaDialState extends State<QiblaDial>
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final alignedBeamColor = AppAccent(
+      AppColor.emerald,
+      Theme.of(context).brightness,
+    ).primary;
     final reduce = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       container: true,
@@ -81,6 +85,7 @@ class _QiblaDialState extends State<QiblaDial>
                   aligned: widget.aligned,
                   teal: p.tealHeading,
                   gold: p.gold,
+                  alignedBeamColor: alignedBeamColor,
                   motion: reduce || widget.angle == null
                       ? 0
                       : _energy * (1 - _motion.value),
@@ -119,6 +124,7 @@ class QiblaDialPainter extends CustomPainter {
     required this.aligned,
     required this.teal,
     required this.gold,
+    required this.alignedBeamColor,
     required this.ink,
     required this.surface,
     this.motion = 0,
@@ -126,39 +132,43 @@ class QiblaDialPainter extends CustomPainter {
   final double? angle;
   final bool aligned;
   final double motion;
-  final Color teal, gold, ink, surface;
+  final Color teal, gold, alignedBeamColor, ink, surface;
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
+    final pointerOrigin = center - const Offset(0, 4);
     final r = size.shortestSide * .405;
+    final turn = (angle ?? 0) * math.pi / 180;
     final color = aligned ? teal : gold;
     final rect = Rect.fromCircle(center: center, radius: r);
-    // Faceted light follows the current bearing. Movement briefly
-    // raises the glow; there is no autonomous rotating or pulsing compass.
+    final beamColor = aligned ? alignedBeamColor : gold;
+    final top = -r * 1.18;
+    final beam = Path()
+      ..moveTo(-r * .32, top)
+      ..lineTo(r * .32, top)
+      ..lineTo(r * .10, 0)
+      ..lineTo(-r * .10, 0)
+      ..close();
+    canvas.save();
+    canvas.translate(pointerOrigin.dx, pointerOrigin.dy);
+    canvas.rotate(turn);
+    canvas.drawPath(
+      beam,
+      Paint()
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .065)
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            beamColor.withValues(alpha: .30),
+            beamColor.withValues(alpha: .16),
+            beamColor.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromLTRB(-r * .32, top, r * .32, 0)),
+    );
+    canvas.restore();
+
     if (angle != null) {
-      final turn = angle! * math.pi / 180;
-      if (aligned) {
-        final top = center.dy - r * 1.22;
-        final beam = Path()
-          ..moveTo(center.dx - r * .32, top)
-          ..lineTo(center.dx + r * .32, top)
-          ..lineTo(center.dx + r * .10, center.dy)
-          ..lineTo(center.dx - r * .10, center.dy)
-          ..close();
-        canvas.drawPath(
-          beam,
-          Paint()
-            ..shader = LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                teal.withValues(alpha: .30),
-                gold.withValues(alpha: .16),
-                teal.withValues(alpha: 0),
-              ],
-            ).createShader(Rect.fromLTRB(0, top, size.width, center.dy)),
-        );
-      }
       canvas.save();
       canvas.translate(center.dx, center.dy);
       canvas.rotate(turn * .18);
@@ -221,6 +231,9 @@ class QiblaDialPainter extends CustomPainter {
         stroke..color = color.withValues(alpha: i % 6 == 0 ? .65 : .23),
       );
     }
+    if (angle case final degrees? when !aligned) {
+      _paintDeviation(canvas, center, r, degrees);
+    }
     final kaaba = center + Offset(0, -r);
     canvas.drawCircle(kaaba, 23, Paint()..color = surface);
     canvas.drawCircle(kaaba, 23, stroke..color = gold.withValues(alpha: .6));
@@ -237,29 +250,10 @@ class QiblaDialPainter extends CustomPainter {
       Rect.fromLTWH(kaaba.dx + 3, kaaba.dy + 2, 5, 10),
       Paint()..color = gold,
     );
-    if (angle case final degrees?) {
-      final a = degrees * math.pi / 180;
-      if (!aligned) {
-        canvas.drawArc(
-          rect,
-          -math.pi / 2,
-          headingDifference(degrees, 0) * math.pi / 180,
-          false,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 4
-            ..strokeCap = StrokeCap.round
-            ..color = color,
-        );
-        canvas.drawCircle(
-          center + Offset(math.sin(a) * r, -math.cos(a) * r),
-          6,
-          Paint()..color = color,
-        );
-      }
+    if (angle != null) {
       canvas.save();
-      canvas.translate(center.dx, center.dy - 4);
-      canvas.rotate(a);
+      canvas.translate(pointerOrigin.dx, pointerOrigin.dy);
+      canvas.rotate(turn);
       canvas.drawPath(
         Path()
           ..moveTo(0, -37)
@@ -284,12 +278,38 @@ class QiblaDialPainter extends CustomPainter {
     }
   }
 
+  void _paintDeviation(Canvas canvas, Offset center, double r, double degrees) {
+    final sweep = headingDifference(degrees, 0) * math.pi / 180;
+    const startWidth = 2.0;
+    const endWidth = 12.0;
+    final segments = math.max(2, (sweep.abs() * 18).ceil());
+
+    Offset edge(int index, double side) {
+      final fraction = index / segments;
+      final angle = sweep * fraction;
+      final width = startWidth + (endWidth - startWidth) * fraction;
+      final radius = r + side * width / 2;
+      return center +
+          Offset(math.sin(angle) * radius, -math.cos(angle) * radius);
+    }
+
+    final arc = Path()
+      ..addPolygon([
+        for (var i = 0; i <= segments; i++) edge(i, 1),
+        for (var i = segments; i >= 0; i--) edge(i, -1),
+      ], true);
+    final paint = Paint()..color = gold;
+    canvas.drawPath(arc, paint);
+    canvas.drawCircle(edge(segments, 0), endWidth / 2, paint);
+  }
+
   @override
   bool shouldRepaint(QiblaDialPainter old) =>
       angle != old.angle ||
       aligned != old.aligned ||
       teal != old.teal ||
       gold != old.gold ||
+      alignedBeamColor != old.alignedBeamColor ||
       ink != old.ink ||
       surface != old.surface ||
       motion != old.motion;

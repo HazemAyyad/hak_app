@@ -58,23 +58,21 @@ class _QiblaPageState extends State<QiblaPage>
   }
 
   void _direction() {
-    var next = false;
+    final place = _place;
+    if (!mounted || place == null || !_heading.usable) return;
+    final double bearing;
     try {
-      if (_heading.usable &&
-          _place != null &&
-          widget.active &&
-          _visible &&
-          _foreground) {
-        final error = headingDifference(
-          qiblaBearing(_place!),
-          _heading.degrees!,
-        ).abs();
-        next = error <= 10;
-      }
-    } catch (_) {
-      /* Direction is undefined very close to the Kaaba. */
+      bearing = qiblaBearing(place);
+    } on FormatException {
+      return;
     }
-    if (_aligned != next && mounted) setState(() => _aligned = next);
+    final error = headingDifference(bearing, _heading.degrees!).abs();
+    final aligned = error <= (_aligned ? 8 : 5);
+    if (aligned == _aligned) return;
+    setState(() => _aligned = aligned);
+    if (aligned) {
+      unawaited(HapticFeedback.mediumImpact().catchError((Object _) {}));
+    }
   }
 
   void _sync() {
@@ -87,6 +85,7 @@ class _QiblaPageState extends State<QiblaPage>
     }
     if (_place != location) {
       _place = location;
+      _aligned = false;
       _heading.start(location);
     }
   }
@@ -176,6 +175,7 @@ class _QiblaPageState extends State<QiblaPage>
                 child: Stack(
                   children: [
                     DirectoryHeader(
+                      compact: true,
                       title: context.prayerLabel('بوصلة القبلة'),
                       subtitle: context.prayerLabel('حيث يتّجه قلبك'),
                       onBack: () => Navigator.maybePop(context),

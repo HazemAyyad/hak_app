@@ -294,6 +294,7 @@ class DirectoryHeader extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.maxTitleLines,
+    this.compact = false,
     this.preferredHeight,
     this.onBack,
     this.imageAsset = 'assets/navigation/more_header.png',
@@ -301,6 +302,7 @@ class DirectoryHeader extends StatelessWidget {
   final String title, subtitle;
   final String imageAsset;
   final int? maxTitleLines;
+  final bool compact;
   final double? preferredHeight;
   final VoidCallback? onBack;
 
@@ -311,8 +313,16 @@ class DirectoryHeader extends StatelessWidget {
     final textWidth =
         MediaQuery.sizeOf(context).width * (shortHeader ? .58 : .53);
     final titleSize = shortHeader ? 24.0 : 29.0;
-    final topInset = shortHeader ? 12.0 : 25.0;
-    final bottomInset = shortHeader ? 12.0 : 24.0;
+    final topInset = compact
+        ? 76.0
+        : shortHeader
+        ? 12.0
+        : 25.0;
+    final bottomInset = compact
+        ? 16.0
+        : shortHeader
+        ? 12.0
+        : 24.0;
     double labelHeight(String value, TextStyle style, {int? maxLines}) {
       final painter = TextPainter(
         text: TextSpan(
@@ -343,6 +353,8 @@ class DirectoryHeader extends StatelessWidget {
       height:
           (preferredHeight != null
                   ? preferredHeight! + MediaQuery.paddingOf(context).top
+                  : compact
+                  ? 180 + MediaQuery.paddingOf(context).top
                   : 218 +
                         (onBack == null
                             ? 0

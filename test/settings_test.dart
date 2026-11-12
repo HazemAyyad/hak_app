@@ -18,6 +18,8 @@ import 'package:haq_app/features/settings/data/reminder_controller.dart';
 import 'package:haq_app/features/settings/data/reminder_plan.dart';
 import 'package:haq_app/features/prayer/data/prayer_controller.dart';
 import 'package:haq_app/features/prayer/data/prayer_models.dart';
+import 'package:haq_app/features/prayer/data/adhan_library.dart';
+import 'package:haq_app/features/prayer/data/prayer_alert.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -489,11 +491,29 @@ void main() {
               as Map<String, dynamic>,
           quran.repository!,
         );
+        final audioFolder = await Directory.systemTemp.createTemp(
+          'haq-default-adhan-',
+        );
+        final prepared = <String>[];
+        final adhan = AdhanLibrary(
+          directory: () async => audioFolder,
+          preparePair: (id, full, short) async {
+            prepared.add(id);
+            return File(full).existsSync() &&
+                short != null &&
+                File(short).existsSync();
+          },
+        );
+        addTearDown(() async {
+          adhan.dispose();
+          await audioFolder.delete(recursive: true);
+        });
         c = ReminderController(
           activity,
           catalog,
           channel: channel,
           prayer: prayer,
+          adhanLibrary: adhan,
         );
         await c.initialize();
         await prayer.save(
@@ -522,6 +542,9 @@ void main() {
                     as Map)['jobs']
                 as List;
         expect(jobs.length, 210);
+        expect(prayer.config.defaultAlert.mode, PrayerAlertMode.adhan);
+        expect(prayer.config.defaultAlert.voice, 'nusuk-7');
+        expect(prepared, contains('nusuk-7'));
         expect(jobs.every((e) => (e as Map)['at'] is int), true);
         await prayer.save(prayer.config.copyWith(clearLocation: true));
         await c.reconcile();

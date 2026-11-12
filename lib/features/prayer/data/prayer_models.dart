@@ -272,7 +272,9 @@ class PrayerConfig {
   final Map<String, PrayerAlert> alerts;
   PrayerAlert alert(PrayerName name) =>
       alerts[name.name] ??
-      (name == PrayerName.sunrise ? const PrayerAlert() : defaultAlert);
+      (name == PrayerName.sunrise
+          ? const PrayerAlert(mode: PrayerAlertMode.chime, full: false)
+          : defaultAlert);
   PrayerConfig copyWith({
     PrayerLocation? location,
     bool clearLocation = false,
@@ -372,7 +374,11 @@ class PrayerConfig {
     stopAdhanOnFlip: data['stopAdhanOnFlip'] as bool? ?? true,
     stopAdhanOnKey: data['stopAdhanOnKey'] as bool? ?? true,
     defaultAlert: data['defaultAlert'] == null
-        ? const PrayerAlert()
+        ? const PrayerAlert(
+            mode: PrayerAlertMode.chime,
+            voice: 'nusuk-1',
+            full: false,
+          )
         : PrayerAlert.fromJson(data['defaultAlert'] as Map),
     enabledPrayers: List<String>.from(data['prayers'] as List),
     alerts: (data['alerts'] as Map? ?? {}).map(

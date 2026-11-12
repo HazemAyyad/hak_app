@@ -103,6 +103,8 @@ const nusukAdhanVoices = [
     shortBytes: 811993,
     shortSha256:
         'c50c30520658f4cd9dc78e7a60b66e2f06f7b98b32fb93b9de6290dab9fbe546',
+    asset: 'assets/prayer/adhans/nusuk-7/full.mp3',
+    shortAsset: 'assets/prayer/adhans/nusuk-7/takbeer.mp3',
   ),
   AdhanVoice(
     "nusuk-8",

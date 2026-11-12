@@ -26,6 +26,7 @@ class PrayerController extends ChangeNotifier {
        channel =
            channel ?? const MethodChannel('com.haqfoundation.haq_app/prayer') {
     initializePrayerZones();
+    CustomAdhanRegistry.restore(preferences);
     scope = scopeOf();
     _restore();
     account?.addListener(_accountChanged);

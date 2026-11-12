@@ -545,6 +545,15 @@ void main() {
       await tester.pump();
       await tap(tester, 'صوت الأذان');
       final list = find.byKey(const ValueKey('compact-adhan-voices'));
+      expect(list, findsNothing);
+      expect(
+        find.byKey(const ValueKey('selected-adhan-preview')),
+        findsOneWidget,
+      );
+      expect(find.text('مصدر التسجيل المختار'), findsNothing);
+      await tester.ensureVisible(find.byType(TextField).last);
+      await tester.tap(find.byType(TextField).last);
+      await settle(tester);
       await tester.ensureVisible(list);
       await settle(tester);
       expect(tester.getSize(list).height, lessThanOrEqualTo(360));
@@ -557,6 +566,7 @@ void main() {
       final voice = adhanVoices.firstWhere((v) => v.name.contains('ملا'));
       await tester.tap(find.byKey(ValueKey('adhan-voice-${voice.id}')));
       await tester.pump();
+      expect(list, findsNothing);
       expect(find.text('المختار: ${voice.name}'), findsOneWidget);
       FocusManager.instance.primaryFocus?.unfocus();
       tester.view.physicalSize = visualSize(const Size(390, 844));
@@ -646,24 +656,52 @@ void main() {
     'real heading rotates only when reliable, then hides after stale sample and inactive tab',
     (tester) async {
       final semantics = tester.ensureSemantics();
+      final haptics = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate')
+          haptics.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
       await tester.runAsync(() => c.save(PrayerConfig(location: place())));
       final stream = StreamController<dynamic>.broadcast();
       final heading = HeadingController(readings: (_) => stream.stream);
+      final bearing = qiblaBearing(place());
+      Future<void> read(double offset, {int accuracy = 3}) async {
+        stream.add({
+          'degrees': (bearing + offset + 360) % 360,
+          'accuracy': accuracy,
+          'trueNorth': true,
+        });
+        await tester.pump();
+        await tester.pump();
+      }
+
       await pump(
         tester,
         QiblaPage(controller: c, heading: heading),
         dark: true,
       );
-      stream.add({'degrees': 160.0, 'accuracy': 3, 'trueNorth': true});
-      await settle(tester);
+      await read(7);
       expect(heading.usable, true);
+      expect(haptics, isEmpty);
       expect(
         find.bySemanticsLabel('اتجاه القبلة من قراءة الحساس'),
         findsOneWidget,
       );
-      final bearing = qiblaBearing(place());
-      stream.add({'degrees': bearing, 'accuracy': 3, 'trueNorth': true});
+      await read(4);
       await settle(tester);
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
+      await read(7);
+      await read(4, accuracy: 1);
+      await read(0);
+      expect(haptics, hasLength(1));
+      await read(9);
+      await read(0);
+      expect(haptics, hasLength(2));
       final dial = find.byKey(const ValueKey('qibla-dial'));
       final guidance = find.text('استقبال القبلة');
       expect(guidance, findsOneWidget);

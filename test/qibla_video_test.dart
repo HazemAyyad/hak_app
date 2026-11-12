@@ -181,13 +181,14 @@ void main() {
     },
   );
   test(
-    'Nusuk catalog has two bundled voices and pinned pairs on our backend',
+    'Nusuk catalog has three bundled voices and pinned pairs on our backend',
     () {
       expect(adhanVoices.length, 48);
       expect(adhanVoices.map((v) => v.id).toSet().length, adhanVoices.length);
       expect(adhanVoices.where((v) => v.bundled).map((v) => v.id), [
         'nusuk-1',
         'nusuk-2',
+        'nusuk-7',
       ]);
       for (final voice in adhanVoices) {
         expect(voice.uri.scheme, 'https');
@@ -371,7 +372,7 @@ void main() {
           audio: PreviewAudio(),
         );
         await corrupt.initialize();
-        expect(corrupt.downloaded, {'nusuk-1', 'nusuk-2'});
+        expect(corrupt.downloaded, {'nusuk-1', 'nusuk-2', 'nusuk-7'});
         corrupt.dispose();
       },
     );
@@ -393,7 +394,7 @@ void main() {
           ),
         );
         expect(await library.download(legacyAdhanVoices.first), false);
-        expect(library.downloaded, {'nusuk-1', 'nusuk-2'});
+        expect(library.downloaded, {'nusuk-1', 'nusuk-2', 'nusuk-7'});
         expect(
           await library.download(
             const AdhanVoice('../escape', 'fake', 'bad.mp3'),

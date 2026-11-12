@@ -15793,5 +15793,25 @@
     "ar": "أضف ذكرًا إلى هذه المجموعة لتتمكن من تعديله هنا.",
     "en": "Add a personal remembrance to this group to edit it here.",
     "tr": "Burada düzenlemek için bu gruba kişisel bir zikir ekleyin."
+  },
+  "prayer.label.customAdhanTitle": {
+    "ar": "تسمية صوت المؤذن",
+    "en": "Name the adhan recording",
+    "tr": "Ezan kaydını adlandır"
+  },
+  "prayer.label.customAdhanName": {
+    "ar": "اسم المؤذن أو التسجيل",
+    "en": "Muezzin or recording name",
+    "tr": "Müezzin veya kayıt adı"
+  },
+  "prayer.label.importAdhan": {
+    "ar": "إضافة صوت مؤذن من الجهاز",
+    "en": "Add an adhan recording from your device",
+    "tr": "Cihazdan ezan kaydı ekle"
+  },
+  "prayer.label.importAdhanError": {
+    "ar": "تعذّر إضافة التسجيل. اختر ملف MP3 صالحًا لا يتجاوز 20 ميغابايت.",
+    "en": "Unable to add the recording. Choose a valid MP3 file up to 20 MB.",
+    "tr": "Kayıt eklenemedi. En fazla 20 MB boyutunda geçerli bir MP3 dosyası seçin."
   }
 }

@@ -393,7 +393,7 @@ object HaqAdhanRules {
     fun alarmJob(job: JSONObject) = dhikrKind(job) != null || (job.has("at") && job.optString("alertMode") in listOf("adhan", "reminderVoice"))
     fun occurrence(job: JSONObject, at: Long) = at > 0 && HaqReminders.next(job, at - 1) == at
     fun receipt(job: JSONObject, revision: String, at: Long) = "${job.getString("id")}:$revision:$at"
-    fun voiceId(id: String) = id in listOf("alafasy", "nafees", "mustafa", "zahrani") || Regex("archive-[0-9a-f]{16}|nusuk-[1-9][0-9]*").matches(id)
+    fun voiceId(id: String) = id in listOf("alafasy", "nafees", "mustafa", "zahrani") || Regex("archive-[0-9a-f]{16}|nusuk-[1-9][0-9]*|custom-[0-9a-f]{32}").matches(id)
     fun reminderId(id: String) = Regex("reminder-[0-9a-f]{16}-((ar-eg|ar-gulf|en|pn-(current|old|intro|yarab|road|salaty|light|knock|wake))-)?(fajr|dhuhr|asr|maghrib|isha)").matches(id)
     fun reminderAsset(variant: String, prayer: String): String? {
         if (prayer !in listOf("fajr", "dhuhr", "asr", "maghrib", "isha")) return null

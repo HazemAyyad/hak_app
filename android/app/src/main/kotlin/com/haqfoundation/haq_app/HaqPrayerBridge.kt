@@ -14,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.TimeZone
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.exp
 
 internal object HaqPrayerLocationPolicy {
     fun providers(fine: Boolean, gps: Boolean, network: Boolean, fused: Boolean = false): List<String> = buildList {
@@ -25,29 +26,30 @@ internal object HaqPrayerLocationPolicy {
         hasAccuracy && accuracy.isFinite() && accuracy in 0f..5000f && ageNanos in 0L..300000000000L
 }
 
-// Match the reference compass: filter each sensor sample and publish at 20 Hz.
+// Smooth using elapsed time so the response stays consistent across sensors.
 internal class HaqHeadingFilter {
     private var filtered: Double? = null
+    private var lastSample = 0L
     private var lastEmit = 0L
 
     fun reset() {
         filtered = null
-        lastEmit = 0L
     }
 
     fun update(degrees: Double, now: Long): Double? {
         val previous = filtered
         if (previous == null) {
             filtered = degrees
+            lastSample = now
             lastEmit = now
             return degrees
         }
         val delta = (degrees - previous + 540) % 360 - 180
-        val publish = now - lastEmit >= 50
-        if (!publish && kotlin.math.abs(delta) < 0.3) return null
-        val next = (previous + delta * 0.01 + 360) % 360
+        val weight = 1 - exp(-(now - lastSample) / 60.0)
+        val next = (previous + delta * weight + 360) % 360
+        lastSample = now
         filtered = next
-        if (!publish) return null
+        if (now - lastEmit < 50) return null
         lastEmit = now
         return next
     }
@@ -59,6 +61,8 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
     companion object {
         const val PERMISSION = 7351
         const val LOCATION_SETTINGS = 7352
+        // Sample at 100 Hz, below Android's high-rate sensor permission threshold.
+        private const val HEADING_SAMPLE_PERIOD_US = 10_000
     }
     private val locations = activity.getSystemService(LocationManager::class.java)
     private val sensors = activity.getSystemService(SensorManager::class.java)
@@ -134,13 +138,13 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
                     val a = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
                     val m = sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
                     val pairRegistered = a != null && m != null &&
-                        sensors.registerListener(this@HaqPrayerBridge, a, SensorManager.SENSOR_DELAY_FASTEST) &&
-                        sensors.registerListener(this@HaqPrayerBridge, m, SensorManager.SENSOR_DELAY_FASTEST)
+                        sensors.registerListener(this@HaqPrayerBridge, a, HEADING_SAMPLE_PERIOD_US) &&
+                        sensors.registerListener(this@HaqPrayerBridge, m, HEADING_SAMPLE_PERIOD_US)
                     useVector = !pairRegistered
                     if (useVector) {
                         sensors.unregisterListener(this@HaqPrayerBridge)
                         val vector = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: throw IllegalStateException()
-                        if (!sensors.registerListener(this@HaqPrayerBridge, vector, SensorManager.SENSOR_DELAY_FASTEST)) throw IllegalStateException()
+                        if (!sensors.registerListener(this@HaqPrayerBridge, vector, HEADING_SAMPLE_PERIOD_US)) throw IllegalStateException()
                     }
                 } catch (_: Exception) { events.error("sensor", "Heading sensor unavailable", null); stopHeading() }
             }

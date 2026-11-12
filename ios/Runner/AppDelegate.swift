@@ -177,7 +177,7 @@ private final class HaqReminderCenter {
         } catch { result(false) }
       case "prepareAdhan", "preparePrayerReminder":
         guard let args = call.arguments as? [String: Any], let id = args["id"] as? String,
-              (id.range(of: "^(alafasy|nafees|mustafa|zahrani|archive-[0-9a-f]{16}|nusuk-[1-9][0-9]*|reminder-[0-9a-f]{16}-((ar-eg|ar-gulf|en|pn-(current|old|intro|yarab|road|salaty|light|knock|wake))-)?(fajr|dhuhr|asr|maghrib|isha))$", options: .regularExpression) != nil), let path = args["path"] as? String else {
+              (id.range(of: "^(alafasy|nafees|mustafa|zahrani|archive-[0-9a-f]{16}|custom-[0-9a-f]{32}|nusuk-[1-9][0-9]*|reminder-[0-9a-f]{16}-((ar-eg|ar-gulf|en|pn-(current|old|intro|yarab|road|salaty|light|knock|wake))-)?(fajr|dhuhr|asr|maghrib|isha))$", options: .regularExpression) != nil), let path = args["path"] as? String else {
           result(FlutterError(code: "audio", message: "Invalid voice", details: nil)); return
         }
         let shortPath = args["shortPath"] as? String
@@ -302,7 +302,7 @@ private final class HaqReminderCenter {
       if mode == "silent" || mode == "vibration" { c.sound = nil }
       else if mode == "dhikr" { c.sound = (job["volume"] as? Int ?? 100) > 0 ? .default : nil }
       else if (mode == "adhan" || mode == "reminderVoice"),
-              let voice = job["voice"] as? String, voice.range(of: "^(alafasy|nafees|mustafa|zahrani|archive-[0-9a-f]{16}|nusuk-[1-9][0-9]*|reminder-[0-9a-f]{16}-((ar-eg|ar-gulf|en|pn-(current|old|intro|yarab|road|salaty|light|knock|wake))-)?(fajr|dhuhr|asr|maghrib|isha))$", options: .regularExpression) != nil {
+              let voice = job["voice"] as? String, voice.range(of: "^(alafasy|nafees|mustafa|zahrani|archive-[0-9a-f]{16}|custom-[0-9a-f]{32}|nusuk-[1-9][0-9]*|reminder-[0-9a-f]{16}-((ar-eg|ar-gulf|en|pn-(current|old|intro|yarab|road|salaty|light|knock|wake))-)?(fajr|dhuhr|asr|maghrib|isha))$", options: .regularExpression) != nil {
         let name = "haq-adhan-\(voice).caf"
         if FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/Sounds/" + name) {
           c.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: name))

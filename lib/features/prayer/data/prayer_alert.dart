@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../quran/data/haq_api.dart';
 import '../../admin/data/managed_audio.dart';
 
@@ -16,9 +18,9 @@ enum PrayerAlertMode {
 
 class PrayerAlert {
   const PrayerAlert({
-    this.mode = PrayerAlertMode.chime,
-    this.voice = 'nusuk-1',
-    this.full = false,
+    this.mode = PrayerAlertMode.adhan,
+    this.voice = 'nusuk-7',
+    this.full = true,
   });
   final PrayerAlertMode mode;
   final String voice;
@@ -71,12 +73,15 @@ class AdhanVoice {
   final String? englishName, sha256, shortSha256, asset, shortAsset;
   final int? bytes, shortBytes;
   bool get bundled => asset != null && shortAsset != null;
+  bool get custom => isCustomAdhanId(id);
   bool get hasShort => shortBytes != null && shortSha256 != null;
   int get downloadBytes => (bytes ?? 0) + (shortBytes ?? 0);
   Uri _backendUri(String kind) => Uri.parse(
     '${haqApiBase.replaceAll(RegExp(r'/+$'), '')}/v1/religious/adhans/$id/$kind',
   );
-  Uri get uri => backend
+  Uri get uri => custom
+      ? Uri(scheme: 'haq-adhan', path: id)
+      : backend
       ? _backendUri('full')
       : file.startsWith('https://')
       ? Uri.parse(file)
@@ -107,6 +112,7 @@ const legacyAdhanVoices = [
 // Keep historical recording identities readable after replacing the selectable
 // catalogue. A new recording must never reuse an older recording's identifier.
 List<AdhanVoice> get adhanVoices => [
+  ...CustomAdhanRegistry.voices,
   ...nusukAdhanVoices,
   for (final row in ManagedAudioRegistry.entries)
     if (row['type'] == 'adhan' && row['published'] == true)
@@ -139,4 +145,64 @@ Iterable<AdhanVoice> get allAdhanVoices sync* {
 }
 
 AdhanVoice? adhanVoiceById(String id) =>
-    allAdhanVoices.where((voice) => voice.id == id).firstOrNull;
+    allAdhanVoices.where((voice) => voice.id == id).firstOrNull ??
+    (isCustomAdhanId(id) ? AdhanVoice(id, 'تسجيل مخصص', '') : null);
+
+bool isCustomAdhanId(String id) =>
+    RegExp(r'^custom-[0-9a-f]{32}$').hasMatch(id);
+
+class CustomAdhanRegistry {
+  static const preferencesKey = 'prayer.customAdhanVoices.v1';
+  static List<AdhanVoice> voices = [];
+
+  static void restore(SharedPreferences preferences) {
+    final restored = <AdhanVoice>[];
+    try {
+      final rows =
+          jsonDecode(preferences.getString(preferencesKey) ?? '[]') as List;
+      for (final row in rows.whereType<Map>()) {
+        final id = row['id'],
+            name = row['name'],
+            hash = row['sha256'],
+            size = row['bytes'];
+        if (id is! String ||
+            !isCustomAdhanId(id) ||
+            name is! String ||
+            name.trim().isEmpty ||
+            name.length > 80 ||
+            hash is! String ||
+            !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash) ||
+            size is! int ||
+            size < 1000 ||
+            size > 20 * 1024 * 1024 ||
+            restored.any((voice) => voice.id == id)) {
+          continue;
+        }
+        restored.add(AdhanVoice(id, name, '', bytes: size, sha256: hash));
+      }
+    } catch (_) {}
+    voices = restored;
+  }
+
+  static Future<void> add(
+    SharedPreferences preferences,
+    AdhanVoice voice,
+  ) async {
+    restore(preferences);
+    final next = [...voices.where((v) => v.id != voice.id), voice];
+    final saved = await preferences.setString(
+      preferencesKey,
+      jsonEncode([
+        for (final item in next)
+          {
+            'id': item.id,
+            'name': item.name,
+            'bytes': item.bytes,
+            'sha256': item.sha256,
+          },
+      ]),
+    );
+    if (!saved) throw StateError('Unable to save recording');
+    voices = next;
+  }
+}
