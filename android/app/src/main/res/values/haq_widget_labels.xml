@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="haq_widget_dhikr">Remembrance</string>
+    <string name="haq_widget_dhikr_bold">Bold remembrance</string>
+    <string name="haq_widget_next_countdown">Next prayer · Countdown</string>
+    <string name="haq_widget_prayer_ring">Next prayer · Ring</string>
+    <string name="haq_widget_prayer_full">Prayer times and date</string>
+    <string name="haq_widget_prayer_medium">Prayer times and countdown</string>
+    <string name="haq_widget_prayer_small">Next prayer · Square</string>
+    <string name="haq_widget_iftar">Iftar</string>
+    <string name="haq_widget_prayer_board">Five prayer times</string>
+    <string name="haq_widget_next_compact">Next prayer · Strip</string>
+    <string name="haq_widget_ramadan">Ramadan countdown</string>
+    <string name="haq_widget_hajj">Dhul Hijjah countdown</string>
+    <string name="haq_widget_mosque_small">Next prayer · Mosque</string>
+    <string name="haq_widget_mosque_wide">Next prayer · Mosque landscape</string>
+    <string name="haq_widget_mosque_large">Prayer times · Mosque landscape</string>
+    <string name="haq_widget_today_dhikr">Today’s remembrance</string>
+    <string name="haq_widget_quran_resume">Continue reading</string>
+    <string name="haq_widget_prayer_wide">Today’s prayer times</string>
+    <string name="haq_shortcut_adhkar_morning">Morning adhkar</string>
+    <string name="haq_shortcut_adhkar_evening">Evening adhkar</string>
+    <string name="haq_shortcut_qibla">Qibla compass</string>
+    <string name="haq_shortcut_quran_resume">Continue reading</string>
+    <string name="haq_shortcut_messages">Haq messages</string>
+    <string name="haq_shortcut_quran">Quran</string>
+    <string name="haq_shortcut_adhkar">Muslim remembrances</string>
+</resources>

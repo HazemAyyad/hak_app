@@ -15,6 +15,7 @@ import io.flutter.plugin.common.EventChannel
 class MainActivity : AudioServiceActivity() {
     private var prayerDevice: HaqPrayerBridge? = null
     private var reminders: HaqRemindersBridge? = null
+    private var homeWidgets: HomeWidgetChannel? = null
     private var adhkarControls: MethodChannel? = null
     private var countWithVolumeKeys = false
     private var pendingImage: ByteArray? = null
@@ -24,6 +25,7 @@ class MainActivity : AudioServiceActivity() {
         prayerDevice = HaqPrayerBridge(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/prayer"),
             EventChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/heading"))
         reminders = HaqRemindersBridge(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/reminders"))
+        homeWidgets = HomeWidgetChannel(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetStore.channelName))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/image_export")
             .setMethodCallHandler { call, result ->
                 if (call.method != "saveImage") { result.notImplemented(); return@setMethodCallHandler }
@@ -100,6 +102,11 @@ class MainActivity : AudioServiceActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    override fun onResume() {
+        super.onResume()
+        WidgetStore.request(this, refreshStaleSchedule = true)
+    }
+
     override fun onPause() {
         prayerDevice?.stopHeading()
         countWithVolumeKeys = false
@@ -109,6 +116,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         reminders?.capture(intent)
+        homeWidgets?.capture(intent)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -118,6 +126,7 @@ class MainActivity : AudioServiceActivity() {
     }
     override fun onDestroy() {
         reminders?.dispose()
+        homeWidgets?.dispose()
         prayerDevice?.dispose()
         super.onDestroy()
     }

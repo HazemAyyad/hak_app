@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="haq_widget_dhikr">الأذكار</string>
+    <string name="haq_widget_dhikr_bold">الأذكار بخط عريض</string>
+    <string name="haq_widget_next_countdown">الصلاة القادمة · عدّ تنازلي</string>
+    <string name="haq_widget_prayer_ring">الصلاة القادمة · عدّ دائري</string>
+    <string name="haq_widget_prayer_full">المواقيت والتاريخ</string>
+    <string name="haq_widget_prayer_medium">المواقيت والعدّ</string>
+    <string name="haq_widget_prayer_small">الصلاة القادمة · مربع</string>
+    <string name="haq_widget_iftar">الإفطار</string>
+    <string name="haq_widget_prayer_board">المواقيت الخمسة</string>
+    <string name="haq_widget_next_compact">الصلاة القادمة · شريط</string>
+    <string name="haq_widget_ramadan">العدّ لرمضان</string>
+    <string name="haq_widget_hajj">العدّ لذي الحجة</string>
+    <string name="haq_widget_mosque_small">الصلاة القادمة · المسجد</string>
+    <string name="haq_widget_mosque_wide">الصلاة القادمة · خلفية المسجد</string>
+    <string name="haq_widget_mosque_large">المواقيت · خلفية المسجد</string>
+    <string name="haq_widget_today_dhikr">ذكر اليوم</string>
+    <string name="haq_widget_quran_resume">أكمل قراءتك</string>
+    <string name="haq_widget_prayer_wide">مواقيت اليوم</string>
+    <string name="haq_shortcut_adhkar_morning">أذكار الصباح</string>
+    <string name="haq_shortcut_adhkar_evening">أذكار المساء</string>
+    <string name="haq_shortcut_qibla">بوصلة القبلة</string>
+    <string name="haq_shortcut_quran_resume">أكمل قراءتك</string>
+    <string name="haq_shortcut_messages">رسائل حق</string>
+    <string name="haq_shortcut_quran">القرآن الكريم</string>
+    <string name="haq_shortcut_adhkar">أذكار المسلم</string>
+</resources>

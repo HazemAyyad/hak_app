@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="adhkar-morning" android:enabled="true"
+        android:icon="@drawable/haq_shortcut_dhikr"
+        android:shortcutShortLabel="@string/haq_shortcut_adhkar_morning">
+        <intent android:action="com.haqfoundation.haq_app.OPEN_HOME_WIDGET"
+            android:targetPackage="com.haqfoundation.haq_app"
+            android:targetClass="com.haqfoundation.haq_app.MainActivity"
+            android:data="haq-widget://open/adhkar-morning" />
+    </shortcut>
+    <shortcut android:shortcutId="adhkar-evening" android:enabled="true"
+        android:icon="@drawable/haq_shortcut_dhikr"
+        android:shortcutShortLabel="@string/haq_shortcut_adhkar_evening">
+        <intent android:action="com.haqfoundation.haq_app.OPEN_HOME_WIDGET"
+            android:targetPackage="com.haqfoundation.haq_app"
+            android:targetClass="com.haqfoundation.haq_app.MainActivity"
+            android:data="haq-widget://open/adhkar-evening" />
+    </shortcut>
+    <shortcut android:shortcutId="qibla" android:enabled="true"
+        android:icon="@drawable/haq_shortcut_qibla"
+        android:shortcutShortLabel="@string/haq_shortcut_qibla">
+        <intent android:action="com.haqfoundation.haq_app.OPEN_HOME_WIDGET"
+            android:targetPackage="com.haqfoundation.haq_app"
+            android:targetClass="com.haqfoundation.haq_app.MainActivity"
+            android:data="haq-widget://open/qibla" />
+    </shortcut>
+    <shortcut android:shortcutId="quran-resume" android:enabled="true"
+        android:icon="@drawable/haq_shortcut_quran"
+        android:shortcutShortLabel="@string/haq_shortcut_quran_resume">
+        <intent android:action="com.haqfoundation.haq_app.OPEN_HOME_WIDGET"
+            android:targetPackage="com.haqfoundation.haq_app"
+            android:targetClass="com.haqfoundation.haq_app.MainActivity"
+            android:data="haq-widget://open/quran-resume" />
+    </shortcut>
+    <shortcut android:shortcutId="messages" android:enabled="true"
+        android:icon="@drawable/haq_shortcut_messages"
+        android:shortcutShortLabel="@string/haq_shortcut_messages">
+        <intent android:action="com.haqfoundation.haq_app.OPEN_HOME_WIDGET"
+            android:targetPackage="com.haqfoundation.haq_app"
+            android:targetClass="com.haqfoundation.haq_app.MainActivity"
+            android:data="haq-widget://open/messages" />
+    </shortcut>
+    <shortcut android:shortcutId="quran" android:enabled="true"
+        android:icon="@drawable/haq_shortcut_quran"
+        android:shortcutShortLabel="@string/haq_shortcut_quran">
+        <intent android:action="com.haqfoundation.haq_app.OPEN_HOME_WIDGET"
+            android:targetPackage="com.haqfoundation.haq_app"
+            android:targetClass="com.haqfoundation.haq_app.MainActivity"
+            android:data="haq-widget://open/quran" />
+    </shortcut>
+    <shortcut android:shortcutId="adhkar" android:enabled="true"
+        android:icon="@drawable/haq_shortcut_dhikr"
+        android:shortcutShortLabel="@string/haq_shortcut_adhkar">
+        <intent android:action="com.haqfoundation.haq_app.OPEN_HOME_WIDGET"
+            android:targetPackage="com.haqfoundation.haq_app"
+            android:targetClass="com.haqfoundation.haq_app.MainActivity"
+            android:data="haq-widget://open/adhkar" />
+    </shortcut>
+</shortcuts>

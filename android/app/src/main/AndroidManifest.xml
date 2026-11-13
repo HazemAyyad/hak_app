@@ -21,7 +21,8 @@
         android:enableOnBackInvokedCallback="true"
         android:label="حق"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:supportsRtl="true">
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/>
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false"/>
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="haq_community_push"/>
@@ -43,11 +44,112 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/haq_shortcuts"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <receiver android:name=".HaqHomeWidget$Dhikr" android:exported="false"
+            android:label="@string/haq_widget_dhikr">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_dhikr"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$DhikrBold" android:exported="false"
+            android:label="@string/haq_widget_dhikr_bold">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_dhikr_bold"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$NextCountdown" android:exported="false"
+            android:label="@string/haq_widget_next_countdown">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_next_countdown"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$PrayerRing" android:exported="false"
+            android:label="@string/haq_widget_prayer_ring">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_prayer_ring"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$PrayerFull" android:exported="false"
+            android:label="@string/haq_widget_prayer_full">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_prayer_full"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$PrayerMedium" android:exported="false"
+            android:label="@string/haq_widget_prayer_medium">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_prayer_medium"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$PrayerSmall" android:exported="false"
+            android:label="@string/haq_widget_prayer_small">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_prayer_small"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$Iftar" android:exported="false"
+            android:label="@string/haq_widget_iftar">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_iftar"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$PrayerBoard" android:exported="false"
+            android:label="@string/haq_widget_prayer_board">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_prayer_board"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$NextCompact" android:exported="false"
+            android:label="@string/haq_widget_next_compact">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_next_compact"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$Ramadan" android:exported="false"
+            android:label="@string/haq_widget_ramadan">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_ramadan"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$Hajj" android:exported="false"
+            android:label="@string/haq_widget_hajj">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_hajj"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$MosqueSmall" android:exported="false"
+            android:label="@string/haq_widget_mosque_small">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_mosque_small"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$MosqueWide" android:exported="false"
+            android:label="@string/haq_widget_mosque_wide">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_mosque_wide"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$MosqueLarge" android:exported="false"
+            android:label="@string/haq_widget_mosque_large">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_mosque_large"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$TodayDhikr" android:exported="false"
+            android:label="@string/haq_widget_today_dhikr">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_today_dhikr"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$QuranResume" android:exported="false"
+            android:label="@string/haq_widget_quran_resume">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_quran_resume"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidget$PrayerWide" android:exported="false"
+            android:label="@string/haq_widget_prayer_wide">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/haq_widget_prayer_wide"/>
+        </receiver>
+        <receiver android:name=".HaqHomeWidgetClock" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.LOCALE_CHANGED"/>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+            </intent-filter>
+        </receiver>
         <service android:name="com.ryanheise.audioservice.AudioService"
             android:foregroundServiceType="mediaPlayback" android:exported="true" tools:ignore="Instantiatable">
             <intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter>

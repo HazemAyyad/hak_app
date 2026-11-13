@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="175dp"
+    android:minHeight="50dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:initialLayout="@layout/haq_home_widget"
+    android:previewImage="@drawable/haq_preview_dhikr"
+    android:description="@string/haq_widget_dhikr"
+    android:resizeMode="none"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

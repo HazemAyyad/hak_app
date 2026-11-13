@@ -23,6 +23,8 @@ import 'features/progress/data/progress_controller.dart';
 import 'features/sakinah/presentation/sakinah_page.dart';
 import 'features/adhkar/data/adhkar_repository.dart';
 import 'features/settings/data/reminder_controller.dart';
+import 'features/settings/data/app_settings.dart';
+import 'features/home_widgets/home_widget_bridge.dart';
 import 'features/prayer/data/prayer_controller.dart';
 import 'features/prayer/data/prayer_models.dart';
 import 'features/prayer/presentation/prayer_page.dart';
@@ -317,6 +319,8 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  late final _homeWidgets = HomeWidgetBridge(_openHomeWidget);
+  AppAppearance? _widgetAppearance;
   AppSection _section = AppSection.home;
   final _visited = <AppSection>{AppSection.home, AppSection.quran};
   final _openFeatureRoutes = <String>{};
@@ -384,6 +388,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _religious.media.setInterfaceMessages(messages);
     _prayer?.setInterfaceMessages(messages);
     _reminders?.setInterfaceMessages(messages);
+    if (HomeWidgetBridge.available) {
+      final appearance = AppearanceScope.of(context);
+      if (appearance != _widgetAppearance) {
+        _widgetAppearance?.removeListener(_publishHomeWidgets);
+        _widgetAppearance = appearance..addListener(_publishHomeWidgets);
+      }
+      _publishHomeWidgets();
+    }
     final next = AppExperienceScope.maybeOf(context);
     if (next != _experience) {
       if (_experience?.refreshCurrent == _refreshCurrent) {
@@ -403,6 +415,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _quran = widget.quranController ?? QuranController();
+    if (HomeWidgetBridge.available) {
+      _quran.addListener(_publishHomeWidgets);
+      _homeWidgets.start();
+    }
     _appSession =
         (widget.appSessionFactory?.call(_quran.account) ??
               AppSession(_quran.account))
@@ -417,18 +433,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (mounted && _religious.catalog == null) _religious.load();
         if (mounted) unawaited(_prepareReminders());
         if (mounted) _preparePublicPush();
+        if (mounted) unawaited(_homeWidgets.openPending());
       });
     } else if (_religious.catalog == null) {
       unawaited(_appSession.initialize());
       _religious.load();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_prepareReminders());
+        if (mounted) unawaited(_homeWidgets.openPending());
       });
       _preparePublicPush();
     } else {
       unawaited(_appSession.initialize());
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_prepareReminders());
+        if (mounted) unawaited(_homeWidgets.openPending());
       });
       _preparePublicPush();
     }
@@ -472,6 +491,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
       reminders.setInterfaceMessages(_interfaceMessages);
       setState(() => _reminders = reminders);
+      if (HomeWidgetBridge.available) {
+        reminders.settings.addListener(_publishHomeWidgets);
+      }
       await reminders.initialize();
       return mounted ? reminders : null;
     } catch (_) {
@@ -524,12 +546,70 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  void _openHomeWidget(String route) {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((page) => page.isFirst);
+    switch (route) {
+      case 'quran-resume':
+        _openQuran(resume: true);
+      case 'adhkar-today':
+        _openDailyAdhkar();
+      case 'adhkar':
+        _selectSection(AppSection.adhkar);
+      case 'ramadan':
+        _openFeature(AppFeature.ramadan);
+      case 'prayer':
+      case 'messages':
+      case 'adhkar-morning':
+      case 'adhkar-evening':
+      case 'qibla':
+      case 'quran':
+        _openReminder(route);
+    }
+  }
+
+  void _publishHomeWidgets() {
+    final appearance = _widgetAppearance;
+    final preferences = _quran.preferences;
+    final prayer = _prayer;
+    if (!mounted ||
+        _quran.loading ||
+        appearance == null ||
+        preferences == null ||
+        prayer == null) {
+      return;
+    }
+    final account = _quran.account.profile;
+    final scope = account == null ? 'guest' : 'account.${account['id']}';
+    final settings = AppSettings(preferences, scope);
+    final offset = settings.flag('correctHijri')
+        ? settings.number('hijriOffset', 0)
+        : 0;
+    settings.dispose();
+    final verse = _quran.lastVerse;
+    _homeWidgets.publish(
+      language: _interfaceMessages.code,
+      scope: scope,
+      surah: verse == null ? null : _quran.repository?.surah(verse.surah).name,
+      page: _quran.lastPage ?? verse?.page,
+      dayStart: appearance.dayStart,
+      nightStart: appearance.nightStart,
+      hijriOffset: offset,
+      prayer: prayer.scope == scope ? prayer.config : null,
+      now: prayer.now,
+    );
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _dailyCardTimer?.cancel();
     _prayer?.setForeground(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
       _armDailyCardClock();
+      if (HomeWidgetBridge.available) {
+        _publishHomeWidgets();
+        if (!_quran.loading) unawaited(_homeWidgets.openPending());
+      }
       setState(() {});
       unawaited(
         LocalizationScope.maybeOf(context)?.refresh() ?? Future<void>.value(),
@@ -544,6 +624,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _dailyCardTimer?.cancel();
+    if (HomeWidgetBridge.available) {
+      _quran.removeListener(_publishHomeWidgets);
+      _prayer?.scheduleChanged.removeListener(_publishHomeWidgets);
+      _reminders?.settings.removeListener(_publishHomeWidgets);
+      _widgetAppearance?.removeListener(_publishHomeWidgets);
+      _homeWidgets.dispose();
+    }
     WidgetsBinding.instance.removeObserver(this);
     _appSession.removeListener(_accountSessionChanged);
     _appSession.dispose();
@@ -651,6 +738,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       account: _quran.account,
     );
     _prayer!.setInterfaceMessages(_interfaceMessages);
+    if (HomeWidgetBridge.available) {
+      _prayer!.scheduleChanged.addListener(_publishHomeWidgets);
+      _publishHomeWidgets();
+    }
     if (mounted) setState(() {});
     if (widget.offerPrayerLocation) unawaited(_offerPrayerLocation());
   }

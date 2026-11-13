@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="haq_widget_dhikr">Zikir</string>
+    <string name="haq_widget_dhikr_bold">Kalın yazılı zikir</string>
+    <string name="haq_widget_next_countdown">Sıradaki namaz · Sayaç</string>
+    <string name="haq_widget_prayer_ring">Sıradaki namaz · Halka</string>
+    <string name="haq_widget_prayer_full">Namaz vakitleri ve tarih</string>
+    <string name="haq_widget_prayer_medium">Namaz vakitleri ve sayaç</string>
+    <string name="haq_widget_prayer_small">Sıradaki namaz · Kare</string>
+    <string name="haq_widget_iftar">İftar</string>
+    <string name="haq_widget_prayer_board">Beş namaz vakti</string>
+    <string name="haq_widget_next_compact">Sıradaki namaz · Şerit</string>
+    <string name="haq_widget_ramadan">Ramazan sayacı</string>
+    <string name="haq_widget_hajj">Zilhicce sayacı</string>
+    <string name="haq_widget_mosque_small">Sıradaki namaz · Camii</string>
+    <string name="haq_widget_mosque_wide">Sıradaki namaz · Camii manzarası</string>
+    <string name="haq_widget_mosque_large">Namaz vakitleri · Camii manzarası</string>
+    <string name="haq_widget_today_dhikr">Günün zikri</string>
+    <string name="haq_widget_quran_resume">Okumaya devam et</string>
+    <string name="haq_widget_prayer_wide">Bugünün namaz vakitleri</string>
+    <string name="haq_shortcut_adhkar_morning">Sabah zikirleri</string>
+    <string name="haq_shortcut_adhkar_evening">Akşam zikirleri</string>
+    <string name="haq_shortcut_qibla">Kıble pusulası</string>
+    <string name="haq_shortcut_quran_resume">Okumaya devam et</string>
+    <string name="haq_shortcut_messages">Haq mesajları</string>
+    <string name="haq_shortcut_quran">Kur’an</string>
+    <string name="haq_shortcut_adhkar">Zikirler</string>
+</resources>
