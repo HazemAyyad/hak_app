@@ -237,7 +237,10 @@ class _MosquesPageState extends State<MosquesPage> {
       _error = null;
     });
     try {
-      final items = await _repository.search(place);
+      final items = await _repository.search(
+        place,
+        language: LocalizationScope.maybeOf(context)?.language.code ?? 'ar',
+      );
       if (mounted && token == _revision && owner == widget.controller.scope) {
         setState(() => _items = items);
       }
@@ -288,7 +291,7 @@ class _MosquesPageState extends State<MosquesPage> {
                   _notice(
                     context,
                     context.tr(
-                      'prayer.mosquePrivacy',
+                      'prayer.mosqueGooglePrivacy',
                       args: {
                         'place':
                             _place?.label ?? context.prayerLabel('غير محدد'),
@@ -301,7 +304,7 @@ class _MosquesPageState extends State<MosquesPage> {
                     label: Text(
                       _busy
                           ? context.prayerLabel('جارٍ البحث…')
-                          : context.prayerLabel('البحث في OpenStreetMap'),
+                          : context.tr('prayer.mosqueSearch'),
                     ),
                   ),
                   OutlinedButton(
@@ -322,56 +325,71 @@ class _MosquesPageState extends State<MosquesPage> {
                         'لم تُرجع الخريطة مساجد ضمن النطاق. هذا لا يعني عدم وجود مساجد على الأرض.',
                       ),
                     ),
-                  if (_items case final items?)
-                    for (final mosque in items)
-                      _panel(
-                        context,
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            Icons.mosque_outlined,
-                            color: AppPalette.of(context).gold,
-                          ),
-                          title: Text(mosque.name),
-                          subtitle: Text(
-                            context.tr(
-                              'prayer.mosqueDistance',
-                              args: {
-                                'distance':
-                                    LocalizationScope.maybeOf(
-                                      context,
-                                    )?.formats.number(
-                                      double.parse(
-                                        (mosque.distance / 1000)
-                                            .toStringAsFixed(2),
-                                      ),
-                                    ) ??
-                                    (mosque.distance / 1000).toStringAsFixed(2),
-                              },
+                  if (_items case final items? when items.isNotEmpty)
+                    _panel(
+                      context,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Google Maps',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              color:
+                                  Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white
+                                  : const Color(0xff1f1f1f),
                             ),
                           ),
-                          trailing: IconButton(
-                            tooltip: context.prayerLabel('فتح الخريطة'),
-                            onPressed: () =>
-                                widget.controller.openMap(mosque.mapUrl),
-                            icon: const Icon(Icons.open_in_new),
-                          ),
-                        ),
+                          for (final mosque in items) ...[
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                Icons.mosque_outlined,
+                                color: AppPalette.of(context).gold,
+                              ),
+                              title: Text(mosque.name),
+                              subtitle: Text(
+                                context.tr(
+                                  'prayer.mosqueDistance',
+                                  args: {
+                                    'distance':
+                                        LocalizationScope.maybeOf(
+                                          context,
+                                        )?.formats.number(
+                                          double.parse(
+                                            (mosque.distance / 1000)
+                                                .toStringAsFixed(2),
+                                          ),
+                                        ) ??
+                                        (mosque.distance / 1000)
+                                            .toStringAsFixed(2),
+                                  },
+                                ),
+                              ),
+                              trailing: IconButton(
+                                tooltip: context.prayerLabel('فتح الخريطة'),
+                                onPressed: () =>
+                                    widget.controller.openMap(mosque.mapUrl),
+                                icon: const Icon(Icons.open_in_new),
+                              ),
+                            ),
+                            for (final attribution in mosque.attributions)
+                              if (attribution.url case final url?)
+                                TextButton(
+                                  onPressed: () =>
+                                      widget.controller.openMap(url),
+                                  child: Text(attribution.name),
+                                )
+                              else
+                                Text(attribution.name),
+                          ],
+                        ],
                       ),
-                  _notice(
-                    context,
-                    context.prayerLabel(
-                      '© OpenStreetMap contributors • ODbL. قائمة محدودة حتى100 نتيجة، تُرتّب بالمسافة المستقيمة ضمن النتائج المسترجعة. قد تكون البيانات ناقصة أو قديمة؛ لا معلومات مفترضة عن مواعيد الفتح أو الخدمات. الخدمة العامة بلا ضمان توافر؛ يلزم اعتماد استضافة مناسبة قبل الإطلاق الواسع.',
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => widget.controller.openMap(
-                      Uri.https('www.openstreetmap.org', '/copyright'),
-                    ),
-                    child: Text(
-                      context.prayerLabel('المصدر والترخيص — OpenStreetMap'),
-                    ),
-                  ),
                 ]),
               ),
             ),

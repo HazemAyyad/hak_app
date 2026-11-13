@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'package:dio/dio.dart';
+import '../../quran/data/haq_api.dart';
 import 'prayer_models.dart';
 
 class NearbyMosque {
@@ -9,70 +9,85 @@ class NearbyMosque {
     this.latitude,
     this.longitude,
     this.distance,
+    this.attributions,
   );
   final String id, name;
   final double latitude, longitude, distance;
-  Uri get mapUrl => Uri.https('www.openstreetmap.org', '/', {
-    'mlat': '$latitude',
-    'mlon': '$longitude',
-  }).replace(fragment: 'map=17/$latitude/$longitude');
+  final List<({String name, Uri? url})> attributions;
+  Uri get mapUrl => Uri.https('www.google.com', '/maps/search/', {
+    'api': '1',
+    'query': '$latitude,$longitude',
+    'query_place_id': id,
+  });
 }
 
 List<NearbyMosque> parseMosques(
-  String source,
+  Map<String, dynamic>? source,
   PrayerLocation location,
   int radius,
 ) {
-  final decoded = jsonDecode(source) as Map;
-  if (decoded['remark'] != null || decoded['elements'] is! List) {
-    throw const FormatException('Incomplete Overpass reply');
+  final places = source?['places'];
+  if (places is! List) {
+    throw const FormatException('Invalid mosque search response');
   }
   final seen = <String>{}, result = <NearbyMosque>[];
-  for (final raw in decoded['elements'] as List) {
-    if (raw is! Map || raw['tags'] is! Map) continue;
-    final tags = raw['tags'] as Map;
-    if (tags['amenity'] != 'place_of_worship' || tags['religion'] != 'muslim') {
+  for (final raw in places) {
+    if (raw is! Map || raw['location'] is! Map || raw['displayName'] is! Map) {
       continue;
     }
-    final center = raw['center'] is Map ? raw['center'] as Map : raw;
-    final lat = (center['lat'] as num?)?.toDouble(),
-        lng = (center['lon'] as num?)?.toDouble();
-    if (lat == null ||
-        lng == null ||
+    final center = raw['location'] as Map;
+    final lat = center['latitude'];
+    final lng = center['longitude'];
+    final id = raw['id'];
+    final name = (raw['displayName'] as Map)['text'];
+    if (lat is! num ||
+        lng is! num ||
         !lat.isFinite ||
         !lng.isFinite ||
         lat.abs() > 90 ||
         lng.abs() > 180 ||
-        !['node', 'way', 'relation'].contains(raw['type']) ||
-        raw['id'] is! int) {
+        id is! String ||
+        id.isEmpty ||
+        name is! String ||
+        name.trim().isEmpty) {
       continue;
     }
-    final id = '${raw['type']}/${raw['id']}';
     final distance = distanceMetres(
       location.latitude,
       location.longitude,
-      lat,
-      lng,
+      lat.toDouble(),
+      lng.toDouble(),
     );
     if (distance > radius || !seen.add(id)) continue;
-    final title = (tags['name:ar'] ?? tags['name'] ?? 'مسجد دون اسم في المصدر')
-        .toString();
+    final attributions = <({String name, Uri? url})>[];
+    if (raw['attributions'] case final List providers) {
+      for (final provider in providers.whereType<Map>()) {
+        if (provider['provider'] case final String label
+            when label.isNotEmpty) {
+          final url = Uri.tryParse('${provider['providerUri'] ?? ''}');
+          attributions.add((
+            name: label,
+            url: url?.scheme == 'https' && url!.host.isNotEmpty ? url : null,
+          ));
+        }
+      }
+    }
     result.add(
       NearbyMosque(
         id,
-        title.length > 160 ? title.substring(0, 160) : title,
-        lat,
-        lng,
+        name,
+        lat.toDouble(),
+        lng.toDouble(),
         distance,
+        attributions,
       ),
     );
-    if (result.length == 100) break;
   }
   result.sort((a, b) => a.distance.compareTo(b.distance));
   return result;
 }
 
-/// Explicit, bounded OSM query; no geocoding or automatic location upload.
+/// Searches the selected coordinates only after the user requests it.
 class MosqueRepository {
   MosqueRepository({Dio? dio, DateTime Function()? clock})
     : dio =
@@ -93,6 +108,7 @@ class MosqueRepository {
   Future<List<NearbyMosque>> search(
     PrayerLocation location, {
     int radius = 3000,
+    String language = 'ar',
   }) async {
     if (_disposed || _busy) throw StateError('Search unavailable');
     if (radius < 500 || radius > 5000) throw ArgumentError('Invalid radius');
@@ -104,26 +120,18 @@ class MosqueRepository {
     _lastRequest = clock();
     _cancel = CancelToken();
     try {
-      final query =
-          '[out:json][timeout:20][maxsize:2097152];nwr["amenity"="place_of_worship"]["religion"="muslim"](around:$radius,${location.latitude},${location.longitude});out tags center 100;';
-      final response = await dio.post<String>(
-        'https://overpass-api.de/api/interpreter',
-        data: {'data': query},
-        options: Options(
-          contentType: Headers.formUrlEncodedContentType,
-          responseType: ResponseType.plain,
-          headers: {
-            'Accept': 'application/json',
-            'User-Agent': 'HaqApp/1.0 (nearby mosques; OpenStreetMap)',
-          },
-        ),
+      final response = await dio.post<Map<String, dynamic>>(
+        '$haqApiBase/v2/mosques/nearby',
+        data: {
+          'latitude': location.latitude,
+          'longitude': location.longitude,
+          'radius': radius,
+          'language': language,
+        },
+        options: Options(headers: {'Accept': 'application/json'}),
         cancelToken: _cancel,
       );
-      final body = response.data ?? '';
-      if (body.length > 2097152) {
-        throw const FormatException('Response too large');
-      }
-      return parseMosques(body, location, radius);
+      return parseMosques(response.data, location, radius);
     } finally {
       _busy = false;
     }

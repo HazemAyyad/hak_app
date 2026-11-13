@@ -4694,6 +4694,16 @@
     "ar": "{distance} كم بخط مستقيم؛ ليست مسافة طريق",
     "tr": "{distance} km düz hat mesafesi; yol mesafesi değil"
   },
+  "prayer.mosqueGooglePrivacy": {
+    "en": "Location: {place}. When you tap search, Haq sends the selected coordinates to Google Maps to find mosques within 3 km.",
+    "ar": "الموقع: {place}. عند الضغط على البحث، يرسل حق إحداثيات الموقع المختار إلى خرائط جوجل للبحث عن المساجد ضمن ٣ كم.",
+    "tr": "Konum: {place}. Aramaya dokunduğunuzda Haq, 3 km içindeki camileri bulmak için seçilen koordinatları Google Maps'e gönderir."
+  },
+  "prayer.mosqueSearch": {
+    "en": "Search for mosques",
+    "ar": "البحث عن المساجد",
+    "tr": "Cami ara"
+  },
   "prayer.selectedVoice": {
     "en": "Selected: {voice}",
     "ar": "المختار: {voice}",

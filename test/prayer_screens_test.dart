@@ -748,7 +748,7 @@ void main() {
           onRequest: (options, handler) {
             requests++;
             handler.resolve(
-              Response(requestOptions: options, data: '{"elements":[]}'),
+              Response(requestOptions: options, data: {'places': []}),
             );
           },
         ),
@@ -756,7 +756,7 @@ void main() {
       final repository = MosqueRepository(dio: dio);
       await pump(tester, MosquesPage(controller: c, repository: repository));
       expect(requests, 0);
-      await tap(tester, 'البحث في OpenStreetMap');
+      await tap(tester, 'البحث عن المساجد');
       expect(requests, 1);
       expect(find.textContaining('لا يعني عدم وجود'), findsOneWidget);
       owner.value = 'account.2';

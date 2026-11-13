@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -411,45 +410,36 @@ void main() {
     },
   );
   test(
-    'mosque parser validates religion, coordinates, deduplication, radius, names and straight-line order',
+    'mosque parser validates coordinates, deduplication, radius and straight-line order',
     () {
       final place = hebron();
-      Map<String, Object> node(
-        int id,
-        double lat, {
-        String religion = 'muslim',
-      }) => {
-        'type': 'node',
+      Map<String, Object> mosque(String id, double lat, {String? name}) => {
         'id': id,
-        'lat': lat,
-        'lon': 35.10,
-        'tags': {
-          'amenity': 'place_of_worship',
-          'religion': religion,
-          'name:ar': 'مسجد $id',
-        },
+        'location': {'latitude': lat, 'longitude': 35.10},
+        'displayName': {'text': name ?? 'مسجد $id'},
       };
-      final source = jsonEncode({
-        'elements': [
-          node(2, 31.54),
-          node(1, 31.531),
-          node(2, 31.54),
-          node(3, 31.6),
-          node(4, 31.531, religion: 'christian'),
+      final source = {
+        'places': [
+          mosque('2', 31.54),
+          mosque('1', 31.531),
+          mosque('2', 31.54),
+          mosque('3', 31.6),
+          mosque('4', 31.531, name: ''),
           {
-            'type': 'way',
-            'id': 5,
-            'center': {'lat': 31.532, 'lon': 35.1},
-            'tags': {'amenity': 'place_of_worship', 'religion': 'muslim'},
+            ...mosque('5', 31.532),
+            'attributions': [
+              {'provider': 'Provider', 'providerUri': 'https://example.com'},
+            ],
           },
         ],
-      });
+      };
       final list = parseMosques(source, place, 3000);
-      expect(list.map((e) => e.id), ['node/1', 'way/5', 'node/2']);
-      expect(list[1].name, contains('دون اسم'));
-      expect(list.first.mapUrl.host, 'www.openstreetmap.org');
+      expect(list.map((e) => e.id), ['1', '5', '2']);
+      expect(list[1].attributions.single.url?.host, 'example.com');
+      expect(list.first.mapUrl.host, 'www.google.com');
+      expect(list.first.mapUrl.queryParameters['query_place_id'], '1');
       expect(
-        () => parseMosques('{"remark":"timeout","elements":[]}', place, 3000),
+        () => parseMosques({'places': 'invalid'}, place, 3000),
         throwsFormatException,
       );
     },
@@ -463,10 +453,11 @@ void main() {
         InterceptorsWrapper(
           onRequest: (options, handler) {
             requests++;
-            expect(options.uri.host, 'overpass-api.de');
-            expect(options.data['data'], contains('around:3000'));
+            expect(options.uri.path, endsWith('/v2/mosques/nearby'));
+            expect(options.data['radius'], 3000);
+            expect(options.data['language'], 'ar');
             handler.resolve(
-              Response(requestOptions: options, data: '{"elements":[]}'),
+              Response(requestOptions: options, data: {'places': []}),
             );
           },
         ),
