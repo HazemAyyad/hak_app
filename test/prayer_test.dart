@@ -49,6 +49,25 @@ void main() {
     },
   );
   const channel = MethodChannel('test.haq.prayer');
+  test(
+    'ongoing prayer preferences preserve legacy data and roundtrip independently',
+    () {
+      final legacy = PrayerConfig().toJson()
+        ..remove('ongoingNotification')
+        ..remove('ongoingCountdown');
+      final restored = PrayerConfig.fromJson(legacy);
+      expect(restored.ongoingNotification, isFalse);
+      expect(restored.ongoingCountdown, isTrue);
+      final updated = restored.copyWith(
+        ongoingNotification: true,
+        ongoingCountdown: false,
+      );
+      final reopened = PrayerConfig.fromJson(updated.toJson());
+      expect(reopened.ongoingNotification, isTrue);
+      expect(reopened.ongoingCountdown, isFalse);
+      expect(reopened.notifications, isFalse);
+    },
+  );
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();

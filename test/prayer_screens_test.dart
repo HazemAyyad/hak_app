@@ -169,6 +169,61 @@ void main() {
   }
 
   testWidgets(
+    'ongoing prayer notification works independently of adhan alerts',
+    (tester) async {
+      final requested = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(AdhanLibrary.bridge, (call) async {
+        if (call.method == 'status') {
+          return {'platform': 'android', 'allowed': requested.isNotEmpty};
+        }
+        if (call.method == 'requestAdhanPermission') {
+          requested.add(call.arguments as String);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(AdhanLibrary.bridge, null),
+      );
+      await pump(
+        tester,
+        PrayerAdhanSettingsPage(
+          controller: c,
+          enableReminders: () async => throw StateError('Adhan must stay off'),
+        ),
+      );
+      final toggle = find.byKey(const ValueKey('ongoing-prayer-notification'));
+      final countdown = find.byKey(const ValueKey('ongoing-prayer-countdown'));
+      await tester.scrollUntilVisible(toggle, 350);
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(c.config.ongoingNotification, isTrue);
+      expect(c.config.notifications, isFalse);
+      expect(requested, ['notifications']);
+
+      await tester.ensureVisible(countdown);
+      await tester.pumpAndSettle();
+      await tester.tap(countdown);
+      await settle(tester);
+      expect(
+        PrayerConfig.fromJson(c.config.toJson()).ongoingCountdown,
+        isFalse,
+      );
+
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(c.config.ongoingNotification, isFalse);
+      expect(
+        find.byKey(const ValueKey('ongoing-prayer-countdown')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
     'one permission action requests each missing grant in sequence and settings persist',
     (tester) async {
       final granted = <String>[];
@@ -659,8 +714,9 @@ void main() {
       final haptics = <Object?>[];
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'HapticFeedback.vibrate')
+        if (call.method == 'HapticFeedback.vibrate') {
           haptics.add(call.arguments);
+        }
         return null;
       });
       addTearDown(

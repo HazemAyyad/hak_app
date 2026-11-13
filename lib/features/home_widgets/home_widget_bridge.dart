@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../prayer/data/prayer_models.dart';
+import '../prayer/data/prayer_display_schedule.dart';
 
 class HomeWidgetBridge {
   HomeWidgetBridge(this.onOpen);
@@ -171,35 +172,9 @@ class HomeWidgetBridge {
   }
 }
 
-// Include yesterday because a high-latitude Isha can fall after midnight.
-List<List<Object?>> buildHomeWidgetSchedule(({String config, int start}) args) {
-  initializePrayerZones();
-  final prayer = PrayerConfig.fromJson(jsonDecode(args.config) as Map);
-  final zone = prayer.location!.timeZone;
-  final local = tz.TZDateTime.fromMillisecondsSinceEpoch(zone, args.start);
-  final days = <List<Object?>>[];
-  for (var offset = -1; offset <= 90; offset++) {
-    final date = tz.TZDateTime(
-      zone,
-      local.year,
-      local.month,
-      local.day + offset,
-      12,
-    );
-    try {
-      final day = calculatePrayerDay(prayer, date);
-      days.add([
-        date.year * 10000 + date.month * 100 + date.day,
-        for (final moment in day.moments) moment.time.millisecondsSinceEpoch,
-        for (final time in additionalPrayerTimes(prayer, date).values)
-          time.millisecondsSinceEpoch,
-      ]);
-    } on Exception {
-      // Leave this civil day unavailable instead of displaying invented times.
-    }
-  }
-  return days;
-}
+List<List<Object?>> buildHomeWidgetSchedule(
+  ({String config, int start}) args,
+) => buildPrayerDisplaySchedule(args);
 
 @pragma('vm:entry-point')
 Future<void> refreshHomeWidgetSchedule() async {

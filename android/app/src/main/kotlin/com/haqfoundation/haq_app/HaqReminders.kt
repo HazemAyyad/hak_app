@@ -1014,7 +1014,8 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                 when (call.method) {
                     "scope" -> { HaqReminders.changeScope(activity, call.arguments as String); result.success(null) }
                     "replace" -> { HaqReminders.replace(activity, JSONObject(call.arguments as Map<*, *>)); result.success(null) }
-                    "status" -> result.success(HaqReminders.status(activity))
+                    "status" -> result.success(HaqReminders.status(activity) +
+                        ("nextPrayerAllowed" to NextPrayerNotification.allowed(activity)))
                     "schedulePrayerTest" -> result.success(HaqReminders.schedulePrayerTest(activity,
                         call.argument<String>("kind") ?: "reminderVoice",call.argument<String>("voice") ?: "alafasy",
                         call.argument<String>("variant") ?: "ar-ps",
@@ -1079,6 +1080,11 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                                 } else openAdhanSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                     .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName), result)
                             }
+                            "nextPrayer" -> if (Build.VERSION.SDK_INT >= 26) {
+                                openAdhanSettings(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                                    .putExtra(Settings.EXTRA_CHANNEL_ID, NextPrayerNotification.channelId), result)
+                            } else result.success(null)
                             "exact" -> if (Build.VERSION.SDK_INT >= 31) {
                                 openAdhanSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri), result)
                             } else result.success(null)
@@ -1152,6 +1158,7 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
     }
     fun notificationPermissionResult() {
         pendingNotificationPermission?.success(null); pendingNotificationPermission = null
+        NextPrayerStore.request(activity, refreshStaleSchedule = true)
         channel.invokeMethod("permissionChanged", HaqReminders.status(activity))
     }
     fun dispose() {

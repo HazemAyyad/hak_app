@@ -26,22 +26,18 @@ try {
         $AndroidJar
         $FlutterJar
         Join-Path $taskRoot 'build/audio_service/intermediates/compile_library_classes_jar/debug/bundleLibCompileToJarDebug/classes.jar'
+        Join-Path $taskRoot 'build/app/intermediates/compile_and_runtime_not_namespaced_r_class_jar/debug/processDebugResources/R.jar'
         Find-TaskJar 'org.jetbrains.kotlin/kotlin-stdlib/2.2.20'
         Find-TaskJar 'androidx.lifecycle/lifecycle-common-jvm/2.8.7'
         Find-TaskJar 'androidx.annotation/annotation-jvm/1.9.1'
     ) -join ';'
     New-Item -ItemType Directory -Force -Path build/p08-native-check | Out-Null
-    # Only the generated Android resource ID is represented by a small stand-in.
-    # The actual Kotlin sources compile against the cached Android/Flutter
-    # APIs. This does not validate packaged resources, Gradle, or phone behavior.
-    [IO.File]::WriteAllText((Join-Path $taskRoot 'build/p08-native-check/ResourceIds.kt'),
-        'package com.haqfoundation.haq_app; object R { object drawable { const val ic_haq_reminder = 1 } }')
+    # Reuse IDs from the debug build and compile every native feature dependency.
+    $taskSources = Get-ChildItem -LiteralPath 'android/app/src/main/kotlin/com/haqfoundation/haq_app' -Filter '*.kt' |
+        Select-Object -ExpandProperty FullName
     & $Java -cp $taskCompiler org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 `
         -classpath $taskTarget -d build/p08-native-check/classes `
-        build/p08-native-check/ResourceIds.kt `
-        android/app/src/main/kotlin/com/haqfoundation/haq_app/MainActivity.kt `
-        android/app/src/main/kotlin/com/haqfoundation/haq_app/HaqReminders.kt `
-        android/app/src/main/kotlin/com/haqfoundation/haq_app/HaqPrayerBridge.kt `
+        @taskSources `
         test/native/HaqReminderScheduleChecks.kt
     if ($LASTEXITCODE -ne 0) { throw 'Native source check failed.' }
     $taskRuntime = (Join-Path $taskRoot 'build/p08-native-check/classes') + ';' + $taskTarget

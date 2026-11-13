@@ -1,4 +1,29 @@
 {
+  "prayer.ongoing.title": {
+    "ar": "الإشعار الدائم للصلاة",
+    "en": "Ongoing prayer notification",
+    "tr": "Kalıcı namaz bildirimi"
+  },
+  "prayer.ongoing.description": {
+    "ar": "يعرض اسم الصلاة القادمة وموعدها في لوحة الإشعارات بصمت.",
+    "en": "Silently shows the next prayer and its time in the notification shade.",
+    "tr": "Sıradaki namazı ve vaktini bildirim panelinde sessizce gösterir."
+  },
+  "prayer.ongoing.countdown": {
+    "ar": "إظهار العدّ التنازلي",
+    "en": "Show countdown",
+    "tr": "Geri sayımı göster"
+  },
+  "prayer.ongoing.permission": {
+    "ar": "السماح بإشعار الصلاة القادمة",
+    "en": "Allow the next-prayer notification",
+    "tr": "Sıradaki namaz bildirimine izin ver"
+  },
+  "prayer.ongoing.location": {
+    "ar": "حدّد موقعك لعرض موعد الصلاة",
+    "en": "Set your location to show prayer times",
+    "tr": "Namaz vakitlerini görmek için konumunu seç"
+  },
   "prayer.reminderSound.title": {
     "ar": "صوت التنبيه قبل الأذان",
     "en": "Before-adhan sound",

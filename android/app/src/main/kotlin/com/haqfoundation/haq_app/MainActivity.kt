@@ -15,6 +15,7 @@ import io.flutter.plugin.common.EventChannel
 class MainActivity : AudioServiceActivity() {
     private var prayerDevice: HaqPrayerBridge? = null
     private var reminders: HaqRemindersBridge? = null
+    private var nextPrayer: NextPrayerNotificationChannel? = null
     private var homeWidgets: HomeWidgetChannel? = null
     private var adhkarControls: MethodChannel? = null
     private var countWithVolumeKeys = false
@@ -25,6 +26,7 @@ class MainActivity : AudioServiceActivity() {
         prayerDevice = HaqPrayerBridge(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/prayer"),
             EventChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/heading"))
         reminders = HaqRemindersBridge(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/reminders"))
+        nextPrayer = NextPrayerNotificationChannel(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NextPrayerStore.channelName))
         homeWidgets = HomeWidgetChannel(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetStore.channelName))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/image_export")
             .setMethodCallHandler { call, result ->
@@ -104,6 +106,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onResume() {
         super.onResume()
+        NextPrayerStore.request(this, refreshStaleSchedule = true)
         WidgetStore.request(this, refreshStaleSchedule = true)
     }
 
@@ -116,6 +119,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         reminders?.capture(intent)
+        nextPrayer?.capture(intent)
         homeWidgets?.capture(intent)
     }
 
@@ -126,6 +130,7 @@ class MainActivity : AudioServiceActivity() {
     }
     override fun onDestroy() {
         reminders?.dispose()
+        nextPrayer?.dispose()
         homeWidgets?.dispose()
         prayerDevice?.dispose()
         super.onDestroy()

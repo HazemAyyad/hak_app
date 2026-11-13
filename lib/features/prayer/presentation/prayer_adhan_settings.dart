@@ -83,6 +83,42 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
   bool get _notificationPermission =>
       (device['adhanAllowed'] ?? device['allowed']) == true;
 
+  Future<void> _saveOngoing({bool? enabled, bool? countdown}) async {
+    if (busy) return;
+    final owner = c.scope;
+    setState(() => busy = true);
+    try {
+      if (enabled != null || countdown != null) {
+        if (!await c.save(
+          c.config.copyWith(
+            ongoingNotification: enabled,
+            ongoingCountdown: countdown,
+          ),
+        )) {
+          return;
+        }
+      }
+      final requestPermission =
+          enabled == true || (enabled == null && countdown == null);
+      if (!mounted || c.scope != owner || !requestPermission) return;
+      if (!_notificationPermission || device['nextPrayerAllowed'] == false) {
+        await AdhanLibrary.bridge.invokeMethod<void>(
+          'requestAdhanPermission',
+          _notificationPermission ? 'nextPrayer' : 'notifications',
+        );
+        await _status();
+      }
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('prayer.permissionSetupError'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   bool _permissionMissing(PrayerConfig config) =>
       !_notificationPermission ||
       (device['platform'] == 'android' &&
@@ -311,6 +347,60 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                         ],
                       ),
                     ),
+                    if (device['platform'] == 'android' ||
+                        (!kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.android))
+                      _panel(
+                        context,
+                        Column(
+                          children: [
+                            SwitchListTile(
+                              key: const ValueKey(
+                                'ongoing-prayer-notification',
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(context.tr('prayer.ongoing.title')),
+                              subtitle: Text(
+                                context.tr('prayer.ongoing.description'),
+                              ),
+                              value: config.ongoingNotification,
+                              onChanged: busy
+                                  ? null
+                                  : (v) => _saveOngoing(enabled: v),
+                            ),
+                            if (config.ongoingNotification) ...[
+                              SwitchListTile(
+                                key: const ValueKey('ongoing-prayer-countdown'),
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  context.tr('prayer.ongoing.countdown'),
+                                ),
+                                value: config.ongoingCountdown,
+                                onChanged: busy
+                                    ? null
+                                    : (v) => _saveOngoing(countdown: v),
+                              ),
+                              if (device.isNotEmpty &&
+                                  (!_notificationPermission ||
+                                      device['nextPrayerAllowed'] == false))
+                                OutlinedButton(
+                                  onPressed: busy ? null : () => _saveOngoing(),
+                                  child: Text(
+                                    context.tr('prayer.ongoing.permission'),
+                                  ),
+                                ),
+                              if (config.location == null)
+                                TextButton.icon(
+                                  onPressed: _openPrayerSettings,
+                                  icon: const Icon(Icons.location_on_outlined),
+                                  label: Text(
+                                    context.tr('prayer.ongoing.location'),
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
                     _panel(
                       context,
                       Column(
@@ -678,12 +768,7 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                               context.prayerLabel('حدّد المدينة والدولة'),
                         ),
                         trailing: const Icon(Icons.chevron_left),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => PrayerSettingsPage(controller: c),
-                          ),
-                        ),
+                        onTap: _openPrayerSettings,
                       ),
                     ),
                   ],
@@ -695,4 +780,13 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
       ),
     ),
   );
+
+  void _openPrayerSettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => PrayerSettingsPage(controller: c),
+      ),
+    );
+  }
 }

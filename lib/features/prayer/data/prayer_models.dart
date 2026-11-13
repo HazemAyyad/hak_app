@@ -206,6 +206,8 @@ class PrayerConfig {
     this.highLatitude = 'recommended',
     Map<String, int> adjustments = const {},
     this.notifications = false,
+    this.ongoingNotification = false,
+    this.ongoingCountdown = true,
     this.beforeMinutes = 15,
     this.afterMinutes = 0,
     this.adhanVolume = 100,
@@ -260,6 +262,7 @@ class PrayerConfig {
   final double customFajrAngle, customIshaAngle;
   final int customIshaInterval;
   final bool hanafi, notifications;
+  final bool ongoingNotification, ongoingCountdown;
   final String highLatitude;
   final Map<String, int> adjustments;
   final int beforeMinutes, afterMinutes, adhanVolume, iqamaMinutes;
@@ -286,6 +289,8 @@ class PrayerConfig {
     String? highLatitude,
     Map<String, int>? adjustments,
     bool? notifications,
+    bool? ongoingNotification,
+    bool? ongoingCountdown,
     int? beforeMinutes,
     int? afterMinutes,
     int? adhanVolume,
@@ -309,6 +314,8 @@ class PrayerConfig {
     highLatitude: highLatitude ?? this.highLatitude,
     adjustments: adjustments ?? this.adjustments,
     notifications: notifications ?? this.notifications,
+    ongoingNotification: ongoingNotification ?? this.ongoingNotification,
+    ongoingCountdown: ongoingCountdown ?? this.ongoingCountdown,
     beforeMinutes: beforeMinutes ?? this.beforeMinutes,
     afterMinutes: afterMinutes ?? this.afterMinutes,
     adhanVolume: adhanVolume ?? this.adhanVolume,
@@ -333,6 +340,8 @@ class PrayerConfig {
     'highLatitude': highLatitude,
     'adjustments': adjustments,
     'notifications': notifications,
+    'ongoingNotification': ongoingNotification,
+    'ongoingCountdown': ongoingCountdown,
     'before': beforeMinutes,
     'after': afterMinutes,
     'adhanVolume': adhanVolume,
@@ -359,6 +368,8 @@ class PrayerConfig {
     highLatitude: data['highLatitude'] as String,
     adjustments: Map<String, int>.from(data['adjustments'] as Map),
     notifications: data['notifications'] as bool,
+    ongoingNotification: data['ongoingNotification'] as bool? ?? false,
+    ongoingCountdown: data['ongoingCountdown'] as bool? ?? true,
     beforeMinutes: data['before'] as int,
     afterMinutes: data['after'] as int,
     reminderLanguage: data['reminderLanguage'] as String? ?? 'auto',

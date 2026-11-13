@@ -349,27 +349,9 @@ class HaqBackup {
           );
         }
       } else if (e.key == 'prayer') {
-        PrayerConfig.fromJson(v);
-        if (v.keys.any(
-          (k) => !{
-            'location',
-            'method',
-            'hanafi',
-            'highLatitude',
-            'adjustments',
-            'notifications',
-            'before',
-            'after',
-            'prayers',
-            'alerts',
-            'defaultAlert',
-            'reminderLanguage',
-            'reminderDialect',
-            'adhanVolume',
-            'showAdhanScreen',
-            'iqamaMinutes',
-          }.contains(k),
-        )) {
+        final config = PrayerConfig.fromJson(v);
+        final knownFields = config.toJson().keys.toSet();
+        if (v.keys.any((key) => !knownFields.contains(key))) {
           throw const FormatException('إعداد صلاة غير معروف');
         }
       } else {
