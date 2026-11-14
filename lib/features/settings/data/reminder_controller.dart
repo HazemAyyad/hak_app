@@ -198,6 +198,10 @@ class ReminderController extends ChangeNotifier {
             for (final kind in ['morning', 'evening', 'sleep'])
               kind: config.text('$kind.sound', 'default'),
           },
+          'dhikrRecitations': {
+            for (final kind in ['morning', 'evening', 'sleep'])
+              kind: config.text('$kind.recitation', 'default'),
+          },
           'snooze': config.number('snooze', 10),
           'startup': config.flag('startup'),
           'type': config.text('type', 'center'),

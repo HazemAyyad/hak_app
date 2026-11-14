@@ -6,6 +6,7 @@ import '../../account/data/app_session.dart';
 import '../../prayer/data/prayer_alert.dart';
 import '../../quran/data/haq_api.dart';
 import '../../quran/data/quran_audio_models.dart';
+import '../../settings/data/dhikr_recitation_catalog.dart';
 import 'admin_media_preview.dart';
 
 /// Imports files only. The editor still saves, reviews and publishes the catalog.
@@ -28,9 +29,11 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
   Map<String, dynamic>? source;
   final completed = <int>{};
   final chosen = <int>{};
+  final groups = <String>{};
   String title = '', publisher = '', reference = haqApiBase;
   final types = const {
-    'dhikr': 'تذكير الأذكار',
+    'dhikr': 'نداء تذكير الأذكار',
+    'adhkar_recitation': 'قراءة الأذكار كاملة',
     'adhan': 'الأذان',
     'recitation': 'تلاوات القرآن',
     'reminder': 'تنبيه قبل الصلاة',
@@ -42,6 +45,7 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
     fileUrl = null;
     completed.clear();
     chosen.clear();
+    groups.clear();
     source = null;
     error = null;
     progress = null;
@@ -118,6 +122,8 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
               'source_url': Uri.parse(r.server).origin,
             },
         ];
+      } else if (type == 'adhkar_recitation') {
+        options = await DhikrRecitationCatalog.load();
       } else if (type == 'adhan') {
         options = [
           for (final v in allAdhanVoices.where(
@@ -171,6 +177,7 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
       setState(() {
         reset();
         source = next;
+        groups.addAll(List<String>.from(next['groups'] as List? ?? []));
         title = next['title'] as String;
         publisher = next['source'] as String;
         reference = next['source_url'] as String;
@@ -262,6 +269,11 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
 
   Future<void> upload() async {
     if (busy) return;
+    if (type == 'adhkar_recitation' && groups.isEmpty) {
+      setState(() => error = 'حدّد مجموعة الأذكار لهذا التسجيل.');
+      return;
+    }
+    final selectedGroups = {...groups};
     setState(() {
       busy = true;
       stopping = false;
@@ -294,7 +306,9 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
       final numbers = <int>{};
       for (final file in files) {
         if (await file.length() >
-            (type == 'recitation' ? 100 : 20) * 1024 * 1024) {
+            (['recitation', 'adhkar_recitation'].contains(type) ? 100 : 20) *
+                1024 *
+                1024) {
           throw const FormatException('حجم الملف أكبر من المسموح');
         }
         if (type == 'recitation') {
@@ -312,6 +326,7 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
       }
       setState(() {
         reset();
+        groups.addAll(selectedGroups);
         title = type == 'recitation' ? 'تلاوات مرفوعة' : files.first.name;
         publisher = 'تسجيل مرفوع من الإدارة';
       });
@@ -382,6 +397,7 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
         );
         final Map<String, dynamic> data = {
           'type': type,
+          if (type == 'adhkar_recitation') 'source_id': source!['id'],
           'batch_token': ?token,
           'surah': ?n,
         };
@@ -454,8 +470,32 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
           Text(
             type == 'recitation'
                 ? 'MP3 حتى 100 ميغابايت للملف. سمّ الملفات بأرقام السور: 001.mp3 إلى 114.mp3. يمكنك اختيار عدة ملفات.'
+                : type == 'adhkar_recitation'
+                ? 'قراءة مجموعة الأذكار كاملة بصيغة MP3، حتى 100 ميغابايت وساعتين. حدّد مجموعاتها أدناه.'
                 : 'MP3 حتى 20 ميغابايت للملف.',
           ),
+          if (type == 'adhkar_recitation')
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final entry in const {
+                  'morning': 'الصباح',
+                  'evening': 'المساء',
+                  'sleep': 'النوم',
+                }.entries)
+                  FilterChip(
+                    label: Text(entry.value),
+                    selected: groups.contains(entry.key),
+                    onSelected: busy
+                        ? null
+                        : (selected) => setState(() {
+                            selected
+                                ? groups.add(entry.key)
+                                : groups.remove(entry.key);
+                          }),
+                  ),
+              ],
+            ),
           OutlinedButton.icon(
             onPressed: busy ? null : upload,
             icon: const Icon(Icons.upload_file),
@@ -515,7 +555,7 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
                   : 'التسجيل جاهز',
             ),
             FilledButton(
-              onPressed: busy
+              onPressed: busy || (type == 'adhkar_recitation' && groups.isEmpty)
                   ? null
                   : () => Navigator.pop(context, <String, dynamic>{
                       'title': title,
@@ -524,6 +564,7 @@ class _AdminAudioImportPageState extends State<AdminAudioImportPage> {
                       'source': publisher,
                       'source_url': reference,
                       'surahs': completed.toList()..sort(),
+                      'groups': groups.toList(),
                     }),
               child: const Text('استخدام الملفات في مسودة التسجيل'),
             ),

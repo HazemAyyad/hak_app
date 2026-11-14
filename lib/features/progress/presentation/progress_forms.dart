@@ -537,7 +537,7 @@ class _KhatmaDetails extends StatelessWidget {
               ),
               OutlinedButton.icon(
                 onPressed: () async {
-                  final time = await showTimePicker(
+                  final time = await showTimePicker12h(
                     context: context,
                     useRootNavigator: false,
                     initialTime: TimeOfDay(
@@ -588,7 +588,7 @@ class _KhatmaDetails extends StatelessWidget {
                 : context.tr(
                     'progress.reminder',
                     args: {
-                      'time': _progressFormats(context).clock24(
+                      'time': _progressFormats(context).clock12(
                         DateTime(
                           2000,
                           1,

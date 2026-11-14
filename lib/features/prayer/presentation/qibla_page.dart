@@ -558,7 +558,7 @@ class _PrayerTimeRow extends StatelessWidget {
             child: Text(
               LocalizationScope.maybeOf(
                     context,
-                  )?.formats.clock24(moment.time) ??
+                  )?.formats.clock12(moment.time) ??
                   prayerClockLabel(moment.time),
               textAlign: TextAlign.end,
               textDirection: TextDirection.ltr,

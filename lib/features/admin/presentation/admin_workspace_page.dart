@@ -4,6 +4,8 @@ import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import '../../../app_appearance.dart';
+import '../../../core/localization/locale_formats.dart';
+import '../../../core/localization/time_picker_12h.dart';
 import '../../account/data/app_session.dart';
 import 'admin_page.dart';
 import 'admin_media_preview.dart';
@@ -860,8 +862,11 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
   String _dateLabel(Object? value, {bool dateOnly = false}) {
     final parsed = DateTime.tryParse('$value');
     if (parsed == null) return '';
-    final local = parsed.toLocal().toIso8601String().replaceFirst('T', ' ');
-    return local.substring(0, dateOnly ? 10 : 16);
+    final local = parsed.toLocal();
+    final formats = LocaleFormats(Localizations.localeOf(context).languageCode);
+    return dateOnly
+        ? formats.gregorianDate(local)
+        : formats.gregorianDateTime(local);
   }
 
   late final Map<String, dynamic> _values = Map<String, dynamic>.from(
@@ -1214,7 +1219,7 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
                             if (date == null || !mounted) return;
                             DateTime selected = date;
                             if (type == 'datetime') {
-                              final time = await showTimePicker(
+                              final time = await showTimePicker12h(
                                 context: context,
                                 initialTime: TimeOfDay.now(),
                               );
@@ -1478,13 +1483,16 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
                 label: const Text('رفع ملفات أو اختيار وتنزيل من المصادر'),
               ),
             for (final field in fields)
-              Padding(
-                key: ValueKey('${field['key']}.$_audioImportRevision'),
-                padding: const EdgeInsets.only(bottom: 18),
-                child: widget.metadata['can_edit'] == false
-                    ? _readOnlyField(field)
-                    : _field(field, _values),
-              ),
+              if (widget.section != 'audio' ||
+                  field['key'] != 'groups' ||
+                  _values['type'] == 'adhkar_recitation')
+                Padding(
+                  key: ValueKey('${field['key']}.$_audioImportRevision'),
+                  padding: const EdgeInsets.only(bottom: 18),
+                  child: widget.metadata['can_edit'] == false
+                      ? _readOnlyField(field)
+                      : _field(field, _values),
+                ),
             if (widget.section == 'audio' &&
                 _values['type'] != 'recitation' &&
                 _values['url'] is String &&

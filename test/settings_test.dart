@@ -221,6 +221,10 @@ void main() {
       final before = reminderPlan(settings, [], []);
       await settings.set('morning.sound', 'light');
       await settings.set(
+        'morning.recitation',
+        'dhikr-0123456789abcdef-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      );
+      await settings.set(
         'evening.sound',
         'dhikr-0123456789abcdef-0123456789abcdef0123456789abcdef',
       );
@@ -228,6 +232,20 @@ void main() {
       final plan = reminderPlan(reopened, [], []);
       expect(plan.map((j) => j.id), before.map((j) => j.id));
       expect(plan.map((j) => j.minute), before.map((j) => j.minute));
+      expect(
+        plan
+            .singleWhere((j) => j.voice == 'dhikr-morning')
+            .toJson()['dhikrRecitation'],
+        'dhikr-0123456789abcdef-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      );
+      expect(
+        plan.singleWhere((j) => j.voice == 'dhikr-evening').dhikrRecitation,
+        'default',
+      );
+      expect(
+        () => AppSettings.validate('sleep.recitation', 'light'),
+        throwsArgumentError,
+      );
       expect(
         plan
             .singleWhere((j) => j.voice == 'dhikr-morning')

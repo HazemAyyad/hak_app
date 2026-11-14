@@ -15948,5 +15948,65 @@
     "ar": "اضغط على الذكر العائم لإخفائه دون تأجيل التذكيرات التالية.",
     "en": "Tap the floating remembrance to dismiss it without postponing future reminders.",
     "tr": "Sonraki hatırlatmaları ertelemeden kapatmak için yüzen zikre dokunun."
+  },
+  "settings.dhikrReading.title": {
+    "ar": "قراءة الأذكار",
+    "en": "Adhkar readings",
+    "tr": "Zikir okumaları"
+  },
+  "settings.dhikrReading.for": {
+    "ar": "قراءة {name}",
+    "en": "{name} reading",
+    "tr": "{name} okuması"
+  },
+  "settings.dhikrReading.manage": {
+    "ar": "اختر القارئ أو أضف تسجيل قراءة الأذكار كاملة",
+    "en": "Choose a reciter or add a full adhkar recording",
+    "tr": "Bir okuyucu seçin veya tam zikir kaydı ekleyin"
+  },
+  "settings.dhikrReading.default": {
+    "ar": "تسجيلات حصن المسلم الحالية",
+    "en": "Current Hisn al-Muslim recordings",
+    "tr": "Mevcut Hısnü’l-Müslim kayıtları"
+  },
+  "settings.dhikrReading.missing": {
+    "ar": "التسجيل غير متوفر — تُستخدم قراءة حصن المسلم الحالية",
+    "en": "Recording unavailable — current Hisn readings are used",
+    "tr": "Kayıt bulunamadı — mevcut Hısn kayıtları kullanılır"
+  },
+  "settings.dhikrReading.info": {
+    "ar": "هذا تسجيل قراءة مجموعة الأذكار نفسها، ويبدأ بعد نداء التذكير بدل التسجيلات الحالية. اختر قارئًا أو أضف تسجيلاتك من الجهاز. لكل من الصباح والمساء والنوم اختيار مستقل. بعد التنزيل يعمل التسجيل دون إنترنت؛ الاستماع لا يسجّل إنجازًا تلقائيًا.",
+    "en": "This is the actual group reading, played after the reminder cue instead of the current recordings. Choose a reciter or add your own files. Morning, evening and sleep have independent choices. Downloaded readings work offline; listening does not automatically mark completion.",
+    "tr": "Bu, hatırlatma sesinden sonra mevcut kayıtların yerine çalınan zikir grubunun okumasıdır. Bir okuyucu seçin veya kendi kayıtlarınızı ekleyin. Sabah, akşam ve uyku için ayrı seçimler yapılır. İndirilen kayıtlar çevrimdışı çalışır; dinlemek otomatik tamamlanma sayılmaz."
+  },
+  "settings.dhikrReading.add": {
+    "ar": "إضافة تسجيل قراءة من الجهاز",
+    "en": "Add an adhkar reading from device",
+    "tr": "Cihazdan zikir okuması ekle"
+  },
+  "settings.dhikrReading.importFailed": {
+    "ar": "تعذّرت إضافة التسجيل. اختر MP3 صالحًا حتى 100 ميغابايت وساعتين. يمكنك حفظ حتى 50 تسجيلًا شخصيًا.",
+    "en": "Unable to add the recording. Choose a valid MP3 up to 100 MB and two hours. Up to 50 personal recordings can be saved.",
+    "tr": "Kayıt eklenemedi. En fazla 100 MB ve iki saat uzunluğunda geçerli bir MP3 seçin. En fazla 50 kişisel kayıt saklanabilir."
+  },
+  "settings.overlayNotice.hide": {
+    "ar": "إخفاء إشعار التشغيل من مركز الإشعارات",
+    "en": "Hide the service notice from the notification shade",
+    "tr": "Hizmet bildirimini bildirim panelinden gizle"
+  },
+  "settings.overlayNotice.instructions": {
+    "ar": "يفتح هذا الزر قناة التنبيه العائم في إعدادات الجوال. أوقف إظهار هذه القناة فقط؛ يبقى التنبيه العائم يعمل. اترك إشعارات حق العامة والصلاة مفعّلة. قد يبقى مؤشر التطبيقات النشطة من النظام ظاهرًا.",
+    "en": "This opens the floating service notification channel in device settings. Disable this channel only; floating reminders keep running. Keep general Haq and prayer notifications enabled. Android may still show its active-app indicator.",
+    "tr": "Bu düğme cihaz ayarlarında yüzen hizmetin bildirim kanalını açar. Yalnızca bu kanalı kapatın; yüzen hatırlatmalar çalışmaya devam eder. Genel Haq ve namaz bildirimlerini açık bırakın. Android etkin uygulama göstergesini yine de gösterebilir."
+  },
+  "time.am": {
+    "ar": "صباحًا",
+    "en": "AM",
+    "tr": "ÖÖ"
+  },
+  "time.pm": {
+    "ar": "مساءً",
+    "en": "PM",
+    "tr": "ÖS"
   }
 }

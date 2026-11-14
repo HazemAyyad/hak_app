@@ -13,6 +13,7 @@ import 'package:haq_app/features/admin/presentation/admin_audio_import_page.dart
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/data/quran_content.dart';
 import 'package:haq_app/features/quran/data/quran_audio_models.dart';
+import 'package:haq_app/features/settings/data/dhikr_recitation_catalog.dart';
 
 class WorkspaceSession extends ChangeNotifier implements AppSession {
   WorkspaceSession([Set<String>? grants])
@@ -387,8 +388,8 @@ void main() {
       tester,
       AdminAudioImportPage(session: session, initialType: 'recitation'),
     );
-      final catalog = await tester.runAsync(QuranAudioCatalog.load);
-      final source = catalog!.recitations.firstWhere(
+    final catalog = await tester.runAsync(QuranAudioCatalog.load);
+    final source = catalog!.recitations.firstWhere(
       (r) => !r.verseAudio && !r.id.startsWith('managed:'),
     );
     final selected = (source.chapters.toList()..sort()).take(2).toList();
@@ -441,4 +442,55 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.binding.setSurfaceSize(null);
   });
+  testWidgets(
+    'admin full reading source keeps its group and pins the imported source',
+    (tester) async {
+      final session = WorkspaceSession();
+      await host(
+        tester,
+        AdminAudioImportPage(
+          session: session,
+          initialType: 'adhkar_recitation',
+        ),
+      );
+      await tester.runAsync(DhikrRecitationCatalog.load);
+      await tester.tap(find.text('اختيار من المصادر الموجودة'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(find.text('أذكار المساء — مشاري العفاسي'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, 'المساء'))
+            .selected,
+        true,
+      );
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, 'الصباح'))
+            .selected,
+        false,
+      );
+      await tester.tap(find.text('تنزيل الملفات إلى الخادم'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      final payload = session.calls.single.$3 as Map;
+      expect(payload['type'], 'adhkar_recitation');
+      expect(payload['source_id'], 'afasy-evening');
+      expect(payload['url'], contains('ar_1434_Azkar_AlMsa.mp3'));
+      expect(find.text('التسجيل جاهز'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.binding.setSurfaceSize(null);
+    },
+  );
 }

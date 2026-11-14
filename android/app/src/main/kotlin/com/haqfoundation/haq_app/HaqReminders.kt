@@ -145,6 +145,7 @@ object HaqReminders {
         if (kind in listOf("morning", "evening", "sleep")) {
             job.put("alertMode", "dhikr").put("voice", "dhikr-$kind").put("volume", if (p.optBoolean("sound", true)) 100 else 0).put("showAdhanScreen", true)
             job.put("dhikrSound", p.optJSONObject("dhikrSounds")?.optString(kind, "default") ?: "default")
+            job.put("dhikrRecitation", p.optJSONObject("dhikrRecitations")?.optString(kind, "default") ?: "default")
         }
         val kept = JSONArray()
         for (old in jobs(p)) {
@@ -537,17 +538,7 @@ class HaqAdhanService : Service(), SensorEventListener {
         val recordingFiles = mutableListOf(audio)
         if (dhikr != null && job.optInt("volume", 100) > 0) {
             try {
-                val manifest = assets.open("flutter_assets/assets/prayer/reminders/dhikr-playlists.json").bufferedReader().use { JSONObject(it.readText()) }
-                for (id in HaqDhikrRules.recordings(manifest, dhikr)) {
-                    val recording = File(filesDir, "adhan/dhikr-recordings-v1/$id.mp3")
-                    if (!recording.isFile) {
-                        recording.parentFile!!.mkdirs()
-                        val temp = File(recording.parentFile, "$id.part")
-                        assets.open("flutter_assets/assets/prayer/dhikr_recitations/$id.mp3").use { input -> temp.outputStream().use { input.copyTo(it) } }
-                        check(temp.renameTo(recording))
-                    }
-                    recordingFiles.add(recording)
-                }
+                recordingFiles.addAll(HaqDhikrSounds.readingFiles(this, p.optString("scope"), dhikr, job.optString("dhikrRecitation", "default")))
             } catch (_: Exception) {
                 HaqReminders.prefs(this).edit().putBoolean("scheduleError", true).apply()
                 HaqReminders.show(this, JSONObject(job.toString()).put("body", HaqReminders.ui(this@HaqAdhanService, "native.recordingError", "تعذّر تشغيل تسجيلات الأذكار؛ افتح المجموعة للاستماع")))
@@ -567,6 +558,7 @@ class HaqAdhanService : Service(), SensorEventListener {
         stopOnFlip = job.optBoolean("stopAdhanOnFlip", true)
         stopOnKeys = job.optBoolean("stopAdhanOnKey", true)
         dhikrTotal = recordingFiles.size - 1
+        val dhikrLimit = if (dhikr != null && job.optString("dhikrRecitation", "default") != "default") 7260000L else 2700000L
         current = this
         HaqReminders.channels(this)
         val humanReminder = job.optString("alertMode") == "reminderVoice"
@@ -608,7 +600,7 @@ class HaqAdhanService : Service(), SensorEventListener {
                 audioManager.requestAudioFocus(focus!!)
             } else audioManager.requestAudioFocus(listener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { stopSelf(); return START_NOT_STICKY }
-            wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "haq:adhan").apply { acquire(if(dhikrPlayback) 2700000 else 360000) }
+            wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "haq:adhan").apply { acquire(if(dhikrPlayback) dhikrLimit else 360000L) }
             if (stopOnFlip) {
                 sensor = getSystemService(SENSOR_SERVICE) as SensorManager
                 sensor?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
@@ -669,7 +661,7 @@ class HaqAdhanService : Service(), SensorEventListener {
                 handler.postDelayed(preparationTimeout, 15000)
             }
             playNext()
-            if (dhikrPlayback) handler.postDelayed({ stopSelf() }, 2700000)
+            if (dhikrPlayback) handler.postDelayed({ stopSelf() }, dhikrLimit)
         } catch (_: Exception) { HaqReminders.prefs(this).edit().putBoolean("scheduleError", true).apply(); stopSelf() }
         return START_NOT_STICKY
     }
@@ -1016,10 +1008,13 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                     "replace" -> { HaqReminders.replace(activity, JSONObject(call.arguments as Map<*, *>)); result.success(null) }
                     "status" -> result.success(HaqReminders.status(activity) +
                         ("nextPrayerAllowed" to NextPrayerNotification.allowed(activity)))
-                    "dhikrSoundLibrary" -> result.success(HaqDhikrSounds.library(activity, call.argument<String>("scope") ?: error("scope")))
+                    "dhikrSoundLibrary" -> result.success(HaqDhikrSounds.library(activity, call.argument<String>("scope") ?: error("scope"), call.argument<String>("purpose") ?: "cue", call.argument<String>("kind")))
                     "importDhikrSound" -> result.success(HaqDhikrSounds.importRecording(activity,
                         call.argument<String>("scope") ?: error("scope"), call.argument<String>("path") ?: error("path"),
-                        call.argument<String>("name") ?: error("name")))
+                        call.argument<String>("name") ?: error("name"), call.argument<String>("purpose") ?: "cue", call.argument<String>("kind")))
+                    "dhikrRecitationPreview" -> result.success(HaqDhikrSounds.readingFiles(activity,
+                        call.argument<String>("scope") ?: error("scope"), call.argument<String>("kind") ?: error("kind"),
+                        call.argument<String>("id") ?: "default").map { it.path })
                     "removeDhikrSound" -> result.success(HaqDhikrSounds.remove(activity,
                         call.argument<String>("scope") ?: error("scope"), call.argument<String>("id") ?: error("id")))
                     "dhikrSoundPreview" -> {

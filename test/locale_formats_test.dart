@@ -38,10 +38,20 @@ void main() {
       expect(const LocaleFormats('en').integer(1448), '1448');
       expect(const LocaleFormats('en').percent(2 / 3), '67%');
       expect(
-        const LocaleFormats('en').clock24(DateTime(2026, 10, 31, 5, 7)),
-        '05:07',
+        const LocaleFormats('en').clock12(DateTime(2026, 10, 31, 5, 7)),
+        '5:07 AM',
       );
       expect(const LocaleFormats('ar').number(1234.5), '1,234.5');
+      for (final code in ['ar', 'en', 'tr']) {
+        final f = LocaleFormats(code);
+        expect(f.clock12(DateTime(2026, 1, 1, 0, 7)), startsWith('12:07'));
+        expect(f.clock12(DateTime(2026, 1, 1, 12, 7)), startsWith('12:07'));
+        expect(f.clock12(DateTime(2026, 1, 1, 23, 7)), startsWith('11:07'));
+        expect(
+          f.clock12(DateTime(2026, 1, 1, 0, 7)),
+          isNot(f.clock12(DateTime(2026, 1, 1, 12, 7))),
+        );
+      }
       expect(const LocaleFormats('de').number(1234.5), '1.234,5');
       expect(
         const LocaleFormats('en').gregorianDate(DateTime(2026, 10, 30)),

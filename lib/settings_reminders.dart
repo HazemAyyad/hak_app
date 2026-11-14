@@ -114,7 +114,7 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
   Future<void> _time(String key, String title) async {
     final owner = _settings!;
     final value = owner.time(key);
-    final time = await showTimePicker(
+    final time = await showTimePicker12h(
       context: context,
       helpText: context.settingsLabel(title),
       initialTime: TimeOfDay(hour: value ~/ 60, minute: value % 60),
@@ -275,7 +275,11 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
             args: {'name': context.settingsLabel(entry.value)},
           ),
           subtitle: 'التوقيت المحلي للجهاز',
-          value: AppSettings.clockLabel(_settings!.time(entry.key)),
+          value: AppSettings.clockLabel(
+            _settings!.time(entry.key),
+            am: context.tr('time.am'),
+            pm: context.tr('time.pm'),
+          ),
           onTap: () => _time(entry.key, entry.value),
         ),
         if (widget.reminders?.device.platform == 'android')
@@ -291,6 +295,24 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
                 builder: (_) => DhikrSoundsPage(
                   controller: widget.reminders!,
                   kind: entry.key,
+                ),
+              ),
+            ),
+          ),
+        if (widget.reminders?.device.platform == 'android')
+          _SettingsTile(
+            icon: Icons.headphones_outlined,
+            title: context.tr(
+              'settings.dhikrReading.for',
+              args: {'name': context.settingsLabel(entry.value)},
+            ),
+            subtitle: context.tr('settings.dhikrReading.manage'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => DhikrSoundsPage(
+                  controller: widget.reminders!,
+                  kind: entry.key,
+                  reading: true,
                 ),
               ),
             ),
@@ -323,7 +345,11 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
             args: {'name': context.settingsLabel(entry.value)},
           ),
           subtitle: 'التوقيت المحلي للجهاز',
-          value: AppSettings.clockLabel(_settings!.time(entry.key)),
+          value: AppSettings.clockLabel(
+            _settings!.time(entry.key),
+            am: context.tr('time.am'),
+            pm: context.tr('time.pm'),
+          ),
           onTap: () => _time(entry.key, entry.value),
         ),
       ],
@@ -537,9 +563,11 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
               ),
               TextButton(
                 onPressed: () => c.action('overlayNotificationSettings'),
-                child: Text(
-                  context.settingsLabel('خيارات إشعار التشغيل في الجهاز'),
-                ),
+                child: Text(context.tr('settings.overlayNotice.hide')),
+              ),
+              Text(
+                context.tr('settings.overlayNotice.instructions'),
+                style: const TextStyle(fontSize: 12, height: 1.6),
               ),
             ],
             if (overlay && !android && c?.device.platform == 'ios')

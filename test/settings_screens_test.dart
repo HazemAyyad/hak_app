@@ -19,6 +19,7 @@ import 'package:haq_app/features/religious_activity/data/activity_controller.dar
 import 'package:haq_app/features/religious_activity/data/activity_models.dart';
 import 'package:haq_app/features/religious_activity/data/activity_store.dart';
 import 'package:haq_app/features/settings/data/reminder_controller.dart';
+import 'package:haq_app/features/settings/data/dhikr_recitation_catalog.dart';
 import 'package:haq_app/features/settings/presentation/dhikr_sounds_page.dart';
 import 'package:haq_app/features/prayer/data/adhan_library.dart';
 import 'package:haq_app/settings_pages.dart';
@@ -105,6 +106,9 @@ void main() {
             ];
           }
           if (call.method == 'dhikrSoundPreview') return 'C:/test/selected.mp3';
+          if (call.method == 'dhikrRecitationPreview') {
+            return ['C:/test/reading-1.mp3', 'C:/test/reading-2.mp3'];
+          }
           if (call.method == 'removeDhikrSound') return true;
           if (call.method == 'status') {
             return {
@@ -436,7 +440,7 @@ void main() {
     (tester) async {
       await pump(tester, SettingKind.notifications, scale: 1);
       expect(find.text('موضع التنبيه العائم'), findsNothing);
-      expect(find.text('خيارات إشعار التشغيل في الجهاز'), findsNothing);
+      expect(find.text('إخفاء إشعار التشغيل من مركز الإشعارات'), findsNothing);
       await capture(tester, 'p25-smart-center');
       await tap(tester, 'مكان التنبيه');
       await tester.tap(find.text('فوق التطبيقات • Android'));
@@ -460,7 +464,7 @@ void main() {
       await tap(tester, 'الصوت والتفاعل');
       await tap(tester, 'مظهر الذكر العائم');
       await capture(tester, 'p26-floating-appearance');
-      await tap(tester, 'خيارات إشعار التشغيل في الجهاز');
+      await tap(tester, 'إخفاء إشعار التشغيل من مركز الإشعارات');
       expect(
         calls.any((call) => call.method == 'overlayNotificationSettings'),
         true,
@@ -523,6 +527,52 @@ void main() {
       expect(c.settings.content, isEmpty);
       expect(c.content.containsKey(personal.id), false);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'full dhikr reading is independent of the cue and previews its whole reading queue',
+    (tester) async {
+      await tester.runAsync(() async {
+        await c.settings.set('morning.sound', 'light');
+        await DhikrRecitationCatalog.load();
+      });
+      final audio = _DhikrPreview();
+      await pump(
+        tester,
+        SettingKind.reminders,
+        scale: 1,
+        home: DhikrSoundsPage(
+          controller: c,
+          kind: 'morning',
+          reading: true,
+          audio: audio,
+        ),
+      );
+      expect(find.text('قراءة الأذكار'), findsOneWidget);
+      expect(find.text('نغمة خفيفة'), findsNothing);
+      await tap(tester, 'تسجيلي الخاص');
+      expect(
+        c.settings.text('morning.recitation', 'default'),
+        startsWith('dhikr-'),
+      );
+      expect(c.settings.text('morning.sound', 'default'), 'light');
+      expect(c.settings.text('evening.recitation', 'default'), 'default');
+      final request = calls.lastWhere(
+        (call) => call.method == 'dhikrSoundLibrary',
+      );
+      expect((request.arguments as Map)['purpose'], 'recitation');
+      expect((request.arguments as Map)['kind'], 'morning');
+      await tap(tester, 'تسجيلات حصن المسلم الحالية');
+      await capture(tester, 'p28-dhikr-reading-library');
+      await tester.tap(find.widgetWithText(TextButton, 'معاينة الصوت').first);
+      await settle(tester);
+      expect(audio.uri, Uri.file('C:/test/reading-1.mp3'));
+      audio.completion!.complete();
+      await settle(tester);
+      expect(audio.uri, Uri.file('C:/test/reading-2.mp3'));
+      await tap(tester, 'إيقاف المعاينة');
+      expect(audio.stopped, true);
       await tester.pumpWidget(const SizedBox());
     },
   );

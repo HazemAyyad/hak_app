@@ -74,8 +74,10 @@ class LocaleFormats {
       _supported(NumberFormat.localeExists),
     ).format(value),
   );
-  String clock24(DateTime value) =>
-      (DateFormat.Hm(_dateLocale)..useNativeDigits = false).format(value);
+  String clock12(DateTime value) => (DateFormat(
+    'h:mm a',
+    _dateLocale,
+  )..useNativeDigits = false).format(value);
 
   // Gregorian dates only. Hijri dates retain the app's separate verified calendar.
   String gregorianDate(DateTime value) =>
@@ -87,9 +89,8 @@ class LocaleFormats {
     return _supported(DateFormat.localeExists);
   }
 
-  String gregorianDateTime(DateTime value) => (DateFormat.yMMMd(
-    _dateLocale,
-  ).add_jm()..useNativeDigits = false).format(value);
+  String gregorianDateTime(DateTime value) =>
+      '${gregorianDate(value)} ${clock12(value)}';
 
   String pluralCategory(num count) => Intl.pluralLogic(
     count,

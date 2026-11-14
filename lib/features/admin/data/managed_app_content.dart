@@ -85,6 +85,15 @@ class ManagedAppContent {
           throw const FormatException('Invalid recitation source');
         }
       }
+      if (row['type'] == 'adhkar_recitation') {
+        final groups = List<String>.from(row['groups'] as List? ?? []);
+        if (groups.isEmpty ||
+            groups.length > 3 ||
+            groups.toSet().length != groups.length ||
+            groups.any((g) => !['morning', 'evening', 'sleep'].contains(g))) {
+          throw const FormatException('Invalid adhkar recording groups');
+        }
+      }
     }
     return ManagedAppContent._(
       adhkar,

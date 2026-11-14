@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/locale_formats.dart';
+import '../../../core/localization/time_picker_12h.dart';
 import '../../../app_appearance.dart';
 import '../../../navigation/more_page.dart';
 import '../../quran/data/quran_repository.dart';

@@ -14,6 +14,7 @@ import 'features/prayer/data/prayer_models.dart';
 import 'core/localization/app_localization.dart';
 import 'core/localization/language_page.dart';
 import 'core/localization/ui_text.dart';
+import 'core/localization/time_picker_12h.dart';
 
 part 'settings_reminders.dart';
 part 'settings_dhikr_picker.dart';
@@ -568,9 +569,13 @@ class _SettingsDetailPageState extends State<SettingsDetailPage> {
     return _SettingsTile(
       icon: day ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
       title: day ? 'بداية النهار' : 'بداية الليل',
-      value: AppSettings.clockLabel(minute),
+      value: AppSettings.clockLabel(
+        minute,
+        am: context.tr('time.am'),
+        pm: context.tr('time.pm'),
+      ),
       onTap: () async {
-        final time = await showTimePicker(
+        final time = await showTimePicker12h(
           context: context,
           initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
         );

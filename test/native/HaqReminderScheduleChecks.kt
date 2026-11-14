@@ -187,5 +187,21 @@ fun main() {
     check(HaqDhikrSounds.asset("evening", "knock") == "assets/prayer/reminders/pn-general/knock.wav")
     check(HaqDhikrSounds.asset("../morning", "default") == null)
     check(HaqDhikrSounds.asset("morning", "../sound") == null)
-    println("156 native checks passed (including personal dhikr sound ownership and bundled sound selection). No app built or run.")
+    check(HaqDhikrSounds.matches(JSONObject(), "cue", "morning"))
+    check(!HaqDhikrSounds.matches(JSONObject(), "recitation", "morning"))
+    val readingRow = JSONObject().put("purpose", "recitation").put("kind", "morning")
+    check(HaqDhikrSounds.matches(readingRow, "recitation", "morning"))
+    check(!HaqDhikrSounds.matches(readingRow, "recitation", "evening"))
+    check(!HaqDhikrSounds.matches(readingRow, "cue", "morning"))
+    for (language in listOf("ar", "en", "tr")) {
+        val data = WidgetData(JSONObject().put("language", language).put("zone", "UTC"), org.json.JSONArray(), 0)
+        val midnight = java.time.Instant.parse("2026-11-14T00:07:00Z").toEpochMilli()
+        val noon = midnight + 12 * 3600000L
+        val night = midnight + 23 * 3600000L
+        check(data.time(midnight).startsWith("12:07"))
+        check(data.time(noon).startsWith("12:07"))
+        check(data.time(night).startsWith("11:07"))
+        check(data.time(midnight) != data.time(noon))
+    }
+    println("Native scheduling, sound ownership, reading categories and 12-hour clocks passed. No app built or run.")
 }

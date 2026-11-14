@@ -212,7 +212,7 @@ class PrayerCard extends StatelessWidget {
           .firstOrNull;
       return moment == null
           ? '--:--'
-          : quranFormats(context).clock24(moment.time);
+          : quranFormats(context).clock12(moment.time);
     }
 
     final prayers = [

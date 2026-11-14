@@ -8,6 +8,7 @@ import '../../prayer/data/adhan_library.dart';
 import '../../admin/data/managed_audio.dart';
 import '../data/app_settings.dart';
 import '../data/dhikr_sound_library.dart';
+import '../data/dhikr_recitation_catalog.dart';
 import '../data/reminder_controller.dart';
 
 class DhikrSoundsPage extends StatefulWidget {
@@ -16,10 +17,12 @@ class DhikrSoundsPage extends StatefulWidget {
     required this.controller,
     required this.kind,
     this.audio,
+    this.reading = false,
   });
   final ReminderController controller;
   final String kind;
   final AdhanPreviewAudio? audio;
+  final bool reading;
   @override
   State<DhikrSoundsPage> createState() => _DhikrSoundsPageState();
 }
@@ -29,19 +32,25 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
   late final library = DhikrSoundLibrary(
     widget.controller.channel,
     owner.scope,
+    reading: widget.reading,
+    kind: widget.kind,
   );
   late final audio = widget.audio ?? NativeAdhanPreview();
   List<DhikrRecording> recordings = [];
+  List<Map<String, dynamic>> catalog = [];
   bool busy = true;
   String? playing, error;
   int generation = 0;
   bool get current => mounted && widget.controller.settings == owner;
-  String get selected => owner.text('${widget.kind}.sound', 'default');
+  String get setting => widget.reading ? 'recitation' : 'sound';
+  String get selected => owner.text('${widget.kind}.$setting', 'default');
+  String label(String key) =>
+      context.tr('settings.dhikr${widget.reading ? 'Reading' : 'Sound'}.$key');
   String name(String id) => switch (id) {
-    'default' || 'light' || 'knock' => context.tr('settings.dhikrSound.$id'),
+    'default' => label('default'),
+    'light' || 'knock' => context.tr('settings.dhikrSound.$id'),
     _ =>
-      recordings.where((r) => r.id == id).firstOrNull?.name ??
-          context.tr('settings.dhikrSound.missing'),
+      recordings.where((r) => r.id == id).firstOrNull?.name ?? label('missing'),
   };
 
   @override
@@ -64,9 +73,13 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
   Future<void> refresh({bool releaseBusy = true}) async {
     try {
       final values = await library.load();
+      final sources = widget.reading
+          ? await DhikrRecitationCatalog.load()
+          : <Map<String, dynamic>>[];
       if (current) {
         setState(() {
           recordings = values;
+          catalog = sources;
           error = null;
         });
       }
@@ -99,12 +112,15 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
       error = null;
     });
     try {
-      final uri = await library.preview(widget.kind, id);
+      final tracks = await library.previewTracks(widget.kind, id);
       if (!current || generation != attempt) return;
       final quranAudio = widget.controller.activity.quran.audio;
       if (quranAudio.playing) await quranAudio.toggle();
       if (!current || generation != attempt) return;
-      await audio.play(uri);
+      for (final uri in tracks) {
+        if (!current || generation != attempt) return;
+        await audio.play(uri);
+      }
     } catch (_) {
       if (current && generation == attempt) {
         setState(() => error = context.tr('settings.dhikrSound.failed'));
@@ -120,7 +136,7 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
     if (!current) return;
     setState(() => busy = true);
     try {
-      await owner.set('${widget.kind}.sound', id);
+      await owner.set('${widget.kind}.$setting', id);
       if (owner.error != null) throw StateError('save');
       await widget.controller.reconcile();
       if (current) setState(() => error = null);
@@ -155,7 +171,8 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
         last = (await library.add(file)).id;
       }
     } catch (_) {
-      failure = 'settings.dhikrSound.importFailed';
+      failure =
+          'settings.dhikr${widget.reading ? 'Reading' : 'Sound'}.importFailed';
     } finally {
       if (current) {
         await refresh(releaseBusy: false);
@@ -176,8 +193,8 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
     try {
       for (final kind in ['morning', 'evening', 'sleep']) {
         if (!current) return;
-        if (owner.text('$kind.sound', 'default') == id) {
-          await owner.set('$kind.sound', 'default');
+        if (owner.text('$kind.$setting', 'default') == id) {
+          await owner.set('$kind.$setting', 'default');
         }
       }
       if (owner.error != null) throw StateError('save');
@@ -206,7 +223,7 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
       if (current) await choose(added.id, duringImport: true);
     } catch (_) {
       if (current) {
-        setState(() => error = context.tr('settings.dhikrSound.importFailed'));
+        setState(() => error = label('importFailed'));
       }
     } finally {
       if (current) setState(() => busy = false);
@@ -258,7 +275,7 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
               padding: EdgeInsets.zero,
               children: [
                 SettingsHeader(
-                  title: context.tr('settings.dhikrSound.title'),
+                  title: label('title'),
                   subtitle: context.tr('reminder.${widget.kind}'),
                   icon: Icons.library_music_outlined,
                 ),
@@ -288,12 +305,12 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
                           ),
                         ),
                       ),
-                      Text(context.tr('settings.dhikrSound.info')),
+                      Text(label('info')),
                       const SizedBox(height: 12),
                       FilledButton.icon(
                         onPressed: busy ? null : add,
                         icon: const Icon(Icons.audio_file_outlined),
-                        label: Text(context.tr('settings.dhikrSound.add')),
+                        label: Text(label('add')),
                       ),
                       if (busy) const LinearProgressIndicator(),
                       if (error != null)
@@ -305,8 +322,7 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
                         ),
                       for (final id in [
                         'default',
-                        'light',
-                        'knock',
+                        if (!widget.reading) ...['light', 'knock'],
                         ...recordings.map((r) => r.id),
                       ])
                         Card(
@@ -353,9 +369,19 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
                             ),
                           ),
                         ),
-                      for (final row in ManagedAudioRegistry.entries.where(
-                        (r) => r['type'] == 'dhikr' && r['published'] == true,
-                      ))
+                      for (final row
+                          in [
+                            ...catalog,
+                            ...ManagedAudioRegistry.entries,
+                          ].where(
+                            (r) => widget.reading
+                                ? DhikrRecitationCatalog.supports(
+                                    r,
+                                    widget.kind,
+                                  )
+                                : r['type'] == 'dhikr' &&
+                                      r['published'] == true,
+                          ))
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.all(12),

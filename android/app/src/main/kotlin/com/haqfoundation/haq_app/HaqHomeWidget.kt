@@ -425,7 +425,7 @@ internal class WidgetData(private val metadata: JSONObject, schedule: JSONArray,
     fun time(value: Long): String {
         val pattern = when (language) {
             "ar" -> "h:mm"
-            "tr" -> "HH:mm"
+            "tr" -> "h:mm a"
             else -> "h:mm a"
         }
         val clock = java.text.SimpleDateFormat(pattern, locale).apply { timeZone = zone }

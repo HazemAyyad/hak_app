@@ -515,7 +515,7 @@ class PrayerController extends ChangeNotifier {
                 title: entry.value,
                 body: entry.key > 0
                     ? messages.text('reminder.afterBody')
-                    : '${place.label} • ${messages.formats.clock24(m.time)}',
+                    : '${place.label} • ${messages.formats.clock12(m.time)}',
                 route: entry.key > 0 ? 'adhkar' : 'prayer',
                 minute: 0,
                 at: at.toUtc().millisecondsSinceEpoch,

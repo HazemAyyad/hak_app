@@ -24,6 +24,7 @@ class ReminderJob {
     this.iqamaMinutes,
     this.reminderVariant,
     this.dhikrSound,
+    this.dhikrRecitation,
   });
   final String id, title, body, route;
   final int minute;
@@ -32,6 +33,7 @@ class ReminderJob {
   final String? start, end;
   final String? alertMode, voice, reminderVariant;
   final String? dhikrSound;
+  final String? dhikrRecitation;
   final bool fullAdhan;
   Map<String, Object> toJson() => {
     'id': id,
@@ -48,6 +50,7 @@ class ReminderJob {
     'voice': ?voice,
     'reminderVariant': ?reminderVariant,
     'dhikrSound': ?dhikrSound,
+    'dhikrRecitation': ?dhikrRecitation,
     if (alertMode == 'adhan') 'fullAdhan': fullAdhan,
     'volume': ?volume,
     'showAdhanScreen': ?showAdhanScreen,
@@ -101,6 +104,9 @@ List<ReminderJob> reminderPlan(
         alertMode: dhikr ? 'dhikr' : null,
         voice: dhikr ? 'dhikr-$kind' : null,
         dhikrSound: dhikr ? settings.text('$kind.sound', 'default') : null,
+        dhikrRecitation: dhikr
+            ? settings.text('$kind.recitation', 'default')
+            : null,
         volume: dhikr ? (settings.flag('sound') ? 100 : 0) : null,
         showAdhanScreen: dhikr ? true : null,
       ),

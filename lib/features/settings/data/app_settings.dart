@@ -84,8 +84,12 @@ class AppSettings extends ChangeNotifier {
           .whereType<String>()
           .take(maxContent)
           .toList();
-  static String clockLabel(int minute) =>
-      '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
+  static String clockLabel(
+    int minute, {
+    String am = 'صباحًا',
+    String pm = 'مساءً',
+  }) =>
+      '${minute ~/ 60 % 12 == 0 ? 12 : minute ~/ 60 % 12}:${(minute % 60).toString().padLeft(2, '0')} ${minute < 720 ? am : pm}';
 
   Future<void> set(String key, Object value) {
     if (_disposed) return Future.value();
@@ -113,7 +117,15 @@ class AppSettings extends ChangeNotifier {
 
   static void validate(String key, Object value) {
     final valid =
-        const ['morning.sound', 'evening.sound', 'sleep.sound'].contains(key)
+        const [
+          'morning.recitation',
+          'evening.recitation',
+          'sleep.recitation',
+        ].contains(key)
+        ? value is String &&
+              (value == 'default' ||
+                  RegExp(r'^dhikr-[0-9a-f]{16}-[0-9a-f]{32}$').hasMatch(value))
+        : const ['morning.sound', 'evening.sound', 'sleep.sound'].contains(key)
         ? value is String &&
               (const ['default', 'light', 'knock'].contains(value) ||
                   RegExp(r'^dhikr-[0-9a-f]{16}-[0-9a-f]{32}$').hasMatch(value))

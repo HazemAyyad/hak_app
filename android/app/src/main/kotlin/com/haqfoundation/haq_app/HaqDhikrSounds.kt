@@ -10,6 +10,12 @@ import java.util.UUID
 
 /** Personal cue recordings stay on this device, isolated by account. */
 object HaqDhikrSounds {
+    fun matches(row: JSONObject, purpose: String, kind: String?) = row.optString("purpose", "cue") == purpose &&
+        (purpose == "cue" || row.optString("kind") == kind)
+    private fun category(purpose: String, kind: String?) {
+        require(purpose in listOf("cue", "recitation"))
+        require(purpose != "recitation" || kind in listOf("morning", "evening", "sleep"))
+    }
     private fun hash(scope: String) = MessageDigest.getInstance("SHA-256").digest(scope.toByteArray())
         .joinToString("") { "%02x".format(it) }.take(16)
     fun customId(scope: String, id: String) = Regex("dhikr-${hash(scope)}-[0-9a-f]{32}").matches(id)
@@ -24,21 +30,23 @@ object HaqDhikrSounds {
     private fun folder(c: Context) = File(c.filesDir, "dhikr-sounds").apply { mkdirs() }
     private fun rows(c: Context, scope: String) = JSONArray(HaqReminders.prefs(c).getString("dhikr-sounds:${hash(scope)}", "[]") ?: "[]")
     private fun owner(c: Context, scope: String) { require(scope == HaqReminders.plan(c).optString("scope")) }
-    fun library(c: Context, scope: String): List<Map<String, String>> {
-        owner(c, scope)
+    fun library(c: Context, scope: String, purpose: String = "cue", kind: String? = null): List<Map<String, String>> {
+        owner(c, scope); category(purpose, kind)
         val rows = rows(c, scope)
         return (0 until rows.length()).map { rows.getJSONObject(it) }.filter {
-            customId(scope, it.optString("id")) && File(folder(c), "${it.getString("id")}.mp3").isFile
+            matches(it, purpose, kind) && customId(scope, it.optString("id")) && File(folder(c), "${it.getString("id")}.mp3").isFile
         }.map { mapOf("id" to it.getString("id"), "name" to it.getString("name")) }
     }
-    fun importRecording(c: Context, scope: String, path: String, name: String): Map<String, String> {
-        owner(c, scope)
+    fun importRecording(c: Context, scope: String, path: String, name: String, purpose: String = "cue", kind: String? = null): Map<String, String> {
+        owner(c, scope); category(purpose, kind)
         val rows = rows(c, scope)
         require(rows.length() < 50 && name.trim().length in 1..80)
         val source = File(path).canonicalFile
-        require(source.path.startsWith(File(c.applicationInfo.dataDir).canonicalPath + File.separator) && source.isFile && source.length() in 1000..20971520)
+        val limit = if (purpose == "recitation") 104857600L else 20971520L
+        require(source.path.startsWith(File(c.applicationInfo.dataDir).canonicalPath + File.separator) && source.isFile && source.length() in 1000..limit)
         val metadata = MediaMetadataRetriever()
-        try { metadata.setDataSource(source.path); require((metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0) > 0) }
+        try { metadata.setDataSource(source.path); val duration = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+            require(duration > 0 && (purpose != "recitation" || duration <= 7200000L)) }
         finally { metadata.release() }
         val id = "dhikr-${hash(scope)}-${UUID.randomUUID().toString().replace("-", "")}"
         val target = File(folder(c), "$id.mp3")
@@ -46,7 +54,7 @@ object HaqDhikrSounds {
         try {
             source.copyTo(temp, overwrite = false)
             check(temp.renameTo(target))
-            rows.put(JSONObject().put("id", id).put("name", name.trim()))
+            rows.put(JSONObject().put("id", id).put("name", name.trim()).put("purpose", purpose).put("kind", kind ?: ""))
             check(HaqReminders.prefs(c).edit().putString("dhikr-sounds:${hash(scope)}", rows.toString()).commit())
         } catch (error: Exception) { target.delete(); throw error }
         finally { temp.delete() }
@@ -54,7 +62,7 @@ object HaqDhikrSounds {
     }
     fun remove(c: Context, scope: String, id: String): Boolean {
         owner(c, scope); require(customId(scope, id))
-        if (HaqReminders.jobs(HaqReminders.plan(c)).any { it.optString("dhikrSound") == id }) return false
+        if (HaqReminders.jobs(HaqReminders.plan(c)).any { it.optString("dhikrSound") == id || it.optString("dhikrRecitation") == id }) return false
         val rows = rows(c, scope)
         val kept = JSONArray()
         for (index in 0 until rows.length()) if (rows.getJSONObject(index).getString("id") != id) kept.put(rows.getJSONObject(index))
@@ -64,7 +72,7 @@ object HaqDhikrSounds {
     }
     fun resolve(c: Context, scope: String, kind: String, id: String): File {
         require(asset(kind, "default") != null)
-        if (customId(scope, id)) File(folder(c), "$id.mp3").let { if (it.isFile) return it }
+        if (customId(scope, id) && library(c, scope).any { it["id"] == id }) File(folder(c), "$id.mp3").let { if (it.isFile) return it }
         val relative = asset(kind, id) ?: asset(kind, "default")!!
         val target = File(folder(c), "bundled-${relative.substringAfterLast('/')}")
         if (!target.isFile) {
@@ -75,5 +83,25 @@ object HaqDhikrSounds {
             } finally { temp.delete() }
         }
         return target
+    }
+
+    fun readingFiles(c: Context, scope: String, kind: String, id: String): List<File> {
+        owner(c, scope); category("recitation", kind)
+        if (customId(scope, id) && library(c, scope, "recitation", kind).any { it["id"] == id }) {
+            return listOf(File(folder(c), "$id.mp3"))
+        }
+        val manifest = c.assets.open("flutter_assets/assets/prayer/reminders/dhikr-playlists.json").bufferedReader().use { JSONObject(it.readText()) }
+        return HaqDhikrRules.recordings(manifest, kind).map { recordingId ->
+            val recording = File(c.filesDir, "adhan/dhikr-recordings-v1/$recordingId.mp3")
+            if (!recording.isFile) {
+                recording.parentFile!!.mkdirs()
+                val temp = File(recording.parentFile, "$recordingId.part")
+                try {
+                    c.assets.open("flutter_assets/assets/prayer/dhikr_recitations/$recordingId.mp3").use { input -> temp.outputStream().use { input.copyTo(it) } }
+                    check(temp.renameTo(recording))
+                } finally { temp.delete() }
+            }
+            recording
+        }
     }
 }
