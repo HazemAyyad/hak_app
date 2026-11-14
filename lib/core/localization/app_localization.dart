@@ -265,6 +265,10 @@ class AppLocalization extends ChangeNotifier {
   bool get chosen => preferences.getBool('app.language.chosen.v1') == true;
   bool get showSourceLinks =>
       preferences.getBool('app.source-links.v1') == true;
+  bool get showSourceNames =>
+      preferences.getBool('app.source-names.v1') == true;
+  bool get showTranslationFootnotes =>
+      preferences.getBool('app.translation-footnotes.v1') == true;
   Future<void> applyPublicSettings(Map settings, {bool notify = true}) async {
     final revision = settings['revision'];
     if (revision is int &&
@@ -274,6 +278,14 @@ class AppLocalization extends ChangeNotifier {
     await preferences.setBool(
       'app.source-links.v1',
       settings['show_translation_source_links'] == true,
+    );
+    await preferences.setBool(
+      'app.source-names.v1',
+      settings['show_translation_source_names'] == true,
+    );
+    await preferences.setBool(
+      'app.translation-footnotes.v1',
+      settings['show_translation_footnotes'] == true,
     );
     if (revision is int) {
       await preferences.setInt('app.source-links.revision.v1', revision);

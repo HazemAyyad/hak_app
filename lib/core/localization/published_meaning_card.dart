@@ -125,7 +125,8 @@ class PublishedMeaningCard extends StatelessWidget {
               for (final row in rows) ...[
                 Text(row.key, textDirection: TextDirection.ltr),
                 PublishedTranslationText(row.translation),
-                if (row.footnotes.isNotEmpty) ...[
+                if (localization.showTranslationFootnotes &&
+                    row.footnotes.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
                     context.tr('source.footnotes'),
@@ -135,7 +136,7 @@ class PublishedMeaningCard extends StatelessWidget {
                 ],
                 const SizedBox(height: 12),
               ],
-              Text(source.attribution),
+              if (localization.showSourceNames) Text(source.attribution),
               if (localization.showSourceLinks)
                 TextButton.icon(
                   onPressed: () => launchUrl(

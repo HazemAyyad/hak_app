@@ -17,6 +17,7 @@ import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/core/localization/language_page.dart';
 import 'package:haq_app/core/localization/published_meaning_card.dart';
 import 'package:haq_app/core/localization/quran_translation_source.dart';
+import 'package:haq_app/core/localization/religious_translation_library.dart';
 import 'quran_media_test.dart' show StubHttp;
 
 void main() {
@@ -204,6 +205,11 @@ void main() {
     (tester) async {
       await tester.runAsync(() => localization.install('en'));
       await localization.select('en');
+      await localization.applyPublicSettings({
+        'show_translation_source_names': true,
+        'show_translation_footnotes': true,
+        'revision': 1,
+      });
       tester.view.physicalSize = const Size(320, 700);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -254,6 +260,13 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({});
       await tester.runAsync(() => localization.install('en'));
       await localization.selectContent('en');
+      await localization.applyPublicSettings({
+        'show_translation_source_names': true,
+        'revision': 1,
+      });
+      await tester.runAsync(
+        () => ReligiousTranslationLibrary.shared.load('en', 'quran'),
+      );
       final repo = QuranRepository.fromJson(
         jsonDecode(File('assets/quran/quran.json').readAsStringSync())
             as Map<String, dynamic>,
@@ -292,8 +305,11 @@ void main() {
           ),
         ),
       );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('ترجمة المعاني'));
+      await tester.runAsync(() => tester.tap(find.text('ترجمة المعاني')));
       await tester.pumpAndSettle();
       expect(find.text('Meaning published1'), findsOneWidget);
       expect(find.text(repo.byKey[verseKey]!.text), findsOneWidget);

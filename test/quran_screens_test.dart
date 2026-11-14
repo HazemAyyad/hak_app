@@ -21,11 +21,14 @@ import 'package:haq_app/features/quran/presentation/quran_tafsir.dart';
 import 'package:haq_app/features/quran/presentation/quran_home_sections.dart';
 import 'package:haq_app/main.dart';
 import 'package:haq_app/core/localization/content_presentation.dart';
+import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/core/localization/religious_translation_library.dart';
 import 'package:haq_app/features/quran/presentation/quran_widgets.dart';
 import 'support/visual_audit.dart';
 
 class PreviewContent extends QuranContent {
+  int tafsirRequests = 0;
+  int meaningsRequests = 0;
   @override
   Future<MushafPageData> page(
     int page,
@@ -43,6 +46,7 @@ class PreviewContent extends QuranContent {
 
   @override
   Future<TafsirText> tafsir(String key, int source) async {
+    tafsirRequests++;
     final file = File(visualPath('build/quran-fixtures/tafsir.json'));
     final data = file.existsSync()
         ? jsonDecode(file.readAsStringSync())['tafsir'] as Map
@@ -54,6 +58,7 @@ class PreviewContent extends QuranContent {
 
   @override
   Future<VerseMeanings> meanings(String key) async {
+    meaningsRequests++;
     final file = File(visualPath('build/quran-fixtures/meanings.json'));
     final data = file.existsSync()
         ? jsonDecode(file.readAsStringSync())['result'] as Map
@@ -388,6 +393,49 @@ void main() {
   );
 
   for (final locale in ['en', 'tr']) {
+    testWidgets(
+      '$locale verse reader uses translated tafsir without Arabic word meanings',
+      (tester) async {
+        controller.setMode(QuranReadingMode.ayah);
+        await showApp(tester, language: locale);
+        final host = tester.state<QuranHostState>(find.byType(QuranHost));
+        host.openReader(controller.repository!.byKey['2:2']!);
+        await tester.pumpAndSettle();
+        final body = tester.widget<BundledTafsirBody>(
+          find.byType(BundledTafsirBody),
+        );
+        expect(body.preview, true);
+        expect(body.verseKey, '2:2');
+        final content = controller.content as PreviewContent;
+        expect(content.tafsirRequests, 0);
+        expect(content.meaningsRequests, 0);
+        final localization = LocalizationScope.maybeOf(
+          tester.element(find.byType(BundledTafsirBody)),
+        )!;
+        expect(
+          find.text(localization.text('quran.wordMeaningsUnavailable')),
+          findsOneWidget,
+        );
+        expect(find.text('Tafsir - As-Sadi (Arabic)'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+        await showApp(tester, language: locale);
+        tester
+            .state<QuranHostState>(find.byType(QuranHost))
+            .openExplanation(
+              verse: controller.repository!.byKey['2:2']!,
+              meanings: true,
+            );
+        await tester.pumpAndSettle();
+        expect(content.meaningsRequests, 0);
+        expect(
+          find.text(localization.text('quran.wordMeaningsUnavailable')),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
     testWidgets(
       '$locale tafsir occupies the existing explanation card after the intact Arabic verse',
       (tester) async {

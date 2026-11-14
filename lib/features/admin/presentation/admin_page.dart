@@ -431,6 +431,8 @@ class AdminAppSettingsPage extends StatefulWidget {
 
 class _AdminAppSettingsPageState extends State<AdminAppSettingsPage> {
   bool? _visible;
+  bool _sourceNames = false;
+  bool _footnotes = false;
   int _revision = 0;
   bool _busy = false;
   String? _error;
@@ -446,6 +448,8 @@ class _AdminAppSettingsPageState extends State<AdminAppSettingsPage> {
       if (mounted) {
         setState(() {
           _visible = data['show_translation_source_links'] == true;
+          _sourceNames = data['show_translation_source_names'] == true;
+          _footnotes = data['show_translation_footnotes'] == true;
           _revision = data['revision'] as int;
           _error = null;
         });
@@ -455,7 +459,7 @@ class _AdminAppSettingsPageState extends State<AdminAppSettingsPage> {
     }
   }
 
-  Future<void> _save(bool visible) async {
+  Future<void> _save(String setting, bool visible) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -465,13 +469,15 @@ class _AdminAppSettingsPageState extends State<AdminAppSettingsPage> {
       final data = await widget.session.adminRequest(
         'PUT',
         'settings',
-        data: {'revision': _revision, 'show_translation_source_links': visible},
+        data: {'revision': _revision, setting: visible},
       );
       if (!mounted) return;
       await LocalizationScope.maybeOf(context)?.applyPublicSettings(data);
       if (mounted) {
         setState(() {
           _visible = data['show_translation_source_links'] == true;
+          _sourceNames = data['show_translation_source_names'] == true;
+          _footnotes = data['show_translation_footnotes'] == true;
           _revision = data['revision'] as int;
         });
       }
@@ -504,14 +510,37 @@ class _AdminAppSettingsPageState extends State<AdminAppSettingsPage> {
                 onPressed: _load,
                 child: Text(context.tr('common.retry')),
               )
-            else
+            else ...[
               SwitchListTile(
                 key: const ValueKey('admin-show-source-links'),
                 title: Text(context.tr('admin.showSourceLinks')),
                 subtitle: Text(context.tr('admin.showSourceLinksHelp')),
                 value: _visible!,
-                onChanged: _busy ? null : _save,
+                onChanged: _busy
+                    ? null
+                    : (value) => _save('show_translation_source_links', value),
               ),
+              SwitchListTile(
+                key: const ValueKey('admin-show-source-names'),
+                title: Text(context.tr('admin.showSourceNames')),
+                subtitle: Text(context.tr('admin.showSourceNamesHelp')),
+                value: _sourceNames,
+                onChanged: _busy
+                    ? null
+                    : (value) => _save('show_translation_source_names', value),
+              ),
+              SwitchListTile(
+                key: const ValueKey('admin-show-translation-footnotes'),
+                title: Text(context.tr('admin.showTranslationFootnotes')),
+                subtitle: Text(
+                  context.tr('admin.showTranslationFootnotesHelp'),
+                ),
+                value: _footnotes,
+                onChanged: _busy
+                    ? null
+                    : (value) => _save('show_translation_footnotes', value),
+              ),
+            ],
             if (_busy) const LinearProgressIndicator(),
           ],
         ],

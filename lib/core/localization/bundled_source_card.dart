@@ -196,7 +196,9 @@ class _SourceRecord extends StatelessWidget {
             ),
         ],
         PublishedTranslationText(row['text'] as String),
-        if ((row['footnotes'] as String? ?? '').isNotEmpty)
+        if (LocalizationScope.maybeOf(context)?.showTranslationFootnotes ==
+                true &&
+            (row['footnotes'] as String? ?? '').isNotEmpty)
           ExpansionTile(
             key: PageStorageKey('bundled/$storageId/footnotes'),
             tilePadding: EdgeInsets.zero,
@@ -237,6 +239,8 @@ class _SourceRecord extends StatelessWidget {
             title: Text(
               row['type'] == 'المقطع'
                   ? context.tr('source.meanings')
+                  : LocalizationScope.maybeOf(context)?.showSourceNames != true
+                  ? context.tr('source.tafsir')
                   : (source['display_title'] ??
                             source['name'] ??
                             source['title'])
@@ -256,19 +260,22 @@ class _Attribution extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
-        (source['display_title'] ?? source['name'] ?? source['title'])
-            as String,
-      ),
-      Text(
-        '${source['provider']} • ${source['version']}',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
+      if (LocalizationScope.maybeOf(context)?.showSourceNames == true) ...[
+        Text(
+          (source['display_title'] ?? source['name'] ?? source['title'])
+              as String,
+        ),
+        Text(
+          '${source['provider']} • ${source['version']}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
       _SourceLink(
         url: source['url'] as String,
         label: context.tr('source.openPublisher'),
       ),
-      if (source['document'] is String)
+      if (LocalizationScope.maybeOf(context)?.showSourceLinks == true &&
+          source['document'] is String)
         ExpansionTile(
           key: PageStorageKey('bundled/$storageId/document'),
           tilePadding: EdgeInsets.zero,

@@ -232,6 +232,10 @@ void main() {
         ),
       );
       await localization.selectContent('en');
+      await localization.applyPublicSettings({
+        'show_translation_source_names': true,
+        'revision': 1,
+      });
       tester.view.physicalSize = const Size(320, 760);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);

@@ -48,131 +48,177 @@ class QuranVerseInsight extends StatefulWidget {
 }
 
 class _QuranVerseInsightState extends State<QuranVerseInsight> {
-  late final tafsir = widget.controller.content.tafsir(widget.verse.key, 91);
-  late final meanings = widget.controller.content.meanings(widget.verse.key);
+  Future<TafsirText>? _tafsir;
+  Future<VerseMeanings>? _meanings;
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      QCard(
-        onTap: () => widget.onOpen(false),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.quranLabel('التفسير • السعدي'),
-              style: qText(context, size: 16, weight: FontWeight.w800),
+  Widget build(BuildContext context) {
+    final locale = LocalizationScope.maybeOf(context)?.contentCode ?? 'ar';
+    if (locale != 'ar') {
+      return Column(
+        children: [
+          QCard(
+            onTap: () => widget.onOpen(false),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  context.quranLabel('تفسير الآية'),
+                  style: qText(context, size: 16, weight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                BundledTafsirBody(verseKey: widget.verse.key, preview: true),
+                Text(
+                  context.quranLabel('عرض التفسير الكامل'),
+                  style: qText(context, size: 11, color: qAccent(context)),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            FutureBuilder<TafsirText>(
-              future: tafsir,
-              builder: (context, snapshot) =>
-                  !snapshot.hasData && !snapshot.hasError
-                  ? AppLoadingSkeleton(
-                      label: context.quranLabel('جارٍ تحميل التفسير'),
-                      page: false,
-                      lines: 3,
-                    )
-                  : Text(
-                      snapshot.data?.text ??
-                          (snapshot.hasError
-                              ? context.quranLabel(
-                                  'التفسير غير محمّل؛ افتح التفاصيل لإعادة المحاولة',
-                                )
-                              : context.quranLabel('جارٍ تحميل التفسير…')),
-                      textDirection: snapshot.hasData
-                          ? contentTextDirection(snapshot.data!.text)
-                          : null,
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                      style: qText(context, size: 13),
-                    ),
+          ),
+          const SizedBox(height: 12),
+          QCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  context.quranLabel('معاني الكلمات'),
+                  style: qText(context, size: 16, weight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                Text(context.tr('quran.wordMeaningsUnavailable')),
+              ],
             ),
-            Text(
-              context.quranLabel('عرض التفسير الكامل'),
-              style: qText(context, size: 11, color: qAccent(context)),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 12),
-      QCard(
-        onTap: () => widget.onOpen(true),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.quranLabel('معاني الكلمات'),
-              style: qText(context, size: 16, weight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            FutureBuilder<VerseMeanings>(
-              future: meanings,
-              builder: (context, snapshot) => snapshot.hasData
-                  ? Column(
-                      children: [
-                        if (snapshot.data!.entries.isEmpty)
-                          Text(
-                            context.quranLabel(
-                              'لا توجد كلمات غريبة مشروحة لهذه الآية في المصدر',
-                            ),
-                            style: qText(context, size: 12),
-                          ),
-                        for (final e in snapshot.data!.entries.take(2))
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  flex: 2,
-                                  child: Text(
-                                    e.word,
-                                    textDirection: TextDirection.rtl,
-                                    style: const TextStyle(
-                                      fontFamily: 'AmiriQuran',
-                                      fontSize: 19,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  flex: 5,
-                                  child: Text(
-                                    e.meaning,
-                                    textDirection: contentTextDirection(
-                                      e.meaning,
-                                    ),
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: qText(context, size: 12),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    )
-                  : snapshot.hasError
-                  ? Text(
-                      context.quranLabel(
-                        'المعاني غير محمّلة؛ افتح التفاصيل لإعادة المحاولة',
+          ),
+        ],
+      );
+    }
+    _tafsir ??= widget.controller.content.tafsir(widget.verse.key, 91);
+    _meanings ??= widget.controller.content.meanings(widget.verse.key);
+    return Column(
+      children: [
+        QCard(
+          onTap: () => widget.onOpen(false),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                LocalizationScope.maybeOf(context)?.showSourceNames == true
+                    ? context.quranLabel('التفسير • السعدي')
+                    : context.quranLabel('تفسير الآية'),
+                style: qText(context, size: 16, weight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              FutureBuilder<TafsirText>(
+                future: _tafsir,
+                builder: (context, snapshot) =>
+                    !snapshot.hasData && !snapshot.hasError
+                    ? AppLoadingSkeleton(
+                        label: context.quranLabel('جارٍ تحميل التفسير'),
+                        page: false,
+                        lines: 3,
+                      )
+                    : Text(
+                        snapshot.data?.text ??
+                            (snapshot.hasError
+                                ? context.quranLabel(
+                                    'التفسير غير محمّل؛ افتح التفاصيل لإعادة المحاولة',
+                                  )
+                                : context.quranLabel('جارٍ تحميل التفسير…')),
+                        textDirection: snapshot.hasData
+                            ? contentTextDirection(snapshot.data!.text)
+                            : null,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: qText(context, size: 13),
                       ),
-                      style: qText(context, size: 12),
-                    )
-                  : AppLoadingSkeleton(
-                      label: context.quranLabel('جارٍ تحميل المعاني'),
-                      page: false,
-                      lines: 2,
-                    ),
-            ),
-            Text(
-              context.quranLabel('المصدر: السراج • QuranEnc'),
-              style: qText(context, size: 10, color: qAccent(context)),
-            ),
-          ],
+              ),
+              Text(
+                context.quranLabel('عرض التفسير الكامل'),
+                style: qText(context, size: 11, color: qAccent(context)),
+              ),
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+        const SizedBox(height: 12),
+        QCard(
+          onTap: () => widget.onOpen(true),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.quranLabel('معاني الكلمات'),
+                style: qText(context, size: 16, weight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              FutureBuilder<VerseMeanings>(
+                future: _meanings,
+                builder: (context, snapshot) => snapshot.hasData
+                    ? Column(
+                        children: [
+                          if (snapshot.data!.entries.isEmpty)
+                            Text(
+                              context.quranLabel(
+                                'لا توجد كلمات غريبة مشروحة لهذه الآية في المصدر',
+                              ),
+                              style: qText(context, size: 12),
+                            ),
+                          for (final e in snapshot.data!.entries.take(2))
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    flex: 2,
+                                    child: Text(
+                                      e.word,
+                                      textDirection: TextDirection.rtl,
+                                      style: const TextStyle(
+                                        fontFamily: 'AmiriQuran',
+                                        fontSize: 19,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    flex: 5,
+                                    child: Text(
+                                      e.meaning,
+                                      textDirection: contentTextDirection(
+                                        e.meaning,
+                                      ),
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: qText(context, size: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      )
+                    : snapshot.hasError
+                    ? Text(
+                        context.quranLabel(
+                          'المعاني غير محمّلة؛ افتح التفاصيل لإعادة المحاولة',
+                        ),
+                        style: qText(context, size: 12),
+                      )
+                    : AppLoadingSkeleton(
+                        label: context.quranLabel('جارٍ تحميل المعاني'),
+                        page: false,
+                        lines: 2,
+                      ),
+              ),
+              if (LocalizationScope.maybeOf(context)?.showSourceNames == true)
+                Text(
+                  context.quranLabel('المصدر: السراج • QuranEnc'),
+                  style: qText(context, size: 10, color: qAccent(context)),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _QuranExplanationState extends State<QuranExplanation> {
@@ -201,7 +247,7 @@ class _QuranExplanationState extends State<QuranExplanation> {
   }
 
   void _load() {
-    request = !meanings && _contentLocale != 'ar'
+    request = _contentLocale != 'ar'
         ? Future<Object>.value('bundled-tafsir')
         : meanings
         ? widget.controller.content.meanings(verse.key)
@@ -375,14 +421,21 @@ class _QuranExplanationState extends State<QuranExplanation> {
                   alignment: Alignment.centerRight,
                   child: Text(
                     context.quranLabel(
-                      'معاني الكلمات • السراج في بيان غريب القرآن',
+                      LocalizationScope.maybeOf(context)?.showSourceNames ==
+                              true
+                          ? 'معاني الكلمات • السراج في بيان غريب القرآن'
+                          : 'معاني الكلمات',
                     ),
                     style: qText(context, size: 15, weight: FontWeight.w800),
                   ),
                 ),
               const SizedBox(height: 12),
-              if (!meanings && _contentLocale != 'ar')
-                QCard(child: BundledTafsirBody(verseKey: verse.key))
+              if (_contentLocale != 'ar')
+                QCard(
+                  child: meanings
+                      ? Text(context.tr('quran.wordMeaningsUnavailable'))
+                      : BundledTafsirBody(verseKey: verse.key),
+                )
               else
                 FutureBuilder<Object>(
                   future: request,
@@ -439,7 +492,12 @@ class _QuranExplanationState extends State<QuranExplanation> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    text.title,
+                                    LocalizationScope.maybeOf(
+                                              context,
+                                            )?.showSourceNames ==
+                                            true
+                                        ? text.title
+                                        : context.quranLabel('التفسير'),
                                     style: qText(
                                       context,
                                       size: 18,
@@ -462,7 +520,7 @@ class _QuranExplanationState extends State<QuranExplanation> {
                                 ),
                               ),
                             const SizedBox(height: 14),
-                            SelectableText(
+                            Text(
                               text.text,
                               textDirection: contentTextDirection(text.text),
                               style: TextStyle(
@@ -476,17 +534,21 @@ class _QuranExplanationState extends State<QuranExplanation> {
                               ),
                             ),
                             const SizedBox(height: 14),
-                            Text(
-                              context.tr(
-                                'quran.tafsirSource',
-                                args: {'title': text.title},
+                            if (LocalizationScope.maybeOf(
+                                  context,
+                                )?.showSourceNames ==
+                                true)
+                              Text(
+                                context.tr(
+                                  'quran.tafsirSource',
+                                  args: {'title': text.title},
+                                ),
+                                style: qText(
+                                  context,
+                                  size: 10,
+                                  color: AppPalette.of(context).muted,
+                                ),
                               ),
-                              style: qText(
-                                context,
-                                size: 10,
-                                color: AppPalette.of(context).muted,
-                              ),
-                            ),
                           ],
                         ),
                       );
@@ -547,7 +609,7 @@ class _QuranExplanationState extends State<QuranExplanation> {
                                     ),
                                   const SizedBox(width: 10),
                                   Expanded(
-                                    child: SelectableText(
+                                    child: Text(
                                       entry.meaning,
                                       textDirection: contentTextDirection(
                                         entry.meaning,
@@ -621,9 +683,13 @@ class _QuranExplanationState extends State<QuranExplanation> {
                               ),
                             ),
                           ),
-                        if (data.footnotes?.isNotEmpty == true)
+                        if (LocalizationScope.maybeOf(
+                                  context,
+                                )?.showTranslationFootnotes ==
+                                true &&
+                            data.footnotes?.isNotEmpty == true)
                           QCard(
-                            child: SelectableText(
+                            child: Text(
                               data.footnotes!,
                               textDirection: contentTextDirection(
                                 data.footnotes!,
@@ -631,16 +697,20 @@ class _QuranExplanationState extends State<QuranExplanation> {
                               style: qText(context, size: 12),
                             ),
                           ),
-                        Text(
-                          context.quranLabel(
-                            'المصدر: السراج في بيان غريب القرآن • QuranEnc.com\nتُعرض المعاني التي أوردها المصدر لهذه الآية.',
+                        if (LocalizationScope.maybeOf(
+                              context,
+                            )?.showSourceNames ==
+                            true)
+                          Text(
+                            context.quranLabel(
+                              'المصدر: السراج في بيان غريب القرآن • QuranEnc.com\nتُعرض المعاني التي أوردها المصدر لهذه الآية.',
+                            ),
+                            style: qText(
+                              context,
+                              size: 10,
+                              color: AppPalette.of(context).muted,
+                            ),
                           ),
-                          style: qText(
-                            context,
-                            size: 10,
-                            color: AppPalette.of(context).muted,
-                          ),
-                        ),
                       ],
                     );
                   },

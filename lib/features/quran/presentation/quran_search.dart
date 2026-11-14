@@ -629,14 +629,18 @@ class _QuranSearchPageState extends State<QuranSearchPage> {
                                   ),
                                 ),
                                 if (type != 0)
-                                  Text(
-                                    contentMatches[verse.key]?.source ?? '',
-                                    style: qText(
-                                      context,
-                                      size: 10,
-                                      color: qAccent(context),
+                                  if (LocalizationScope.maybeOf(
+                                        context,
+                                      )?.showSourceNames ==
+                                      true)
+                                    Text(
+                                      contentMatches[verse.key]?.source ?? '',
+                                      style: qText(
+                                        context,
+                                        size: 10,
+                                        color: qAccent(context),
+                                      ),
                                     ),
-                                  ),
                                 Text(
                                   context.tr(
                                     'search.location',

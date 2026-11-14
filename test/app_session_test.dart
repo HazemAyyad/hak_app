@@ -27,6 +27,7 @@ void main() {
   var permissions = <String>['admin.enter', 'translations.edit'];
   var rejectContentPublish = false;
   var sourceLinks = false;
+  var sourceNames = false, translationFootnotes = false;
   var settingsRevision = 0;
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -40,6 +41,8 @@ void main() {
     permissions = ['admin.enter', 'translations.edit'];
     rejectContentPublish = false;
     sourceLinks = false;
+    sourceNames = false;
+    translationFootnotes = false;
     settingsRevision = 0;
     final personal = Dio(BaseOptions(baseUrl: 'https://backend.test/api/v1'))
       ..httpClientAdapter = StubHttp(
@@ -133,12 +136,23 @@ void main() {
         } else if (request.path == '/admin/settings') {
           if (request.method == 'PUT') {
             expect((request.data as Map)['revision'], settingsRevision);
-            sourceLinks =
-                (request.data as Map)['show_translation_source_links'] == true;
+            final update = request.data as Map;
+            if (update.containsKey('show_translation_source_links')) {
+              sourceLinks = update['show_translation_source_links'] == true;
+            }
+            if (update.containsKey('show_translation_source_names')) {
+              sourceNames = update['show_translation_source_names'] == true;
+            }
+            if (update.containsKey('show_translation_footnotes')) {
+              translationFootnotes =
+                  update['show_translation_footnotes'] == true;
+            }
             settingsRevision++;
           }
           data = {
             'show_translation_source_links': sourceLinks,
+            'show_translation_source_names': sourceNames,
+            'show_translation_footnotes': translationFootnotes,
             'revision': settingsRevision,
           };
         } else if (request.path == '/admin/languages') {
@@ -189,6 +203,19 @@ void main() {
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(sourceLinks, false);
+      expect(localization.showSourceLinks, false);
+      final names = find.byKey(const ValueKey('admin-show-source-names'));
+      final footnotes = find.byKey(
+        const ValueKey('admin-show-translation-footnotes'),
+      );
+      await tester.tap(names);
+      await tester.pumpAndSettle();
+      expect(localization.showSourceNames, true);
+      expect(localization.showTranslationFootnotes, false);
+      await tester.tap(footnotes);
+      await tester.pumpAndSettle();
+      expect(localization.showSourceNames, true);
+      expect(localization.showTranslationFootnotes, true);
       expect(localization.showSourceLinks, false);
       deny = true;
       await tester.tap(toggle);

@@ -75,10 +75,12 @@ class PublishedHadithRecord extends StatelessWidget {
             ),
           ],
         ),
-        Text(
-          'HadeethEnc.com — v${source['version']}',
-          style: Theme.of(context).textTheme.labelLarge,
-        ),
+        if (reviewMode ||
+            LocalizationScope.maybeOf(context)?.showSourceNames == true)
+          Text(
+            'HadeethEnc.com — v${source['version']}',
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
         Text(context.tr('hadith.editionNotice')),
         if (reviewMode ||
             LocalizationScope.maybeOf(context)?.showSourceLinks == true)
@@ -110,20 +112,22 @@ class PublishedHadithRecord extends StatelessWidget {
               ),
             ],
           ),
-        ExpansionTile(
-          key: PageStorageKey(
-            'published-hadith/${record['lang']}/${record['id']}/${source['version']}/document',
-          ),
-          tilePadding: EdgeInsets.zero,
-          title: Text(context.tr('hadith.document')),
-          children: [
-            SelectableText(
-              key: const PageStorageKey('publisher-document-text-scroll'),
-              source['document'] as String,
-              textDirection: TextDirection.ltr,
+        if (reviewMode ||
+            LocalizationScope.maybeOf(context)?.showSourceLinks == true)
+          ExpansionTile(
+            key: PageStorageKey(
+              'published-hadith/${record['lang']}/${record['id']}/${source['version']}/document',
             ),
-          ],
-        ),
+            tilePadding: EdgeInsets.zero,
+            title: Text(context.tr('hadith.document')),
+            children: [
+              SelectableText(
+                key: const PageStorageKey('publisher-document-text-scroll'),
+                source['document'] as String,
+                textDirection: TextDirection.ltr,
+              ),
+            ],
+          ),
       ],
     ),
   );

@@ -220,21 +220,33 @@ class PresentedSourceText extends StatelessWidget {
 }
 
 class PresentedSourceFooter extends StatelessWidget {
-  const PresentedSourceFooter(this.content, {super.key});
+  const PresentedSourceFooter(
+    this.content, {
+    super.key,
+    this.selectable = true,
+  });
   final PresentedSourceContent content;
+  final bool selectable;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final (index, row) in content.records.indexed)
-        if ((row['footnotes'] as String? ?? '').trim().isNotEmpty)
+        if (LocalizationScope.maybeOf(context)?.showTranslationFootnotes ==
+                true &&
+            (row['footnotes'] as String? ?? '').trim().isNotEmpty)
           ExpansionTile(
             key: PageStorageKey(
               'inline/${content.locale}/${content.kind}/$index/${row['original_sha256'] ?? row['title']}/footnotes',
             ),
             tilePadding: EdgeInsets.zero,
             title: Text(context.tr('source.footnotes')),
-            children: [PublishedTranslationText(row['footnotes'] as String)],
+            children: [
+              PublishedTranslationText(
+                row['footnotes'] as String,
+                selectable: selectable,
+              ),
+            ],
           ),
       for (final row in content.records)
         if (((row['fields'] as Map?)?['grade'] as String? ?? '').isNotEmpty)
@@ -242,13 +254,14 @@ class PresentedSourceFooter extends StatelessWidget {
             '${context.tr('hadith.grade')}: ${plainSourceText((row['fields'] as Map)['grade'] as String)}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
-      for (final metadata in content.sources)
-        Text(
-          PresentedSourceContent.sourceTitle(metadata),
-          textDirection: contentTextDirection(content.sourceName),
-          style: Theme.of(context).textTheme.bodySmall,
-          textAlign: TextAlign.center,
-        ),
+      if (LocalizationScope.maybeOf(context)?.showSourceNames == true)
+        for (final metadata in content.sources)
+          Text(
+            PresentedSourceContent.sourceTitle(metadata),
+            textDirection: contentTextDirection(content.sourceName),
+            style: Theme.of(context).textTheme.bodySmall,
+            textAlign: TextAlign.center,
+          ),
       if (LocalizationScope.maybeOf(context)?.showSourceLinks == true)
         Align(
           alignment: AlignmentDirectional.centerEnd,
@@ -420,19 +433,25 @@ class VerseMeaningBody extends StatelessWidget {
         const SizedBox(height: 8),
         PresentedSourceText(
           content,
+          selectable: false,
           style: const TextStyle(fontSize: 16, height: 1.7),
         ),
-        PresentedSourceFooter(content),
+        PresentedSourceFooter(content, selectable: false),
       ],
     ),
   );
 }
 
 class BundledTafsirBody extends StatelessWidget {
-  const BundledTafsirBody({super.key, this.verseKey, this.chapter})
-    : assert((verseKey == null) != (chapter == null));
+  const BundledTafsirBody({
+    super.key,
+    this.verseKey,
+    this.chapter,
+    this.preview = false,
+  }) : assert((verseKey == null) != (chapter == null));
   final String? verseKey;
   final int? chapter;
+  final bool preview;
   @override
   Widget build(BuildContext context) {
     final locale = LocalizationScope.maybeOf(context)?.contentCode ?? 'ar';
@@ -491,10 +510,19 @@ class BundledTafsirBody extends StatelessWidget {
               ),
             ] else if (rows.isEmpty)
               Text(context.tr('content.missing'))
+            else if (preview)
+              Text(
+                content.preview,
+                textDirection: contentTextDirection(content.preview),
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+              )
             else
-              PresentedSourceText(content),
-            const SizedBox(height: 8),
-            PresentedSourceFooter(content),
+              PresentedSourceText(content, selectable: false),
+            if (!preview) ...[
+              const SizedBox(height: 8),
+              PresentedSourceFooter(content, selectable: false),
+            ],
           ],
         );
       },
