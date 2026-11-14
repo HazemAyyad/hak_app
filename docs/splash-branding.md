@@ -3,8 +3,20 @@
 The splash uses `assets/branding/haq_splash_logo.png`, a transparent foreground
 extracted from the supplied `شعار التطبيق.png` with the built-in ImageGen tool.
 The white strokes were changed to navy for the existing ivory splash background.
-The launcher icon keeps its blue tile. Android and iOS launch images use the same
-transparent splash artwork; iOS launch images are resized to 160/320/480 pixels.
+The Android adaptive launcher icon uses `haq_logo_light.png` as a transparent
+foreground over the navy `#102A43` background. The 16% foreground inset keeps the
+mark inside launcher masks without nesting a rounded blue tile inside another
+icon. `haq_app_icon.png` remains the legacy launcher artwork; iOS keeps its opaque
+navy-backed icon. Regenerate the native resources after changing the configuration.
+
+Android's native launch window now shows only the ivory `#FFFCF7` background,
+matching the Flutter splash. Android 12+ explicitly uses the transparent vector
+`drawable/haq_launch_empty.xml` instead of falling back to the launcher icon.
+Both normal and night launch themes use this resource. Earlier Android versions
+use background-only `launch_background.xml` resources. The native startup phase
+still exists, but the static logo no longer appears before the Rive splash.
+The current change has not yet been checked on a connected phone.
+iOS launch images retain the transparent artwork resized to 160/320/480 pixels.
 The splash plays `assets/animations/haq_splash.riv` with the Rive runtime. Its
 source is `tool/haq_splash_rive/scene.rml`: the transparent mark gently fades in,
 rises 12 points and settles without bouncing. A warm radial glow and seven
@@ -19,7 +31,7 @@ comma, without changing translations. The entrance finishes at 2500ms. Reduced
 motion and loading failure show the static logo and whole tagline immediately.
 Startup remains bounded if the renderer cannot load.
 
-Android 12+ uses `drawable-nodpi/haq_launch_logo_android12.png`: a 1152px
+Previously, Android 12+ used `drawable-nodpi/haq_launch_logo_android12.png`: a 1152px
 transparent canvas with the 640px source centered inside it, so the whole mark
 stays inside the system's circular mask. Padding is baked into the PNG because
 an XML layer-list still clipped the bitmap on the connected device.
@@ -30,6 +42,7 @@ Xiaomi 2201117SI device with a recorded cold start through to the home screen.
 The debug APK was installed as an update, preserving app data.
 The later dawn/rays/light-sweep revision was verified in Flutter captures and
 startup tests; the phone was disconnected during that revision's validation.
+The old padded PNG is retained but is no longer referenced by the launch themes.
 
 The adhan preview and native Android adhan/reminder activity use
 `assets/branding/haq_logo_light.png` directly on the dark photo, without a tile

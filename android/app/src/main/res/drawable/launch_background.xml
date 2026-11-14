@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
+<!-- Match Flutter's splash without displaying the logo a second time. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/haq_launch_background" />
-
-    <item android:gravity="center" android:width="160dp" android:height="160dp">
-        <bitmap android:gravity="fill" android:src="@drawable/haq_launch_logo" />
-    </item>
 </layer-list>

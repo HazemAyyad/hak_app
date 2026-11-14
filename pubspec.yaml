@@ -161,7 +161,9 @@ flutter_launcher_icons:
   image_path: assets/branding/haq_app_icon.png
   image_path_ios: assets/branding/haq_app_icon_ios.png
   adaptive_icon_background: "#102A43"
-  adaptive_icon_foreground: assets/branding/haq_app_icon.png
+  # Use only the transparent mark; Android supplies the outer icon shape.
+  adaptive_icon_foreground: assets/branding/haq_logo_light.png
+  adaptive_icon_foreground_inset: 16
   remove_alpha_ios: true
   background_color_ios: "#102A43"
 
