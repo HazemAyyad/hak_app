@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep existing names for native callers and audio_service configuration,
+         with one shared Haq mark for every status-bar notification. -->
+    <item name="ic_haq_next_prayer" type="drawable">@drawable/ic_haq_reminder</item>
+    <item name="ic_quran_notification" type="drawable">@drawable/ic_haq_reminder</item>
+</resources>

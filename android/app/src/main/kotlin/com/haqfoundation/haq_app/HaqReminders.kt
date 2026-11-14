@@ -5,6 +5,7 @@ import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -68,13 +69,15 @@ object HaqReminders {
     fun channels(c: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val manager = c.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel("haq_reminders_sound", HaqReminders.ui(c, "native.channel.reminders", "تذكيرات حق"), NotificationManager.IMPORTANCE_DEFAULT))
+        // High importance permits a heads-up banner. Existing channel choices
+        // remain controlled by Android's notification settings after an update.
+        manager.createNotificationChannel(NotificationChannel("haq_reminders_sound", HaqReminders.ui(c, "native.channel.reminders", "تذكيرات حق"), NotificationManager.IMPORTANCE_HIGH))
         manager.createNotificationChannel(NotificationChannel("haq_reminders_silent", HaqReminders.ui(c, "native.channel.silent", "تذكيرات حق الصامتة"), NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
         manager.createNotificationChannel(NotificationChannel("haq_overlay", HaqReminders.ui(c, "native.channel.overlay", "التنبيه العائم"), NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null) })
-        manager.createNotificationChannel(NotificationChannel("haq_prayer_vibration", HaqReminders.ui(c, "native.channel.vibration", "تنبيه الصلاة بالاهتزاز"), NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 350, 150, 350) })
+        manager.createNotificationChannel(NotificationChannel("haq_prayer_vibration", HaqReminders.ui(c, "native.channel.vibration", "تنبيه الصلاة بالاهتزاز"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 350, 150, 350) })
         manager.createNotificationChannel(NotificationChannel("haq_adhan_playback", HaqReminders.ui(c, "native.channel.adhan", "الأذان"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
         manager.createNotificationChannel(NotificationChannel("haq_dhikr_alarm", HaqReminders.ui(c, "native.channel.dhikr", "منبّه أذكار الصباح والمساء والنوم"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
-        manager.createNotificationChannel(NotificationChannel("haq_community_push", HaqReminders.ui(c, "native.channel.community", "رسائل حق العامة"), NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(false) })
+        manager.createNotificationChannel(NotificationChannel("haq_community_push", HaqReminders.ui(c, "native.channel.community", "رسائل حق العامة"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
     }
     fun status(c: Context): Map<String, Any> {
         channels(c)
@@ -280,6 +283,11 @@ object HaqReminders {
         prefs(c).edit().putInt("index", (index + 1) % items.length()).apply()
         return items.getString(index)
     }
+    fun brand(c: Context, builder: Notification.Builder): Notification.Builder = builder
+        .setSmallIcon(R.drawable.ic_haq_reminder)
+        .setLargeIcon(BitmapFactory.decodeResource(c.resources, R.drawable.haq_launch_logo))
+        .setColor(0xFF2A8C82.toInt())
+
     fun show(c: Context, job: JSONObject) {
         if (!allowed(c)) return
         val p = plan(c); val body = body(c, job)
@@ -288,12 +296,13 @@ object HaqReminders {
         val sound = (job.has("alertMode") || p.optBoolean("sound", true)) && mode !in listOf("vibration", "silent") && (mode != "dhikr" || job.optInt("volume", 100) > 0)
         val channelId = if (mode == "vibration") "haq_prayer_vibration" else if (sound) "haq_reminders_sound" else "haq_reminders_silent"
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, channelId) else Notification.Builder(c)
-        builder.setSmallIcon(R.drawable.ic_haq_reminder).setContentTitle(job.getString("title")).setContentText(body)
+        brand(c, builder).setContentTitle(job.getString("title")).setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(open(c, job.getString("route"), p.optString("scope")))
             .addAction(Notification.Action.Builder(null, ui(c, "native.snoozeMinutes", "تأجيل {count} د", "count" to p.optInt("snooze", 10)), pending(c, job.getString("id"), "snooze")).build())
         if (Build.VERSION.SDK_INT < 26) {
+            builder.setPriority(if (sound || mode == "vibration") Notification.PRIORITY_HIGH else Notification.PRIORITY_LOW)
             if (sound) builder.setDefaults(Notification.DEFAULT_SOUND)
             else if (mode == "vibration") builder.setVibrate(longArrayOf(0, 350, 150, 350))
         }
@@ -304,10 +313,13 @@ object HaqReminders {
         channels(c)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c,
             if (sound) "haq_reminders_sound" else "haq_reminders_silent") else Notification.Builder(c)
-        builder.setSmallIcon(R.drawable.ic_haq_reminder).setContentTitle(HaqReminders.ui(c, "native.communityTitle", "رسائل حق"))
+        brand(c, builder).setContentTitle(HaqReminders.ui(c, "native.communityTitle", "رسائل حق"))
             .setContentText(HaqReminders.ui(c, "native.communityBody", "وصل محتوى جديد إلى رسائل حق")).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open(c, "messages", scope))
-        if (Build.VERSION.SDK_INT < 26 && sound) builder.setDefaults(Notification.DEFAULT_SOUND)
+        if (Build.VERSION.SDK_INT < 26) {
+            builder.setPriority(if (sound) Notification.PRIORITY_HIGH else Notification.PRIORITY_LOW)
+            if (sound) builder.setDefaults(Notification.DEFAULT_SOUND)
+        }
         c.getSystemService(NotificationManager::class.java).notify("$ROOT:community", 0, builder.build())
         return true
     }
@@ -572,7 +584,7 @@ class HaqAdhanService : Service(), SensorEventListener {
         val stop = PendingIntent.getService(this, ID, Intent(this, HaqAdhanService::class.java).setAction("stop"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, if (dhikr != null) "haq_dhikr_alarm" else "haq_adhan_playback") else Notification.Builder(this)
-        builder.setSmallIcon(R.drawable.ic_haq_reminder).setContentTitle(job.optString("title"))
+        HaqReminders.brand(this, builder).setContentTitle(job.optString("title"))
             .setContentText(if (stopOnFlip) HaqReminders.ui(this@HaqAdhanService, "native.stopHint", "المس للإيقاف، أو اقلب الهاتف على وجهه")
                 else HaqReminders.ui(this@HaqAdhanService, "native.stopAdhan", "إيقاف الأذان"))
             .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC)
