@@ -19,6 +19,8 @@ import 'package:haq_app/features/religious_activity/data/activity_controller.dar
 import 'package:haq_app/features/religious_activity/data/activity_models.dart';
 import 'package:haq_app/features/religious_activity/data/activity_store.dart';
 import 'package:haq_app/features/settings/data/reminder_controller.dart';
+import 'package:haq_app/features/settings/presentation/dhikr_sounds_page.dart';
+import 'package:haq_app/features/prayer/data/adhan_library.dart';
 import 'package:haq_app/settings_pages.dart';
 import 'package:haq_app/navigation/app_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -94,6 +96,16 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           calls.add(call);
+          if (call.method == 'dhikrSoundLibrary') {
+            return [
+              {
+                'id': 'dhikr-aaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                'name': 'تسجيلي الخاص',
+              },
+            ];
+          }
+          if (call.method == 'dhikrSoundPreview') return 'C:/test/selected.mp3';
+          if (call.method == 'removeDhikrSound') return true;
           if (call.method == 'status') {
             return {
               'platform': 'android',
@@ -132,6 +144,7 @@ void main() {
     bool dark = false,
     double scale = 1.3,
     bool root = false,
+    Widget? home,
     AppLocalization? localization,
   }) async {
     Widget localized(Widget child) => localization == null
@@ -163,13 +176,15 @@ void main() {
                 ).copyWith(textScaler: TextScaler.linear(visualScale(scale))),
                 child: child!,
               ),
-              home: root
-                  ? SettingsPage(reminders: c)
-                  : SettingsDetailPage(
-                      key: ValueKey('${kind.name}.$dark'),
-                      kind: kind,
-                      reminders: c,
-                    ),
+              home:
+                  home ??
+                  (root
+                      ? SettingsPage(reminders: c)
+                      : SettingsDetailPage(
+                          key: ValueKey('${kind.name}.$dark'),
+                          kind: kind,
+                          reminders: c,
+                        )),
             ),
           ),
         ),
@@ -341,6 +356,43 @@ void main() {
     },
   );
   testWidgets(
+    'dhikr sound selection shows the current recording, previews it and stops on account change',
+    (tester) async {
+      final audio = _DhikrPreview();
+      await pump(
+        tester,
+        SettingKind.reminders,
+        scale: 1,
+        home: DhikrSoundsPage(controller: c, kind: 'morning', audio: audio),
+      );
+      expect(find.text('الصوت الحالي: نداء حق الافتراضي'), findsOneWidget);
+      await tap(tester, 'نغمة خفيفة');
+      expect(c.settings.text('morning.sound', 'default'), 'light');
+      expect(c.settings.text('evening.sound', 'default'), 'default');
+      await tap(tester, 'تسجيلي الخاص');
+      expect(find.text('الصوت الحالي: تسجيلي الخاص'), findsOneWidget);
+      await capture(tester, 'p27-dhikr-sound-library');
+      await tester.tap(find.widgetWithText(TextButton, 'معاينة الصوت').first);
+      await settle(tester);
+      expect(audio.uri, Uri.file('C:/test/selected.mp3'));
+      expect(find.text('إيقاف المعاينة'), findsOneWidget);
+      expect(
+        (calls.lastWhere((c) => c.method == 'dhikrSoundPreview').arguments
+            as Map)['id'],
+        c.settings.text('morning.sound', 'default'),
+      );
+      quran.account.profile = {'id': 42};
+      activity.changed(activity.scope);
+      await settle(tester);
+      expect(audio.stopped, true);
+      expect(
+        find.text('تغيّر الحساب. ارجع إلى إعدادات الحساب الحالي.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
     'large content picker selects all, searches Arabic, cancels and commits explicitly',
     (tester) async {
       await pump(tester, SettingKind.notifications, scale: 1);
@@ -391,8 +443,23 @@ void main() {
       await settle(tester);
       expect(find.text('مظهر الذكر العائم'), findsOneWidget);
       expect(find.text('لون الخلفية'), findsNothing);
+      await capture(tester, 'p26-floating-settings');
       await tap(tester, 'مظهر الذكر العائم');
       expect(find.text('لون الخلفية'), findsOneWidget);
+      await tap(tester, 'موضع التنبيه العائم');
+      await tester.tap(find.text('وسط الشاشة'));
+      await settle(tester);
+      expect(c.settings.text('position', 'top'), 'center');
+      await tap(tester, 'إخفاء الذكر تلقائياً');
+      await tester.tap(find.text('بالضغط فقط'));
+      await settle(tester);
+      expect(c.settings.number('hide', -1), 0);
+      await tap(tester, 'مظهر الذكر العائم');
+      await tap(tester, 'الصوت والتفاعل');
+      expect(find.text('التأجيل السريع'), findsNothing);
+      await tap(tester, 'الصوت والتفاعل');
+      await tap(tester, 'مظهر الذكر العائم');
+      await capture(tester, 'p26-floating-appearance');
       await tap(tester, 'خيارات إشعار التشغيل في الجهاز');
       expect(
         calls.any((call) => call.method == 'overlayNotificationSettings'),
@@ -473,7 +540,7 @@ void main() {
           await capture(tester, '${kind.name}-${dark ? 'dark' : 'light'}');
           for (var i = 0; i < 22; i++) {
             await tester.drag(
-              find.byType(CustomScrollView),
+              find.byType(Scrollable).first,
               const Offset(0, -550),
             );
             await tester.pumpAndSettle();
@@ -504,4 +571,28 @@ void main() {
       },
     );
   }
+}
+
+class _DhikrPreview implements AdhanPreviewAudio {
+  Uri? uri;
+  bool stopped = false;
+  Completer<void>? completion;
+  @override
+  Future<void> play(Uri value) async {
+    uri = value;
+    stopped = false;
+    completion = Completer<void>();
+    await completion!.future;
+  }
+
+  @override
+  Future<void> stop() async {
+    stopped = true;
+    final pending = completion;
+    completion = null;
+    if (pending != null && !pending.isCompleted) pending.complete();
+  }
+
+  @override
+  Future<void> dispose() => stop();
 }

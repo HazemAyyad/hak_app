@@ -116,12 +116,15 @@ class AppSession extends ChangeNotifier {
     String path, {
     String? token,
     Object? data,
+    Duration? timeout,
   }) async {
     final response = await dio.request<Map<String, dynamic>>(
       path,
       data: data,
       options: Options(
         method: method,
+        receiveTimeout: timeout,
+        sendTimeout: timeout,
         headers: {if (token != null) 'Authorization': 'Bearer $token'},
       ),
     );
@@ -274,6 +277,7 @@ class AppSession extends ChangeNotifier {
     String method,
     String path, {
     Object? data,
+    Duration? timeout,
   }) async {
     if (!admin || _token == null) {
       throw StateError('No verified administration session');
@@ -306,6 +310,7 @@ class AppSession extends ChangeNotifier {
         '/admin/$path',
         token: _adminToken,
         data: data,
+        timeout: timeout,
       );
       if (_disposed || generation != _generation || token != _token) {
         throw StateError('Session changed');

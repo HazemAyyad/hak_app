@@ -178,5 +178,14 @@ fun main() {
     check(!HaqDhikrRules.stopOnKey(true, android.view.KeyEvent.KEYCODE_POWER))
     check(HaqDhikrRules.stopOnKey(true, android.view.KeyEvent.KEYCODE_VOLUME_DOWN))
     check(HaqDhikrRules.stopOnKey(false, android.view.KeyEvent.KEYCODE_POWER))
-    println("148 native checks passed (prayer location sources and freshness, interface messages, playback retention, scheduling, daily occurrences, audio identifiers, ordered Hisn playlists, queue completion, screen-off playback, and face-down detection). No app built or run.")
+    val personalSound = "dhikr-" + java.security.MessageDigest.getInstance("SHA-256").digest("guest".toByteArray()).joinToString("") { "%02x".format(it) }.take(16) + "-0123456789abcdef0123456789abcdef"
+    check(HaqDhikrSounds.customId("guest", personalSound))
+    check(!HaqDhikrSounds.customId("account.42", personalSound))
+    check(!HaqDhikrSounds.customId("guest", "../../sound.mp3"))
+    check(HaqDhikrSounds.asset("morning", "default") == "assets/prayer/reminders/dhikr-morning.mp3")
+    check(HaqDhikrSounds.asset("sleep", "light") == "assets/prayer/reminders/pn-general/light.wav")
+    check(HaqDhikrSounds.asset("evening", "knock") == "assets/prayer/reminders/pn-general/knock.wav")
+    check(HaqDhikrSounds.asset("../morning", "default") == null)
+    check(HaqDhikrSounds.asset("morning", "../sound") == null)
+    println("156 native checks passed (including personal dhikr sound ownership and bundled sound selection). No app built or run.")
 }

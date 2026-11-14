@@ -278,6 +278,23 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
           value: AppSettings.clockLabel(_settings!.time(entry.key)),
           onTap: () => _time(entry.key, entry.value),
         ),
+        if (widget.reminders?.device.platform == 'android')
+          _SettingsTile(
+            icon: Icons.library_music_outlined,
+            title: context.tr(
+              'settings.dhikrSound.for',
+              args: {'name': context.settingsLabel(entry.value)},
+            ),
+            subtitle: context.tr('settings.dhikrSound.manage'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => DhikrSoundsPage(
+                  controller: widget.reminders!,
+                  kind: entry.key,
+                ),
+              ),
+            ),
+          ),
       ],
       _NoticeBox(
         context.settingsLabel('أذكار ما بعد الصلاة'),
@@ -551,6 +568,10 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
                     },
                     'top',
                   ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(context.tr('settings.overlayTapToDismiss')),
+                  ),
                   _numberChoice(
                     'hide',
                     context.settingsLabel('إخفاء الذكر تلقائياً'),
@@ -654,15 +675,16 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
                     ),
                     Icons.record_voice_over_outlined,
                   ),
-                _numberChoice(
-                  'snooze',
-                  context.settingsLabel('التأجيل السريع'),
-                  {
-                    for (final v in AppSettings.snoozes)
-                      v: _settingDuration(context, 'minutes', v),
-                  },
-                  10,
-                ),
+                if (!overlay)
+                  _numberChoice(
+                    'snooze',
+                    context.settingsLabel('التأجيل السريع'),
+                    {
+                      for (final v in AppSettings.snoozes)
+                        v: _settingDuration(context, 'minutes', v),
+                    },
+                    10,
+                  ),
                 if (c != null)
                   OutlinedButton.icon(
                     onPressed: c.device.allowed

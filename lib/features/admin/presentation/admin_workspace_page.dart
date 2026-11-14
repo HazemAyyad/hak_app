@@ -7,6 +7,7 @@ import '../../../app_appearance.dart';
 import '../../account/data/app_session.dart';
 import 'admin_page.dart';
 import 'admin_media_preview.dart';
+import 'admin_audio_import_page.dart';
 
 const workspaceSections = <String, (String, IconData, String)>{
   'messages': ('رسائل حق', Icons.mail_outline, 'publications.manage'),
@@ -795,6 +796,30 @@ class AdminWorkspaceEditor extends StatefulWidget {
 }
 
 class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
+  int _audioImportRevision = 0;
+  Future<void> _importAudio() async {
+    final values = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (_) => AdminAudioImportPage(
+          session: widget.session,
+          initialType: _values['type'] as String?,
+        ),
+      ),
+    );
+    if (!mounted || values == null) return;
+    setState(() {
+      _values.addAll(values);
+      _audioImportRevision++;
+      for (final entry in values.entries) {
+        final controller = _controllers[entry.key];
+        if (controller != null && entry.value is String) {
+          controller.text = entry.value as String;
+        }
+      }
+      _dirty = true;
+    });
+  }
+
   Widget _readOnlyField(Map<String, dynamic> field) {
     if (field['type'] == 'id' || field['type'] == 'media') {
       return const SizedBox.shrink();
@@ -1445,8 +1470,16 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
                   'الهدف جماعي تنظيمي. لا يمكن تغيير الذكر بعد وجود مساهمات أو تقليل الهدف عن المجموع.',
                 ),
               ),
+            if (widget.section == 'audio' &&
+                widget.metadata['can_edit'] != false)
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _importAudio,
+                icon: const Icon(Icons.library_music),
+                label: const Text('رفع ملفات أو اختيار وتنزيل من المصادر'),
+              ),
             for (final field in fields)
               Padding(
+                key: ValueKey('${field['key']}.$_audioImportRevision'),
                 padding: const EdgeInsets.only(bottom: 18),
                 child: widget.metadata['can_edit'] == false
                     ? _readOnlyField(field)

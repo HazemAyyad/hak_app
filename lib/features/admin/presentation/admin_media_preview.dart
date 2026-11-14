@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
@@ -10,15 +11,17 @@ class AdminMediaPreview extends StatefulWidget {
     required this.path,
     this.local = false,
     this.video = false,
+    this.asset = false,
   });
   final String path;
-  final bool local, video;
+  final bool local, video, asset;
   @override
   State<AdminMediaPreview> createState() => _AdminMediaPreviewState();
 }
 
 class _AdminMediaPreviewState extends State<AdminMediaPreview> {
   AudioPlayer? _audio;
+  StreamSubscription<PlayerState>? _state;
   VideoPlayerController? _video;
   bool _loading = false, _playing = false;
   String? _error;
@@ -41,7 +44,14 @@ class _AdminMediaPreviewState extends State<AdminMediaPreview> {
       } else {
         if (_audio == null) {
           _audio = AudioPlayer();
-          widget.local
+          _state = _audio!.playerStateStream.listen((state) {
+            if (mounted && state.processingState == ProcessingState.completed) {
+              setState(() => _playing = false);
+            }
+          });
+          widget.asset
+              ? await _audio!.setAsset(widget.path)
+              : widget.local
               ? await _audio!.setFilePath(widget.path)
               : await _audio!.setUrl(widget.path);
         }
@@ -49,6 +59,9 @@ class _AdminMediaPreviewState extends State<AdminMediaPreview> {
         if (_playing) {
           await _audio!.pause();
         } else {
+          if (_audio!.processingState == ProcessingState.completed) {
+            await _audio!.seek(Duration.zero);
+          }
           _audio!.play().catchError((Object e) {
             if (mounted) setState(() => _error = 'تعذّر تشغيل التسجيل');
           });
@@ -68,6 +81,7 @@ class _AdminMediaPreviewState extends State<AdminMediaPreview> {
 
   @override
   void dispose() {
+    _state?.cancel();
     _audio?.dispose();
     _video?.dispose();
     super.dispose();

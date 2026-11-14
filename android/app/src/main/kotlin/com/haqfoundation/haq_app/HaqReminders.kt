@@ -144,6 +144,7 @@ object HaqReminders {
         if (!recurring) job.put("at", at)
         if (kind in listOf("morning", "evening", "sleep")) {
             job.put("alertMode", "dhikr").put("voice", "dhikr-$kind").put("volume", if (p.optBoolean("sound", true)) 100 else 0).put("showAdhanScreen", true)
+            job.put("dhikrSound", p.optJSONObject("dhikrSounds")?.optString(kind, "default") ?: "default")
         }
         val kept = JSONArray()
         for (old in jobs(p)) {
@@ -529,15 +530,8 @@ class HaqAdhanService : Service(), SensorEventListener {
             } catch (_: Exception) { }
         }
         if (dhikr != null) {
-            audio = File(filesDir, "adhan/bundled-dhikr-v1-$dhikr.mp3")
-            try {
-                if (!audio.isFile) {
-                    audio.parentFile!!.mkdirs()
-                    val temp = File(audio.parentFile, "bundled-dhikr-v1-$dhikr.part")
-                    assets.open("flutter_assets/assets/prayer/reminders/dhikr-$dhikr.mp3").use { input -> temp.outputStream().use { input.copyTo(it) } }
-                    check(temp.renameTo(audio))
-                }
-            } catch (_: Exception) { }
+            try { audio = HaqDhikrSounds.resolve(this, p.optString("scope"), dhikr, job.optString("dhikrSound", "default")) }
+            catch (_: Exception) { HaqReminders.show(this, job); stopSelf(); return START_NOT_STICKY }
         }
         if (!audio.isFile) { HaqReminders.show(this, job); stopSelf(); return START_NOT_STICKY }
         val recordingFiles = mutableListOf(audio)
@@ -863,6 +857,7 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
     companion object { var current: HaqOverlayService? = null; private set }
     private val handler = Handler(Looper.getMainLooper())
     private var view: View? = null
+    private val hideCard = Runnable { removeCard() }
     private var speaker: TextToSpeech? = null
     private var speechReady = false
     private var queuedSpeech: String? = null
@@ -913,6 +908,7 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
         handler.post(tick)
     }
     private fun removeCard() {
+        handler.removeCallbacks(hideCard)
         view?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: Exception) {} }
         view = null; speaker?.stop(); queuedSpeech = null
     }
@@ -922,6 +918,7 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
         try {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; layoutDirection = if(HaqNativeText.rtl(p)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR; setPadding(24, 16, 24, 12)
+                setOnClickListener { removeCard() }
                 background = GradientDrawable().apply {
                     setColor(if (p.optBoolean("transparent")) Color.TRANSPARENT else p.optLong("background", 0xFF2A8C82).toInt())
                     cornerRadius = 24f; setStroke(2, p.optLong("border", 0xFFC7A45A).toInt())
@@ -929,21 +926,24 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             val message = TextView(this).apply {
                 this.text = text; textSize = p.optInt("fontSize", 20).coerceIn(12, 50).toFloat()
+                setOnClickListener { removeCard() }
                 setTextColor(p.optLong("textColor", 0xFFFFFCF7).toInt()); gravity = Gravity.CENTER
                 val asset = when (p.optString("font")) { "Tajawal" -> "Tajawal-Regular.ttf"; "Amiri" -> "AmiriQuran.ttf"; else -> "Cairo.ttf" }
                 try { typeface = Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/$asset") } catch (_: Exception) {}
             }
-            message.measure(View.MeasureSpec.makeMeasureSpec((resources.displayMetrics.widthPixels * .92).toInt() - 48, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            card.addView(ScrollView(this).apply { addView(message) }, LinearLayout.LayoutParams(-1, -2).apply {
-                height = minOf(message.measuredHeight, (resources.displayMetrics.heightPixels * .30).toInt()).coerceAtLeast(44)
-            })
-            card.addView(LinearLayout(this).apply {
-                addView(Button(this@HaqOverlayService).apply { this.text = HaqReminders.ui(this@HaqOverlayService, "native.hide", "إخفاء"); setOnClickListener { removeCard() } })
-                addView(Button(this@HaqOverlayService).apply { this.text = HaqReminders.ui(this@HaqOverlayService, "native.snooze", "تأجيل"); setOnClickListener {
-                    nextAt = SystemClock.elapsedRealtime() + p.optInt("snooze", 10) * 60000L; removeCard()
-                } })
-            })
+            // A plain wrapping label, with no scroll container. Expand first,
+            // then reduce oversized text to keep long remembrances on screen.
+            val availableHeight = (resources.displayMetrics.heightPixels * .75).toInt() - 100
+            val widthSpec = View.MeasureSpec.makeMeasureSpec((resources.displayMetrics.widthPixels * .92).toInt() - 48, View.MeasureSpec.EXACTLY)
+            val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            message.measure(widthSpec, heightSpec)
+            var fittingSize = p.optInt("fontSize", 20).coerceIn(12, 50).toFloat()
+            while (message.measuredHeight > availableHeight && fittingSize > 8f) {
+                fittingSize -= 1f
+                message.textSize = fittingSize
+                message.measure(widthSpec, heightSpec)
+            }
+            card.addView(message, LinearLayout.LayoutParams(-1, -2))
             val params = WindowManager.LayoutParams((resources.displayMetrics.widthPixels * .92).toInt(), -2,
                 if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
@@ -966,7 +966,7 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
                 animator.start()
             }
             val seconds = when (val hide = p.optInt("hide", -1)) { -1 -> (text.split(Regex("\\s+")).size * .6).toInt().coerceIn(5, 120); else -> hide }
-            if (seconds > 0) handler.postDelayed({ removeCard() }, seconds * 1000L)
+            if (seconds > 0) handler.postDelayed(hideCard, seconds * 1000L)
             if (p.optBoolean("speech")) {
                 queuedSpeech = text
                 if (speaker == null) speaker = TextToSpeech(this, this)
@@ -1016,6 +1016,18 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                     "replace" -> { HaqReminders.replace(activity, JSONObject(call.arguments as Map<*, *>)); result.success(null) }
                     "status" -> result.success(HaqReminders.status(activity) +
                         ("nextPrayerAllowed" to NextPrayerNotification.allowed(activity)))
+                    "dhikrSoundLibrary" -> result.success(HaqDhikrSounds.library(activity, call.argument<String>("scope") ?: error("scope")))
+                    "importDhikrSound" -> result.success(HaqDhikrSounds.importRecording(activity,
+                        call.argument<String>("scope") ?: error("scope"), call.argument<String>("path") ?: error("path"),
+                        call.argument<String>("name") ?: error("name")))
+                    "removeDhikrSound" -> result.success(HaqDhikrSounds.remove(activity,
+                        call.argument<String>("scope") ?: error("scope"), call.argument<String>("id") ?: error("id")))
+                    "dhikrSoundPreview" -> {
+                        val scope = call.argument<String>("scope") ?: error("scope")
+                        require(scope == HaqReminders.plan(activity).optString("scope"))
+                        result.success(HaqDhikrSounds.resolve(activity, scope, call.argument<String>("kind") ?: error("kind"),
+                            call.argument<String>("id") ?: "default").path)
+                    }
                     "schedulePrayerTest" -> result.success(HaqReminders.schedulePrayerTest(activity,
                         call.argument<String>("kind") ?: "reminderVoice",call.argument<String>("voice") ?: "alafasy",
                         call.argument<String>("variant") ?: "ar-ps",

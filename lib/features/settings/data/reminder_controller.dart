@@ -194,6 +194,10 @@ class ReminderController extends ChangeNotifier {
           'ui': messages.nativePayload,
           'jobs': plan.map((j) => j.toJson()).toList(),
           'sound': config.flag('sound'),
+          'dhikrSounds': {
+            for (final kind in ['morning', 'evening', 'sleep'])
+              kind: config.text('$kind.sound', 'default'),
+          },
           'snooze': config.number('snooze', 10),
           'startup': config.flag('startup'),
           'type': config.text('type', 'center'),

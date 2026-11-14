@@ -212,6 +212,48 @@ void main() {
     },
   );
   test(
+    'each dhikr sound persists independently without changing alarm identity or time',
+    () async {
+      await settings.set('enabled', true);
+      for (final kind in ['morning', 'evening', 'sleep']) {
+        await settings.set(kind, true);
+      }
+      final before = reminderPlan(settings, [], []);
+      await settings.set('morning.sound', 'light');
+      await settings.set(
+        'evening.sound',
+        'dhikr-0123456789abcdef-0123456789abcdef0123456789abcdef',
+      );
+      final reopened = AppSettings(prefs, 'guest');
+      final plan = reminderPlan(reopened, [], []);
+      expect(plan.map((j) => j.id), before.map((j) => j.id));
+      expect(plan.map((j) => j.minute), before.map((j) => j.minute));
+      expect(
+        plan
+            .singleWhere((j) => j.voice == 'dhikr-morning')
+            .toJson()['dhikrSound'],
+        'light',
+      );
+      expect(
+        plan.singleWhere((j) => j.voice == 'dhikr-evening').dhikrSound,
+        startsWith('dhikr-'),
+      );
+      expect(
+        plan.singleWhere((j) => j.voice == 'dhikr-sleep').dhikrSound,
+        'default',
+      );
+      expect(
+        () => AppSettings.validate('morning.sound', '../file.mp3'),
+        throwsArgumentError,
+      );
+      expect(
+        () => AppSettings.validate('friday.sound', 'light'),
+        throwsArgumentError,
+      );
+      reopened.dispose();
+    },
+  );
+  test(
     'khatma schedule expires, archives and completes by cycle, and can be cancelled',
     () async {
       await settings.set('enabled', true);

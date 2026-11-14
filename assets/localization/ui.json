@@ -15848,5 +15848,105 @@
     "ar": "تعذّر إضافة التسجيل. اختر ملف MP3 صالحًا لا يتجاوز 20 ميغابايت.",
     "en": "Unable to add the recording. Choose a valid MP3 file up to 20 MB.",
     "tr": "Kayıt eklenemedi. En fazla 20 MB boyutunda geçerli bir MP3 dosyası seçin."
+  },
+  "settings.dhikrSound.download": {
+    "ar": "تنزيل واختيار",
+    "en": "Download and select",
+    "tr": "İndir ve seç"
+  },
+  "settings.dhikrSound.title": {
+    "tr": "Zikir hatırlatma sesleri",
+    "ar": "أصوات تذكير الأذكار",
+    "en": "Remembrance reminder sounds"
+  },
+  "settings.dhikrSound.for": {
+    "tr": "{name} sesi",
+    "ar": "صوت {name}",
+    "en": "{name} sound"
+  },
+  "settings.dhikrSound.manage": {
+    "tr": "Kayıt seçin, dinleyin veya ekleyin",
+    "ar": "اختر الصوت الحالي أو اسمعه أو أضف تسجيلاتك",
+    "en": "Choose, preview or add your recordings"
+  },
+  "settings.dhikrSound.default": {
+    "tr": "Varsayılan Haq sesi",
+    "ar": "نداء حق الافتراضي",
+    "en": "Default Haq voice"
+  },
+  "settings.dhikrSound.light": {
+    "tr": "Hafif ton",
+    "ar": "نغمة خفيفة",
+    "en": "Soft tone"
+  },
+  "settings.dhikrSound.knock": {
+    "tr": "Kapı sesi",
+    "ar": "نغمة طرق",
+    "en": "Knocking tone"
+  },
+  "settings.dhikrSound.missing": {
+    "tr": "Kayıt bulunamadı — varsayılan ses kullanılır",
+    "ar": "تسجيل غير متوفر — يُستخدم النداء الافتراضي",
+    "en": "Recording unavailable — default voice is used"
+  },
+  "settings.dhikrSound.current": {
+    "tr": "Geçerli ses: {name}",
+    "ar": "الصوت الحالي: {name}",
+    "en": "Current sound: {name}"
+  },
+  "settings.dhikrSound.preview": {
+    "tr": "Sesi dinle",
+    "ar": "معاينة الصوت",
+    "en": "Preview sound"
+  },
+  "settings.dhikrSound.stop": {
+    "tr": "Dinlemeyi durdur",
+    "ar": "إيقاف المعاينة",
+    "en": "Stop preview"
+  },
+  "settings.dhikrSound.info": {
+    "tr": "Zikir kayıtlarından önce çalınacak hatırlatma sesini seçin. Cihazınızdan en fazla 20 MB boyutunda MP3 dosyaları ekleyin; sabah, akşam ve uyku için ayrı sesler seçin. Kayıtlar bu cihazdaki hesabınızda kalır ve çevrimdışı çalışır.",
+    "ar": "اختر نداء التذكير الذي يبدأ قبل تسجيلات مجموعة الأذكار. يمكنك إضافة عدة ملفات MP3 من جهازك، حتى 20 ميغابايت للملف، واختيار صوت مستقل للصباح والمساء والنوم. تسجيلاتك خاصة بهذا الحساب على هذا الجهاز وتعمل دون إنترنت.",
+    "en": "Choose the reminder cue played before the group recordings. Add multiple MP3 files from your device, up to 20 MB each, and choose independently for morning, evening and sleep. Your recordings stay with this account on this device and work offline."
+  },
+  "settings.dhikrSound.add": {
+    "tr": "Cihazdan ses ekle",
+    "ar": "إضافة أصوات من الجهاز",
+    "en": "Add sounds from device"
+  },
+  "settings.dhikrSound.selected": {
+    "tr": "Seçili ses",
+    "ar": "الصوت المختار",
+    "en": "Selected sound"
+  },
+  "settings.dhikrSound.select": {
+    "tr": "Bu sesi seçmek için dokunun",
+    "ar": "اضغط لاختيار هذا الصوت",
+    "en": "Tap to select this sound"
+  },
+  "settings.dhikrSound.delete": {
+    "tr": "Kaydı sil ve kullanıldığı yerde varsayılana dön",
+    "ar": "حذف التسجيل والعودة للافتراضي حيث يُستخدم",
+    "en": "Delete recording and restore default where used"
+  },
+  "settings.dhikrSound.failed": {
+    "tr": "İşlem tamamlanamadı. Yeniden deneyin.",
+    "ar": "تعذّر إكمال العملية. أعد المحاولة.",
+    "en": "Unable to complete the action. Please retry."
+  },
+  "settings.dhikrSound.importFailed": {
+    "tr": "Bazı dosyalar eklenemedi. En fazla 20 MB boyutunda geçerli MP3 dosyaları kullanın. En fazla 50 kayıt saklanabilir.",
+    "ar": "تعذّرت إضافة بعض الملفات. اختر تسجيل MP3 صالحًا لا يتجاوز 20 ميغابايت. يمكنك حفظ حتى 50 تسجيلًا.",
+    "en": "Some files could not be added. Use valid MP3 files up to 20 MB each. You can save up to 50 recordings."
+  },
+  "settings.dhikrSound.accountChanged": {
+    "tr": "Hesap değişti. Geçerli hesabın ayarlarına dönün.",
+    "ar": "تغيّر الحساب. ارجع إلى إعدادات الحساب الحالي.",
+    "en": "Account changed. Return to the current account settings."
+  },
+  "settings.overlayTapToDismiss": {
+    "ar": "اضغط على الذكر العائم لإخفائه دون تأجيل التذكيرات التالية.",
+    "en": "Tap the floating remembrance to dismiss it without postponing future reminders.",
+    "tr": "Sonraki hatırlatmaları ertelemeden kapatmak için yüzen zikre dokunun."
   }
 }

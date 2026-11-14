@@ -112,7 +112,12 @@ class AppSettings extends ChangeNotifier {
   }
 
   static void validate(String key, Object value) {
-    final valid = switches.contains(key)
+    final valid =
+        const ['morning.sound', 'evening.sound', 'sleep.sound'].contains(key)
+        ? value is String &&
+              (const ['default', 'light', 'knock'].contains(value) ||
+                  RegExp(r'^dhikr-[0-9a-f]{16}-[0-9a-f]{32}$').hasMatch(value))
+        : switches.contains(key)
         ? value is bool
         : key.endsWith('.time') && times.containsKey(key.split('.').first)
         ? value is int && value >= 0 && value < 1440

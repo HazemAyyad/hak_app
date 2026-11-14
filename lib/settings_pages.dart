@@ -9,6 +9,7 @@ import 'navigation/app_section.dart';
 import 'navigation/settings_header.dart';
 import 'features/settings/data/app_settings.dart';
 import 'features/settings/data/reminder_controller.dart';
+import 'features/settings/presentation/dhikr_sounds_page.dart';
 import 'features/prayer/data/prayer_models.dart';
 import 'core/localization/app_localization.dart';
 import 'core/localization/language_page.dart';

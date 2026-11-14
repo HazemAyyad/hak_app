@@ -9,8 +9,10 @@ import 'package:haq_app/features/account/data/app_session.dart';
 import 'package:haq_app/features/admin/data/managed_app_content.dart';
 import 'package:haq_app/features/admin/data/managed_audio.dart';
 import 'package:haq_app/features/admin/presentation/admin_workspace_page.dart';
+import 'package:haq_app/features/admin/presentation/admin_audio_import_page.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/data/quran_content.dart';
+import 'package:haq_app/features/quran/data/quran_audio_models.dart';
 
 class WorkspaceSession extends ChangeNotifier implements AppSession {
   WorkspaceSession([Set<String>? grants])
@@ -55,8 +57,16 @@ class WorkspaceSession extends ChangeNotifier implements AppSession {
     String method,
     String path, {
     Object? data,
+    Duration? timeout,
   }) async {
     calls.add((method, path, data));
+    if (path == 'workspace/audio/media') {
+      return {
+        'url': 'https://example.test/storage/recording.mp3',
+        'file_url': 'https://example.test/storage/recording.mp3',
+        'batch_token': 'test-batch',
+      };
+    }
     return method == 'GET' ? metadata : {'saved': true};
   }
 
@@ -279,6 +289,33 @@ void main() {
     expect(session.calls, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets(
+    'admin imports a bundled cue through the media API without publishing a catalog',
+    (tester) async {
+      final session = WorkspaceSession();
+      await host(tester, AdminAudioImportPage(session: session));
+      await tester.tap(find.text('اختيار من المصادر الموجودة'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('نداء أذكار الصباح'));
+      await tester.pumpAndSettle();
+      expect(find.text('المصدر المختار: نداء أذكار الصباح'), findsOneWidget);
+      expect(session.calls, isEmpty);
+      await tester.tap(find.text('تنزيل الملفات إلى الخادم'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      expect(session.calls, hasLength(1));
+      expect(session.calls.single.$2, 'workspace/audio/media');
+      expect(find.text('التسجيل جاهز'), findsOneWidget);
+      expect(find.text('استخدام الملفات في مسودة التسجيل'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.binding.setSurfaceSize(null);
+    },
+  );
 
   test(
     'managed snapshots preserve offline fallbacks and reject corrupt references',
@@ -342,4 +379,66 @@ void main() {
       );
     },
   );
+  testWidgets('Quran source import downloads only the chosen surahs', (
+    tester,
+  ) async {
+    final session = WorkspaceSession();
+    await host(
+      tester,
+      AdminAudioImportPage(session: session, initialType: 'recitation'),
+    );
+      final catalog = await tester.runAsync(QuranAudioCatalog.load);
+      final source = catalog!.recitations.firstWhere(
+      (r) => !r.verseAudio && !r.id.startsWith('managed:'),
+    );
+    final selected = (source.chapters.toList()..sort()).take(2).toList();
+    await tester.tap(find.text('اختيار من المصادر الموجودة'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(ListTile),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اختيار السور (0)'));
+    await tester.pumpAndSettle();
+    for (final n in selected) {
+      await tester.tap(find.text('سورة $n'));
+      await tester.pump();
+    }
+    await tester.tap(find.text('اختيار'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تنزيل الملفات إلى الخادم'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    final downloads = session.calls
+        .where((c) => c.$2 == 'workspace/audio/media')
+        .toList();
+    expect(downloads, hasLength(2));
+    for (var i = 0; i < 2; i++) {
+      final data = downloads[i].$3 as Map;
+      expect(data['type'], 'recitation');
+      expect(data['surah'], selected[i]);
+      expect(
+        data['url'],
+        '${source.server}${selected[i].toString().padLeft(3, '0')}.mp3',
+      );
+    }
+    expect(find.text('اكتمل 2 سورة'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.binding.setSurfaceSize(null);
+  });
 }
