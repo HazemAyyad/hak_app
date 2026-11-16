@@ -1,7 +1,6 @@
 import '../../../app_loading.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
@@ -59,6 +58,7 @@ class AdhkarSectionPageState extends State<AdhkarSectionPage> {
   final visible = ValueNotifier(true);
   Future<AdhkarRepository>? _source;
   bool _working = false;
+  DialogRoute<bool>? _resumePrompt;
   int _preparation = 0;
   final _sessions = <AdhkarSessionController>{};
   ReligiousActivityController? _activity;
@@ -113,6 +113,12 @@ class AdhkarSectionPageState extends State<AdhkarSectionPage> {
     if (oldWidget.active && !widget.active) {
       _preparation++;
       _working = false;
+      final prompt = _resumePrompt;
+      if (prompt != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          prompt.navigator?.removeRoute(prompt);
+        });
+      }
     }
   }
 
@@ -144,7 +150,7 @@ class AdhkarSectionPageState extends State<AdhkarSectionPage> {
   Future<void> _prepare(
     Future<void> Function(AdhkarRepository, ReligiousActivityController) action,
   ) async {
-    if (_working) return;
+    if (_working || _resumePrompt != null) return;
     final preparation = ++_preparation;
     setState(() => _working = true);
     try {
@@ -162,60 +168,139 @@ class AdhkarSectionPageState extends State<AdhkarSectionPage> {
     }
   }
 
-  Future<void> openGroup(String id) => _prepare((repository, activity) async {
-    if (_sessions.any((session) => session.group.id == id)) return;
-    final scope = activity.scope;
-    final library = await repository.library(activity.store, scope);
-    if (!mounted || !widget.active || activity.scope != scope) return;
-    final group = library.groups.where((g) => g.id == id).firstOrNull;
-    if (group == null) {
-      _message('هذه المجموعة غير متاحة حاليًا');
-      return;
-    }
-    if (group.itemIds.isEmpty) {
-      setState(() => _working = false);
-      await navigator.currentState?.push(
-        MaterialPageRoute<void>(
-          builder: (_) => _EmptyDhikrGroup(
-            host: this,
-            repository: repository,
-            activity: activity,
-            group: group,
-            library: library,
-            owner: scope,
-          ),
-        ),
-      );
-      return;
-    }
-    final session = await AdhkarSessionController.open(
-      activity: activity,
-      group: group,
-      library: library,
-      catalogVersion: repository.version,
+  Future<bool?> _chooseResume(AdhkarSessionController session) async {
+    final total = session.session.targets.values.fold<int>(
+      0,
+      (sum, n) => sum + n,
     );
-    if (!mounted || !widget.active || activity.scope != scope) {
-      session.dispose();
-      return;
-    }
-    setState(() => _working = false);
-    _sessions.add(session);
-    widget.onReadingChanged?.call(true);
-    try {
-      await navigator.currentState?.push(
-        MaterialPageRoute<void>(
-          settings: RouteSettings(name: '/adhkar/read/$id'),
-          builder: (_) => _AdhkarReader(host: this, controller: session),
+    final read =
+        total -
+        session.session.targets.keys.fold<int>(
+          0,
+          (sum, id) => sum + session.remaining(id),
+        );
+    final route = DialogRoute<bool>(
+      context: navigator.currentState!.overlay!.context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('adhkar-resume-dialog'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        title: Text(session.group.displayTitle(context)),
+        content: Text(
+          context.tr(
+            'adhkar.resumePrompt',
+            fallback:
+                'أنجزت {read} من {total}. هل تريد المتابعة أم تصفير العدادات؟',
+            args: {
+              'read': adhkarNumber(context, read),
+              'total': adhkarNumber(context, total),
+            },
+          ),
+          style: const TextStyle(height: 1.8),
         ),
-      );
+        actions: [
+          TextButton(
+            key: const ValueKey('adhkar-resume-reset'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.tr('adhkar.resetCounters', fallback: 'تصفير')),
+          ),
+          FilledButton(
+            key: const ValueKey('adhkar-resume-continue'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              context.tr('adhkar.continueReading', fallback: 'متابعة'),
+            ),
+          ),
+        ],
+      ),
+    );
+    _resumePrompt = route;
+    try {
+      return await navigator.currentState!.push(route);
     } finally {
-      if (mounted) widget.onReadingChanged?.call(false);
+      if (identical(_resumePrompt, route)) _resumePrompt = null;
     }
-    if (_sessions.remove(session)) {
-      await session.flush();
-      session.dispose();
-    }
-  });
+  }
+
+  Future<void> openGroup(String id, {bool promptOnResume = true}) =>
+      _prepare((repository, activity) async {
+        if (_sessions.any((session) => session.group.id == id)) return;
+        final scope = activity.scope;
+        final library = await repository.library(activity.store, scope);
+        if (!mounted || !widget.active || activity.scope != scope) return;
+        final group = library.groups.where((g) => g.id == id).firstOrNull;
+        if (group == null) {
+          _message('هذه المجموعة غير متاحة حاليًا');
+          return;
+        }
+        if (group.itemIds.isEmpty) {
+          setState(() => _working = false);
+          await navigator.currentState?.push(
+            MaterialPageRoute<void>(
+              builder: (_) => _EmptyDhikrGroup(
+                host: this,
+                repository: repository,
+                activity: activity,
+                group: group,
+                library: library,
+                owner: scope,
+              ),
+            ),
+          );
+          return;
+        }
+        final session = await AdhkarSessionController.open(
+          activity: activity,
+          group: group,
+          library: library,
+          catalogVersion: repository.version,
+        );
+        if (!mounted || !widget.active || activity.scope != scope) {
+          session.dispose();
+          return;
+        }
+        setState(() => _working = false);
+        _sessions.add(session);
+        var reading = false;
+        try {
+          if (promptOnResume && session.progress > 0) {
+            final preparation = _preparation;
+            final resume = await _chooseResume(session);
+            if (!mounted ||
+                !widget.active ||
+                activity.scope != scope ||
+                preparation != _preparation ||
+                !session.available ||
+                resume == null) {
+              return;
+            }
+            if (!resume) await session.restart();
+            if (!mounted ||
+                !widget.active ||
+                activity.scope != scope ||
+                !session.available ||
+                session.error != null) {
+              if (mounted && activity.scope == scope && session.error != null) {
+                _message(session.error!);
+              }
+              return;
+            }
+          }
+          reading = true;
+          widget.onReadingChanged?.call(true);
+          await navigator.currentState?.push(
+            MaterialPageRoute<void>(
+              settings: RouteSettings(name: '/adhkar/read/$id'),
+              builder: (_) => _AdhkarReader(host: this, controller: session),
+            ),
+          );
+        } finally {
+          if (mounted && reading) widget.onReadingChanged?.call(false);
+          if (_sessions.remove(session)) {
+            await session.flush();
+            session.dispose();
+          }
+        }
+      });
   Future<void> openPersonal() => _prepare((repository, activity) async {
     setState(() => _working = false);
     await navigator.currentState?.push(

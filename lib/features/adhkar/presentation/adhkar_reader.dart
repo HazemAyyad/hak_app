@@ -450,7 +450,9 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     setState(() => _allowPop = true);
     Navigator.pop(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.host.mounted) unawaited(widget.host.openGroup(c.group.id));
+      if (widget.host.mounted) {
+        unawaited(widget.host.openGroup(c.group.id, promptOnResume: false));
+      }
     });
   }
 

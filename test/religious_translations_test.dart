@@ -92,6 +92,19 @@ void main() {
         }
         final dhikr = await library.load(locale, 'dhikr');
         for (final original in adhkar['items'] as List) {
+          // The separate reference cards retain Arabic until a publisher
+          // translation matches these exact originals. Never reuse a whole
+          // chapter or morning translation for a different evening passage.
+          if ((original['id'] as String).startsWith('azkari-')) {
+            expect(
+              dhikr.forContent(
+                original['id'] as String,
+                original['text'] as String,
+              ),
+              isEmpty,
+            );
+            continue;
+          }
           expect(
             dhikr.forContent(
               original['id'] as String,

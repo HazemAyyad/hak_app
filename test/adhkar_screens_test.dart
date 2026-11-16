@@ -476,17 +476,24 @@ void main() {
       );
       await tester.longPress(text);
       await tester.pumpAndSettle();
-      final selection = tester.state<SelectableRegionState>(
-        find.byType(SelectableRegion).first,
-      );
       expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
       expect(
         find.descendant(of: counter, matching: find.text('2')),
         findsOneWidget,
       );
-      selection.hideToolbar();
-      selection.clearSelection();
+      final surface = find.byKey(ValueKey('dhikr-reading-surface-$id'));
+      await tester.tapAt(
+        Offset(
+          tester.getCenter(surface).dx,
+          tester.getBottomLeft(surface).dy - 60,
+        ),
+      );
       await tester.pumpAndSettle();
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+      expect(
+        find.descendant(of: counter, matching: find.text('2')),
+        findsOneWidget,
+      );
       await tester.tap(text);
       await tester.tap(text);
       await tester.pump();
@@ -504,6 +511,247 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets(
+      'rapid page taps never select the nearest word on ${platform.name}',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        await PersonalAdhkar(
+          activity,
+        ).saveDhikr(text: 'سبحان الله وبحمده', target: '١٠٠');
+        final id = (await store.entities(
+          'guest',
+          kind: PersonalEntityKind.dhikr,
+        )).single.key;
+        await pump(tester, width: 320);
+        unawaitedForTest(host.currentState!.openGroup('personal:all'));
+        final text = find.byKey(ValueKey('dhikr-full-text-$id'));
+        await until(tester, () => text.evaluate().isNotEmpty);
+        final surface = find.byKey(ValueKey('dhikr-reading-surface-$id'));
+        final blank = Offset(
+          tester.getCenter(surface).dx,
+          tester.getBottomLeft(surface).dy - 70,
+        );
+        void expectNoSelection() {
+          final paragraphs = tester.renderObjectList<RenderParagraph>(
+            find.descendant(
+              of: find.byType(SelectionArea),
+              matching: find.byType(RichText),
+            ),
+          );
+          for (final paragraph in paragraphs) {
+            expect(
+              paragraph.selections.where((selection) => !selection.isCollapsed),
+              isEmpty,
+            );
+          }
+          expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+        }
+
+        await tester.tapAt(blank);
+        await tester.pump(const Duration(milliseconds: 70));
+        final second = await tester.startGesture(blank);
+        await tester.pump(const Duration(milliseconds: 150));
+        // Check while the second finger is still down: clearing on pointer-up
+        // hides this regression from tests that inspect only the final frame.
+        expectNoSelection();
+        await second.up();
+        await tester.pump(const Duration(milliseconds: 70));
+        for (var i = 0; i < 4; i++) {
+          await tester.tapAt(i.isEven ? blank : tester.getCenter(text));
+          await tester.pump(const Duration(milliseconds: 60));
+          expectNoSelection();
+        }
+        final counter = find.byKey(ValueKey('count-$id'));
+        await until(
+          tester,
+          () => find
+              .descendant(of: counter, matching: find.text('94'))
+              .evaluate()
+              .isNotEmpty,
+        );
+        await tester.pumpWidget(const SizedBox());
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
+  }
+
+  testWidgets(
+    'returning to a counted group offers continue or reset without losing history',
+    (tester) async {
+      final firstId = await fixture();
+      await PersonalAdhkar(
+        activity,
+      ).saveDhikr(text: 'ذكر ثان للاستكمال', target: '٢');
+      final library = await source.library(store, activity.scope);
+      final group = library.groups.singleWhere((g) => g.id == 'personal:all');
+      final saved = await AdhkarSessionController.open(
+        activity: activity,
+        group: group,
+        library: library,
+        catalogVersion: source.version,
+      );
+      saved.settings.confirmExit = false;
+      await saved.saveSettings();
+      await saved.count(firstId);
+      await saved.select(1);
+      final secondId = saved.current.id;
+      await saved.count(secondId);
+      final previousEpoch = saved.session.epoch, sessionId = saved.session.id;
+      saved.dispose();
+      await pump(tester, width: 320, scale: 1.3, mode: ThemeMode.dark);
+      final prompt = find.byKey(const ValueKey('adhkar-resume-dialog'));
+      unawaitedForTest(host.currentState!.openGroup('personal:all'));
+      await until(tester, () => prompt.evaluate().isNotEmpty);
+      expect(
+        find.text('أنجزت 2 من 5. هل تريد المتابعة أم تصفير العدادات؟'),
+        findsOneWidget,
+      );
+      await capture(tester, 'resume-progress-narrow-dark');
+      // Dismissing the choice keeps the index and the original epoch.
+      await tester.binding.handlePopRoute();
+      await until(tester, () => prompt.evaluate().isEmpty);
+      expect(find.byKey(const ValueKey('adhkar-reader-toolbar')), findsNothing);
+      unawaitedForTest(host.currentState!.openGroup('personal:all'));
+      await until(tester, () => prompt.evaluate().isNotEmpty);
+      await tap(tester, find.byKey(const ValueKey('adhkar-resume-continue')));
+      final secondCounter = find.byKey(ValueKey('count-$secondId'));
+      await until(tester, () => secondCounter.evaluate().isNotEmpty);
+      expect(
+        find.descendant(of: secondCounter, matching: find.text('1')),
+        findsOneWidget,
+      );
+      expect(
+        (await store.entities(
+          'guest',
+          kind: PersonalEntityKind.session,
+        )).whereType<DhikrSession>().single.epoch,
+        previousEpoch,
+      );
+      await tap(tester, find.byTooltip('العودة للأذكار'));
+      unawaitedForTest(host.currentState!.openGroup('personal:all'));
+      await until(tester, () => prompt.evaluate().isNotEmpty);
+      await tap(tester, find.byKey(const ValueKey('adhkar-resume-reset')));
+      final firstCounter = find.byKey(ValueKey('count-$firstId'));
+      await until(tester, () => firstCounter.evaluate().isNotEmpty);
+      expect(
+        find.descendant(of: firstCounter, matching: find.text('3')),
+        findsOneWidget,
+      );
+      final current = (await store.entities(
+        'guest',
+        kind: PersonalEntityKind.session,
+      )).whereType<DhikrSession>().single;
+      expect(current.epoch, isNot(previousEpoch));
+      expect(await store.count('guest', sessionId, firstId, previousEpoch), 1);
+      expect(await store.count('guest', sessionId, secondId, previousEpoch), 1);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('a new day opens fresh without a previous-day resume prompt', (
+    tester,
+  ) async {
+    await fixture();
+    final library = await source.library(store, activity.scope);
+    final group = library.groups.singleWhere((g) => g.id == 'personal:all');
+    final yesterday = await AdhkarSessionController.open(
+      activity: activity,
+      group: group,
+      library: library,
+      catalogVersion: source.version,
+      clock: () => DateTime.now().subtract(const Duration(days: 1)),
+    );
+    await yesterday.count(yesterday.current.id);
+    yesterday.dispose();
+    await pump(tester);
+    unawaitedForTest(host.currentState!.openGroup('personal:all'));
+    await until(
+      tester,
+      () => find
+          .byKey(const ValueKey('adhkar-reader-toolbar'))
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(find.byKey(const ValueKey('adhkar-resume-dialog')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('evening resume matches the reference total of 184 repetitions', (
+    tester,
+  ) async {
+    final library = await source.library(store, activity.scope);
+    final group = library.groups.singleWhere((g) => g.id == 'daily:evening');
+    final saved = await AdhkarSessionController.open(
+      activity: activity,
+      group: group,
+      library: library,
+      catalogVersion: source.version,
+    );
+    for (final item in saved.items.take(saved.items.length - 1)) {
+      await saved.count(item.id, complete: true);
+    }
+    for (var n = 0; n < 10; n++) {
+      await saved.count(saved.items.last.id);
+    }
+    saved.dispose();
+    await pump(tester, width: 360);
+    unawaitedForTest(host.currentState!.openGroup('daily:evening'));
+    await until(
+      tester,
+      () => find
+          .byKey(const ValueKey('adhkar-resume-dialog'))
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(
+      find.text('أنجزت 94 من 184. هل تريد المتابعة أم تصفير العدادات؟'),
+      findsOneWidget,
+    );
+    await capture(tester, 'resume-evening-light');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'changing account dismisses the resume prompt without resetting either account',
+    (tester) async {
+      await fixture();
+      final library = await source.library(store, activity.scope);
+      final group = library.groups.singleWhere((g) => g.id == 'personal:all');
+      final saved = await AdhkarSessionController.open(
+        activity: activity,
+        group: group,
+        library: library,
+        catalogVersion: source.version,
+      );
+      await saved.count(saved.current.id);
+      final epoch = saved.session.epoch;
+      saved.dispose();
+      await pump(tester);
+      unawaitedForTest(host.currentState!.openGroup('personal:all'));
+      final prompt = find.byKey(const ValueKey('adhkar-resume-dialog'));
+      await until(tester, () => prompt.evaluate().isNotEmpty);
+      quran.account.profile = {'id': 2};
+      activity.changed('account.2');
+      await until(tester, () => prompt.evaluate().isEmpty);
+      expect(find.byKey(const ValueKey('adhkar-reader-toolbar')), findsNothing);
+      expect(
+        (await store.entities(
+          'guest',
+          kind: PersonalEntityKind.session,
+        )).whereType<DhikrSession>().single.epoch,
+        epoch,
+      );
+      expect(await store.entities('account.2'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
     },
   );
 
@@ -691,7 +939,7 @@ void main() {
       final count = tester.widget<Text>(
         find.byKey(const ValueKey('progress-count-daily:morning')),
       );
-      expect(count.data, startsWith('5 من 23 أذكار'));
+      expect(count.data, startsWith('5 من 29 أذكار'));
       expect(
         tester
             .widget<LinearProgressIndicator>(
@@ -880,7 +1128,7 @@ void main() {
         await until(
           tester,
           () => find
-              .byKey(const ValueKey('count-hisn-api-075'))
+              .byKey(const ValueKey('count-azkari-000'))
               .evaluate()
               .isNotEmpty,
         );
@@ -1081,7 +1329,7 @@ void main() {
       await until(
         tester,
         () => find
-            .byKey(const ValueKey('count-hisn-api-075'))
+            .byKey(const ValueKey('count-azkari-000'))
             .evaluate()
             .isNotEmpty,
       );
@@ -1089,7 +1337,7 @@ void main() {
       await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
       await tap(tester, find.byKey(const ValueKey('adhkar-mode-list')));
       await tap(tester, find.byKey(const ValueKey('adhkar-settings-close')));
-      expect(find.byKey(const ValueKey('count-hisn-api-075')), findsOneWidget);
+      expect(find.byKey(const ValueKey('count-azkari-000')), findsOneWidget);
       await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
       await until(
         tester,

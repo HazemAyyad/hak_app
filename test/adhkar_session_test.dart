@@ -116,8 +116,12 @@ void main() {
     quran.dispose();
     await store.close();
   });
-  Future<AdhkarSessionController> open({String? id}) async {
-    final library = await repository.library(store, activity.scope);
+  Future<AdhkarSessionController> open({
+    String? id,
+    AdhkarRepository? catalog,
+  }) async {
+    final source = catalog ?? repository;
+    final library = await source.library(store, activity.scope);
     final group = library.groups.firstWhere(
       (g) => g.id == (id ?? 'personal:all'),
     );
@@ -125,7 +129,7 @@ void main() {
       activity: activity,
       group: group,
       library: library,
-      catalogVersion: repository.version,
+      catalogVersion: source.version,
       clock: () => now,
     );
     sessions.add(session);
@@ -137,6 +141,75 @@ void main() {
     await editor.saveDhikr(text: 'الأول', target: '٣');
     await editor.saveDhikr(text: 'الثاني', target: '۱');
   }
+
+  test(
+    'reference update inherits legacy counts without copying events, and undo/reset remain valid',
+    () async {
+      final data =
+          jsonDecode(File('assets/religious/adhkar.json').readAsStringSync())
+              as Map<String, dynamic>;
+      data['version'] = '2026-11-12.1';
+      final morning = (data['groups'] as List).first as Map;
+      morning['item_ids'] = [
+        for (var n = 75; n <= 98; n++)
+          if (n != 97) 'hisn-api-${n.toString().padLeft(3, '0')}',
+      ];
+      final legacy = AdhkarRepository.fromJson(data, quranData);
+      final previous = await open(id: 'daily:morning', catalog: legacy);
+      await previous.count('hisn-api-076');
+      await previous.count('hisn-api-088');
+      await previous.select(
+        previous.items.indexWhere((item) => item.id == 'hisn-api-088'),
+      );
+      final eventCount = (await store.events('guest')).length;
+      final upgraded = await open(id: 'daily:morning');
+      expect(upgraded.session.id, previous.session.id);
+      expect(upgraded.session.epoch, previous.session.epoch);
+      expect(upgraded.current.id, 'azkari-017');
+      expect(upgraded.remaining('azkari-017'), 2);
+      for (final id in ['azkari-001', 'azkari-002', 'azkari-003']) {
+        expect(upgraded.remaining(id), 2);
+      }
+      expect((await store.events('guest')).length, eventCount);
+      final progress = AdhkarProgress(
+        activity,
+        repository,
+        clock: () => now,
+        autoRefresh: false,
+      );
+      addTearDown(progress.dispose);
+      await progress.refresh();
+      expect(
+        progress.groups['daily:morning']!.fraction,
+        closeTo(upgraded.progress, .00001),
+      );
+      await upgraded.count('azkari-001', complete: true);
+      expect(upgraded.remaining('azkari-001'), 0);
+      expect(upgraded.remaining('azkari-002'), 2);
+      final resumed = await open(id: 'daily:morning');
+      expect(resumed.remaining('azkari-001'), 0);
+      await resumed.undo(subjectId: 'azkari-001');
+      expect(resumed.remaining('azkari-001'), 2);
+      await resumed.undo(subjectId: 'azkari-001');
+      expect(resumed.remaining('azkari-001'), 3);
+      expect(resumed.remaining('azkari-002'), 3);
+      await resumed.restart();
+      expect(resumed.remaining('azkari-017'), 3);
+      expect(
+        await store.count(
+          'guest',
+          previous.session.id,
+          'hisn-api-088',
+          previous.session.epoch,
+        ),
+        1,
+      );
+      now = now.add(const Duration(days: 1));
+      final tomorrow = await open(id: 'daily:morning');
+      expect(tomorrow.remaining('azkari-001'), 3);
+      expect(tomorrow.remaining('azkari-017'), 3);
+    },
+  );
 
   test(
     'daily card progress reads existing counts, undo, reset day and account without creating sessions',
@@ -193,7 +266,7 @@ void main() {
     'official source has 14 complete groups and verified count corrections without changing Quran',
     () {
       expect(repository.groups.length, 14);
-      expect(repository.items.length, 267);
+      expect(repository.items.length, 326);
       expect(repository.items['hisn-api-083']!.target, 7);
       expect(repository.items['hisn-api-130']!.target, 3);
       expect(repository.items['hisn-api-148']!.target, 7);
@@ -419,7 +492,7 @@ void main() {
       expect(reordered.current.id, values.first.key);
       expect(reordered.cursor, 1);
       expect(reordered.remaining(values.first.key), 2);
-      expect(repository.groups.first.itemIds.first, 'hisn-api-075');
+      expect(repository.groups.first.itemIds.first, 'azkari-000');
       await editor.saveDhikr(
         id: values.first.id,
         text: values.first.text,

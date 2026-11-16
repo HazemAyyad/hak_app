@@ -53,6 +53,7 @@ class DhikrEntry {
     this.hasScripture = false,
     this.benefit = '',
     this.benefitEn = '',
+    this.legacyId,
   });
   final String id, title, text, source, preface;
   final String benefit, benefitEn;
@@ -60,6 +61,13 @@ class DhikrEntry {
   final String? sourceUrl, audioUrl, haqContentId;
   final bool personal;
   final bool hasScripture;
+  final String? legacyId;
+
+  bool matchesCountSubject(String subject) =>
+      subject == id || subject == legacyId;
+
+  int countFrom(Map<String, int> counts) =>
+      (counts[id] ?? 0) + (legacyId == null ? 0 : counts[legacyId] ?? 0);
 
   DhikrEntry withBenefits(DhikrEntry bundled) => DhikrEntry(
     id: id,
@@ -75,6 +83,7 @@ class DhikrEntry {
     hasScripture: hasScripture,
     benefit: bundled.benefit,
     benefitEn: bundled.benefitEn,
+    legacyId: legacyId,
   );
 }
 
@@ -98,21 +107,64 @@ class AdhkarRepository {
   final List<DhikrGroup> groups;
   final Map<String, DhikrEntry> items;
 
-  /// Older published snapshots do not carry virtues. Only attach a bundled
-  /// footnote to the identical source text; edited text keeps its own metadata.
-  AdhkarRepository withBundledBenefits(AdhkarRepository bundled) =>
-      AdhkarRepository._(
-        version,
-        groups,
-        Map.unmodifiable({
-          for (final item in items.values)
-            item.id:
-                item.benefit.isEmpty &&
-                    bundled.items[item.id]?.text == item.text
-                ? item.withBenefits(bundled.items[item.id]!)
-                : item,
-        }),
-      );
+  /// Enrich older snapshots and upgrade untouched morning/evening defaults.
+  /// Edited administrative content retains its published values.
+  AdhkarRepository withBundledBenefits(AdhkarRepository bundled) {
+    final updatedGroups = <DhikrGroup>[];
+    var updatedDaily = false;
+    for (final group in groups) {
+      // Upgrade only untouched legacy defaults. An administrator's edited
+      // text, count, ordering or membership remains authoritative.
+      final excluded = group.id == 'daily:morning'
+          ? {97}
+          : group.id == 'daily:evening'
+          ? {93, 94, 95}
+          : null;
+      final legacyIds = excluded == null
+          ? <String>[]
+          : [
+              for (var n = 75; n <= 98; n++)
+                if (!excluded.contains(n))
+                  'hisn-api-${n.toString().padLeft(3, '0')}',
+            ];
+      final replacement = bundled.groups
+          .where((candidate) => candidate.id == group.id)
+          .firstOrNull;
+      final untouched =
+          legacyIds.isNotEmpty &&
+          group.itemIds.join('|') == legacyIds.join('|') &&
+          group.title == replacement?.title &&
+          group.icon == replacement?.icon &&
+          legacyIds.every(
+            (id) =>
+                items[id]?.text == bundled.items[id]?.text &&
+                items[id]?.target == bundled.items[id]?.target &&
+                items[id]?.preface == bundled.items[id]?.preface &&
+                items[id]?.source == bundled.items[id]?.source &&
+                items[id]?.sourceUrl == bundled.items[id]?.sourceUrl &&
+                items[id]?.audioUrl == bundled.items[id]?.audioUrl,
+          );
+      updatedGroups.add(untouched && replacement != null ? replacement : group);
+      updatedDaily = updatedDaily || untouched;
+    }
+    return AdhkarRepository._(
+      updatedDaily ? '$version+daily-2026-11-16' : version,
+      List.unmodifiable(updatedGroups),
+      Map.unmodifiable({
+        if (updatedDaily)
+          for (final group in updatedGroups)
+            for (final id in group.itemIds)
+              if (!items.containsKey(id) && bundled.items.containsKey(id))
+                id: bundled.items[id]!,
+        for (final item in items.values)
+          item.id:
+              item.benefit.isEmpty && bundled.items[item.id]?.text == item.text
+              ? item.withBenefits(bundled.items[item.id]!)
+              : item,
+      }),
+    );
+  }
+
   static Future<AdhkarRepository> load(QuranRepository quran) async => fromJson(
     jsonDecode(await rootBundle.loadString('assets/religious/adhkar.json'))
         as Map<String, dynamic>,
@@ -155,6 +207,7 @@ class AdhkarRepository {
         id: id,
         title: item['title'] as String,
         text: item['text'] as String,
+        preface: item['preface'] as String? ?? '',
         target: item['target'] as int,
         source: item['source'] as String,
         sourceUrl: item['source_url'] as String,
@@ -163,6 +216,9 @@ class AdhkarRepository {
         hasScripture: (item['scripture'] as List).isNotEmpty,
         benefit: item['benefit'] as String? ?? '',
         benefitEn: item['benefit_en'] as String? ?? '',
+        legacyId: item['legacy_id'] == null
+            ? null
+            : activitySubject(item['legacy_id'] as String),
       );
     }
     final groups = <DhikrGroup>[];

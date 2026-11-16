@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from build_azkari_daily import apply_azkari_daily
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'tool/religious_sources/hisn-api'
@@ -131,6 +132,7 @@ def main():
                'groups': groups, 'chapters': list(chapters.values()), 'items': list(records.values()),
                'corrections': [{'id': f'hisn-api-{i:03}', 'upstream_repeat': 1, 'target': n,
                                 'evidence': 'التكرار منصوص عليه صراحة في نص الذكر الأصلي نفسه.'} for i, n in {83: 7, 130: 3, 148: 7}.items()]}
+    apply_azkari_daily(payload, ROOT, verses)
     targets = [ROOT / 'assets/religious/adhkar.json']
     if args.backend_root:
         backend = args.backend_root.resolve(strict=True)
@@ -139,7 +141,7 @@ def main():
     output = json.dumps(payload, ensure_ascii=False, indent=2) + '\n'
     for target in targets:
         target.write_text(output, encoding='utf-8')
-    print(f'Built {len(groups)} daily groups, {len(chapters)} chapters, {len(records)} sourced dhikr; canonical Quran blocks verified')
+    print(f'Built {len(groups)} daily groups, {len(chapters)} chapters, {len(payload["items"])} sourced dhikr; canonical Quran blocks verified')
 
 
 if __name__ == '__main__':

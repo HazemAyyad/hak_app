@@ -70,7 +70,10 @@ class AdhkarSessionController extends ChangeNotifier {
     final previous = existing.lastOrNull;
     final previousItem = previous?.targets.keys.elementAt(previous.cursor);
     final cursor = items
-        .indexWhere((item) => item.id == previousItem)
+        .indexWhere(
+          (item) =>
+              previousItem != null && item.matchesCountSubject(previousItem),
+        )
         .clamp(0, items.length - 1);
     final session = DhikrSession(
       id: previous?.id ?? adhkarIdentity('session:${group.id}:${day(now())}'),
@@ -117,7 +120,12 @@ class AdhkarSessionController extends ChangeNotifier {
         error = 'تغيّرت عناصر المجموعة؛ ارجع لفتح نسختها الحالية';
       }
     }
-    counts = await activity.store.counts(scope, session.id, session.epoch);
+    final ledger = await activity.store.counts(
+      scope,
+      session.id,
+      session.epoch,
+    );
+    counts = {for (final item in items) item.id: item.countFrom(ledger)};
     if (!_disposed) notifyListeners();
   }
 
@@ -201,6 +209,15 @@ class AdhkarSessionController extends ChangeNotifier {
 
   Future<void> count(String id, {bool complete = false}) => _enqueue(() async {
     if (!session.targets.containsKey(id) || remaining(id) == 0) return;
+    final item = items.firstWhere((item) => item.id == id);
+    final inherited = item.legacyId == null
+        ? 0
+        : await activity.store.count(
+            scope,
+            session.id,
+            item.legacyId!,
+            session.epoch,
+          );
     _device ??= await activity.store.deviceId;
     final event = _event(
       ActivityKind.count,
@@ -210,7 +227,7 @@ class AdhkarSessionController extends ChangeNotifier {
     final accepted = await activity.store.appendWithinTarget(
       scope,
       event,
-      session.targets[id]!,
+      (session.targets[id]! - inherited).clamp(0, session.targets[id]!),
     );
     if (!accepted) {
       await _refresh();
@@ -246,6 +263,8 @@ class AdhkarSessionController extends ChangeNotifier {
   });
 
   Future<void> undo({String? subjectId}) => _enqueue(() async {
+    final selected = items.where((item) => item.id == subjectId).firstOrNull;
+    if (subjectId != null && selected == null) return;
     _device ??= await activity.store.deviceId;
     final events = (await activity.store.events(
       scope,
@@ -259,8 +278,9 @@ class AdhkarSessionController extends ChangeNotifier {
         .where(
           (e) =>
               e.kind == ActivityKind.count &&
-              session.targets.containsKey(e.subjectId) &&
-              (subjectId == null || e.subjectId == subjectId) &&
+              items.any((item) => item.matchesCountSubject(e.subjectId)) &&
+              (subjectId == null ||
+                  selected!.matchesCountSubject(e.subjectId)) &&
               !reversed.contains(e.id),
         )
         .toList();
@@ -272,7 +292,7 @@ class AdhkarSessionController extends ChangeNotifier {
     );
     await _saveSession(
       cursor: items
-          .indexWhere((e) => e.id == last.subjectId)
+          .indexWhere((e) => e.matchesCountSubject(last.subjectId))
           .clamp(0, items.length - 1),
     );
     await _refresh();

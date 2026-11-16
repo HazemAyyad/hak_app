@@ -1,8 +1,8 @@
 part of 'adhkar_host.dart';
 
-/// Observe short, stationary touches before the text selection gesture arena.
-/// SelectionArea still owns long presses and selection handles. Short taps clear
-/// its double-tap selection, so rapid counting never turns into text selection.
+/// The inner tap recognizer owns counting taps before SelectionArea can turn
+/// repeated taps into word/paragraph selection. It yields to native long-press
+/// selection and to scrolling/swiping instead of clearing a painted selection.
 class _DhikrTapSelection extends StatefulWidget {
   const _DhikrTapSelection({super.key, required this.child, this.onTap});
   final Widget child;
@@ -13,80 +13,26 @@ class _DhikrTapSelection extends StatefulWidget {
 
 class _DhikrTapSelectionState extends State<_DhikrTapSelection> {
   final _selection = GlobalKey<SelectionAreaState>();
-  int? _pointer;
-  Offset? _origin;
-  Duration? _started;
-  Timer? _longPressTimer;
-  bool _longTouch = false, _hasSelection = false;
-  bool _moved = false, _heldSelection = false, _wasSelecting = false;
+  bool _hasSelection = false, _wasSelecting = false;
 
-  void _clear() {
-    if (!mounted) return;
+  void _tap() {
+    final selecting = _wasSelecting;
     _selection.currentState?.selectableRegion.hideToolbar();
     _selection.currentState?.selectableRegion.clearSelection();
-    _heldSelection = false;
+    if (!selecting) widget.onTap?.call();
   }
 
   @override
-  void dispose() {
-    _longPressTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    onTap: widget.onTap,
+  Widget build(BuildContext context) => SelectionArea(
+    key: _selection,
+    onSelectionChanged: (selection) {
+      _hasSelection = selection != null && selection.plainText.isNotEmpty;
+    },
     child: Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (event) {
-        if (_pointer != null) {
-          _moved = true;
-          return;
-        }
-        _pointer = event.pointer;
-        _origin = event.position;
-        _started = event.timeStamp;
-        _moved = false;
-        _longTouch = false;
-        _longPressTimer = Timer(kLongPressTimeout, () => _longTouch = true);
-        _wasSelecting = _heldSelection;
-      },
-      onPointerMove: (event) {
-        if (event.pointer == _pointer &&
-            (event.position - _origin!).distance > kTouchSlop) {
-          _moved = true;
-        }
-      },
-      onPointerCancel: (event) {
-        if (_pointer == event.pointer) {
-          _pointer = null;
-          _longPressTimer?.cancel();
-        }
-      },
-      onPointerUp: (event) {
-        if (_pointer != event.pointer) return;
-        _longPressTimer?.cancel();
-        final shortTap =
-            !_moved &&
-            !_longTouch &&
-            event.timeStamp - _started! < kLongPressTimeout;
-        _pointer = null;
-        if (!shortTap) {
-          if (!_moved) _heldSelection = _hasSelection;
-          return;
-        }
-        final selecting = _wasSelecting;
-        _clear();
-        WidgetsBinding.instance.addPostFrameCallback((_) => _clear());
-        WidgetsBinding.instance.ensureVisualUpdate();
-        if (!selecting) widget.onTap?.call();
-      },
-      child: SelectionArea(
-        key: _selection,
-        onSelectionChanged: (selection) {
-          _hasSelection = selection != null && selection.plainText.isNotEmpty;
-          if (selection == null) _heldSelection = false;
-        },
+      onPointerDown: (_) => _wasSelecting = _hasSelection,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tap,
         child: widget.child,
       ),
     ),

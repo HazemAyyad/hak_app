@@ -71,7 +71,7 @@ class AdhkarProgress extends ChangeNotifier {
           final goal = item.personal
               ? item.target
               : session?.targets[id] ?? item.target;
-          final value = (counts[id] ?? 0).clamp(0, goal);
+          final value = item.countFrom(counts).clamp(0, goal);
           total++;
           target += goal;
           read += value;
