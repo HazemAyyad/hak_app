@@ -450,6 +450,46 @@ void main() {
     },
   );
   testWidgets(
+    'open circle polls other contributions and arrivals and flashes changed numbers',
+    (tester) async {
+      await mount(tester, CommunitySection.circles);
+      await tap(tester, 'حلقة اختبار');
+      final normalColor = tester
+          .widget<Text>(find.text('العدد العام 0'))
+          .style!
+          .color;
+      cloud.total = 6;
+      cloud.mine = 0;
+      cloud.online = 3;
+      await tester.pump(const Duration(seconds: 5));
+      await pump(tester);
+      expect(find.text('العدد العام 6'), findsOneWidget);
+      expect(find.text('مساهمتك 0'), findsOneWidget);
+      expect(find.text('الموجودون الآن 3'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('العدد العام 6')).style!.color,
+        isNot(normalColor),
+      );
+      await tester.pump(const Duration(milliseconds: 1300));
+      expect(
+        tester.widget<Text>(find.text('العدد العام 6')).style!.color,
+        normalColor,
+      );
+      await tester.tap(find.text('مساهمة واحدة'));
+      await tester.pump();
+      expect(find.text('العدد العام 7'), findsOneWidget);
+      expect(find.text('مساهمتك 1'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('العدد العام 7')).style!.color,
+        isNot(normalColor),
+      );
+      await pump(tester);
+      c.retryCounts(1, delay: Duration.zero);
+      await pump(tester);
+      await unmount(tester);
+    },
+  );
+  testWidgets(
     'private compose closes on logout and cannot submit into guest scope',
     (tester) async {
       await mount(tester, CommunitySection.prayers);

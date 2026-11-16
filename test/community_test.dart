@@ -61,6 +61,8 @@ class CommunityCloud implements HttpClientAdapter {
       loseEntry = false,
       unauthorized = false;
   int total = 0, nextEntry = 1;
+  int online = 1;
+  int? mine;
   final counts = <String>{}, entries = <String, Map<String, dynamic>>{};
   final requests = <RequestOptions>[];
   final circles = [circleFixture()];
@@ -148,7 +150,11 @@ class CommunityCloud implements HttpClientAdapter {
     } else if (path == '/blocks') {
       data = {'items': [], 'next_cursor': null};
     } else if (path.startsWith('/circles/')) {
-      data = circleFixture(total: total);
+      data = {
+        ...circleFixture(total: total),
+        'online': online,
+        if (mine != null) 'mine': mine,
+      };
     } else if (path == '/quran/sync') {
       data = {'entities': {}, 'acknowledged': [], 'conflicts': []};
     } else {

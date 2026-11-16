@@ -829,6 +829,55 @@ class _CircleCard extends StatelessWidget {
   }
 }
 
+class _CircleActivityNumber extends StatefulWidget {
+  const _CircleActivityNumber({
+    super.key,
+    required this.value,
+    required this.text,
+    required this.style,
+  });
+  final int value;
+  final String text;
+  final TextStyle style;
+  @override
+  State<_CircleActivityNumber> createState() => _CircleActivityNumberState();
+}
+
+class _CircleActivityNumberState extends State<_CircleActivityNumber>
+    with SingleTickerProviderStateMixin {
+  late final _flash = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+    value: 1,
+  );
+  @override
+  void didUpdateWidget(covariant _CircleActivityNumber oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) _flash.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _flash.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _flash,
+    builder: (context, _) => Text(
+      widget.text,
+      style: widget.style.copyWith(
+        color: Color.lerp(
+          const Color(0xFFB07B26),
+          widget.style.color,
+          _flash.value,
+        ),
+      ),
+    ),
+  );
+}
+
 class _CircleReader extends StatefulWidget {
   const _CircleReader({
     required this.c,
@@ -858,6 +907,8 @@ class _CircleReaderState extends State<_CircleReader>
   bool _preparingVoice = false, _foreground = true;
   Map<String, dynamic>? _lastReceipt;
   Timer? _presenceTimer;
+  Timer? _circleUpdates;
+  bool _pollingCircle = false;
   final _presenceSession = operationId();
   Future<void> _presenceLane = Future.value();
   CommunityController get c => widget.c;
@@ -906,6 +957,7 @@ class _CircleReaderState extends State<_CircleReader>
       _startPresence();
     } else {
       _presenceTimer?.cancel();
+      _circleUpdates?.cancel();
       unawaited(_presence(false));
     }
     if (!_foreground) {
@@ -916,6 +968,7 @@ class _CircleReaderState extends State<_CircleReader>
   @override
   void dispose() {
     _presenceTimer?.cancel();
+    _circleUpdates?.cancel();
     unawaited(_presence(false));
     WidgetsBinding.instance.removeObserver(this);
     c.removeListener(_countsChanged);
@@ -936,10 +989,16 @@ class _CircleReaderState extends State<_CircleReader>
 
   void _startPresence() {
     _presenceTimer?.cancel();
+    _circleUpdates?.cancel();
     unawaited(_presence(true));
     _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) {
       if (_foreground && ModalRoute.of(context)?.isCurrent == true) {
         unawaited(_presence(true));
+      }
+    });
+    _circleUpdates = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_foreground && ModalRoute.of(context)?.isCurrent == true) {
+        unawaited(refresh(quiet: true));
       }
     });
   }
@@ -1052,22 +1111,35 @@ class _CircleReaderState extends State<_CircleReader>
     }
   }
 
-  Future<void> refresh() async {
-    if (refreshing) return;
-    setState(() => refreshing = true);
+  Future<void> refresh({bool quiet = false}) async {
+    if (refreshing || _pollingCircle || !_sameAccount || !_foreground) return;
+    final receiptBefore = _lastReceipt;
+    if (quiet) {
+      _pollingCircle = true;
+    } else {
+      setState(() => refreshing = true);
+    }
     try {
       final next = await c.request('GET', '/circles/${widget.id}');
-      if (mounted) {
+      if (mounted && _sameAccount && _foreground) {
         setState(() {
-          row = next;
+          // A poll begun before a count receipt must not roll that receipt back.
+          row =
+              !identical(receiptBefore, _lastReceipt) &&
+                  (next['mine'] as int) < (row['mine'] as int)
+              ? {...next, 'mine': row['mine'], 'total': row['total']}
+              : next;
           error = null;
         });
         await _enter();
       }
     } catch (e) {
-      if (mounted) setState(() => error = c.message(e));
+      if (mounted && !quiet && _sameAccount) {
+        setState(() => error = c.message(e));
+      }
     } finally {
-      if (mounted) setState(() => refreshing = false);
+      _pollingCircle = false;
+      if (mounted && !quiet) setState(() => refreshing = false);
     }
   }
 
@@ -1122,8 +1194,10 @@ class _CircleReaderState extends State<_CircleReader>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      countLabel('community.total', total),
+                    _CircleActivityNumber(
+                      key: const ValueKey('circle-total-number'),
+                      value: total,
+                      text: countLabel('community.total', total),
                       style: TextStyle(
                         color: p.tealHeading,
                         fontSize: 26,
@@ -1149,16 +1223,21 @@ class _CircleReaderState extends State<_CircleReader>
                       spacing: 16,
                       runSpacing: 8,
                       children: [
-                        Text(
-                          countLabel(
+                        _CircleActivityNumber(
+                          key: const ValueKey('circle-online-number'),
+                          value: (row['online'] ?? row['participants']) as int,
+                          text: countLabel(
                             row['online'] is int
                                 ? 'community.online'
                                 : 'community.participants',
                             (row['online'] ?? row['participants']) as num,
                           ),
+                          style: TextStyle(color: p.heading),
                         ),
-                        Text(
-                          countLabel('community.mine', _mine),
+                        _CircleActivityNumber(
+                          key: const ValueKey('circle-mine-number'),
+                          value: _mine,
+                          text: countLabel('community.mine', _mine),
                           style: TextStyle(
                             color: p.tealHeading,
                             fontWeight: FontWeight.w800,

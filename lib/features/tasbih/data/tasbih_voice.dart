@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
@@ -21,6 +22,7 @@ class DeviceTasbihSpeech implements TasbihSpeech {
   Future<void> _lane = Future.value();
   int _generation = 0;
   String? _arabicLocale;
+  AudioSession? _focusSession;
   @override
   Future<String?> start(
     Object owner, {
@@ -66,6 +68,31 @@ class DeviceTasbihSpeech implements TasbihSpeech {
             'ar-SA';
       }
       if (!current()) return;
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          _focusSession == null) {
+        final session = await AudioSession.instance;
+        if (!current()) return;
+        final granted = await session.setActive(
+          true,
+          androidAudioFocusGainType:
+              AndroidAudioFocusGainType.gainTransientExclusive,
+          androidAudioAttributes: const AndroidAudioAttributes(
+            usage: AndroidAudioUsage.voiceCommunication,
+            contentType: AndroidAudioContentType.speech,
+          ),
+          androidWillPauseWhenDucked: true,
+        );
+        if (!current()) {
+          if (granted) await session.setActive(false);
+          return;
+        }
+        if (!granted) {
+          error = 'تعذّر بدء الاستماع؛ هناك تطبيق آخر يستخدم الصوت';
+          return;
+        }
+        _focusSession = session;
+      }
       await _speech.listen(
         onResult: (result) {
           if (current()) onResult(result.recognizedWords, result.finalResult);
@@ -94,7 +121,15 @@ class DeviceTasbihSpeech implements TasbihSpeech {
     _owner = null;
     _status = null;
     _generation++;
-    final job = _lane.then((_) => _speech.cancel());
+    final job = _lane.then((_) async {
+      try {
+        await _speech.cancel();
+      } finally {
+        final session = _focusSession;
+        _focusSession = null;
+        if (session != null) await session.setActive(false);
+      }
+    });
     _lane = job.catchError((Object _) {});
     await _lane;
   }
@@ -229,7 +264,7 @@ class TasbihVoice extends ChangeNotifier {
                 }
               });
           if (finalResult) {
-            unawaited(speech.cancel(lease));
+            if (!continuous) unawaited(speech.cancel(lease));
             message = continuous
                 ? null
                 : totalCounted == 0
@@ -246,6 +281,7 @@ class TasbihVoice extends ChangeNotifier {
       message = error ?? message;
       if (error != null) {
         _continuous = false;
+        await speech.cancel(lease);
       } else if (!active) {
         restart(const Duration(milliseconds: 350));
       }
