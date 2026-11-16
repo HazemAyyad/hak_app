@@ -19,10 +19,14 @@ class MainActivity : AudioServiceActivity() {
     private var homeWidgets: HomeWidgetChannel? = null
     private var adhkarControls: MethodChannel? = null
     private var countWithVolumeKeys = false
+    private var continuousSpeech: HaqContinuousSpeech? = null
     private var pendingImage: ByteArray? = null
     private var pendingImageResult: MethodChannel.Result? = null
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        continuousSpeech = HaqContinuousSpeech(this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/continuous_speech"),
+            EventChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/continuous_speech_events"))
         prayerDevice = HaqPrayerBridge(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/prayer"),
             EventChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/heading"))
         reminders = HaqRemindersBridge(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/reminders"))
@@ -116,6 +120,11 @@ class MainActivity : AudioServiceActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        continuousSpeech?.stop()
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         reminders?.capture(intent)
@@ -129,6 +138,7 @@ class MainActivity : AudioServiceActivity() {
         if (requestCode == HaqReminders.NOTIFICATION_PERMISSION) reminders?.notificationPermissionResult()
     }
     override fun onDestroy() {
+        continuousSpeech?.dispose()
         reminders?.dispose()
         nextPrayer?.dispose()
         homeWidgets?.dispose()

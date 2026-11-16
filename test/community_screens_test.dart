@@ -489,6 +489,29 @@ void main() {
       await unmount(tester);
     },
   );
+  for (final failure in [
+    continuousSpeechUnavailable,
+    speechNetworkUnavailable,
+  ]) {
+    testWidgets(
+      'speech ${failure == speechNetworkUnavailable ? 'network failure' : 'unavailability'} stops without an automatic restart loop',
+      (tester) async {
+        final speech = FakeSpeech();
+        cloud.circles[0] = {...circleFixture(), 'voice_phrase': 'الله أكبر'};
+        await mount(tester, CommunitySection.circles, speech: speech);
+        await tap(tester, 'حلقة اختبار');
+        await tester.tap(find.byTooltip('العدّ بالصوت'));
+        await pump(tester);
+        speech.status!(false, failure);
+        await tester.pump(const Duration(seconds: 5));
+        await pump(tester);
+        expect(speech.starts, 1);
+        expect(find.byTooltip('العدّ بالصوت'), findsOneWidget);
+        expect(find.text(failure), findsOneWidget);
+        await unmount(tester);
+      },
+    );
+  }
   testWidgets(
     'private compose closes on logout and cannot submit into guest scope',
     (tester) async {

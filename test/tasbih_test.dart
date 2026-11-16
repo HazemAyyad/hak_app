@@ -295,6 +295,24 @@ void main() {
     },
   );
   test(
+    'one continuous transcript keeps counting beyond the first fifty repetitions',
+    () async {
+      final fake = FakeSpeech(), voice = TasbihVoice(fake);
+      var count = 0;
+      await voice.startBatch('الله أكبر', (amount) async {
+        count += amount;
+      });
+      fake.result!(List.filled(60, 'الله اكبر').join(' '), false);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 60);
+      fake.result!(List.filled(61, 'الله اكبر').join(' '), false);
+      fake.result!(List.filled(61, 'الله اكبر').join(' '), true);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 61);
+      voice.dispose();
+    },
+  );
+  test(
     'voice counts live complete phrases before final and deduplicates revisions',
     () async {
       final fake = FakeSpeech(), voice = TasbihVoice(FakeSpeech());

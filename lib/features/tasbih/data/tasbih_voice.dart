@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 abstract interface class TasbihSpeech {
@@ -11,6 +12,11 @@ abstract interface class TasbihSpeech {
   });
   Future<void> cancel(Object owner);
 }
+
+const continuousSpeechUnavailable =
+    'الاستماع المتواصل غير متاح بخدمة الصوت الحالية؛ العدّ اليدوي متاح';
+const speechNetworkUnavailable =
+    'تعذّر الاتصال بخدمة التعرف على الصوت؛ تحقّق من الإنترنت ثم شغّل الميكروفون مجددًا';
 
 /// One plugin instance and serialized ownership across all counter screens.
 /// Initialization is deferred until an explicit microphone press.
@@ -23,6 +29,15 @@ class DeviceTasbihSpeech implements TasbihSpeech {
   int _generation = 0;
   String? _arabicLocale;
   AudioSession? _focusSession;
+  static const _continuous = MethodChannel(
+    'com.haqfoundation.haq_app/continuous_speech',
+  );
+  static const _continuousEvents = EventChannel(
+    'com.haqfoundation.haq_app/continuous_speech_events',
+  );
+  StreamSubscription<dynamic>? _continuousSubscription;
+  bool _nativeRunning = false;
+  Completer<bool>? _nativeReady;
   @override
   Future<String?> start(
     Object owner, {
@@ -41,9 +56,11 @@ class DeviceTasbihSpeech implements TasbihSpeech {
       final ready = await _speech.initialize(
         options: [SpeechToText.androidNoBluetooth],
         onStatus: (status) => _status?.call(status == 'listening', null),
-        onError: (_) => _status?.call(
+        onError: (failure) => _status?.call(
           false,
-          'تعذّر التعرف على الصوت؛ جرّب مجددًا أو عدّ يدويًا',
+          failure.errorMsg.contains('network')
+              ? speechNetworkUnavailable
+              : 'تعذّر التعرف على الصوت؛ جرّب مجددًا أو عدّ يدويًا',
         ),
       );
       if (!current()) return;
@@ -93,6 +110,72 @@ class DeviceTasbihSpeech implements TasbihSpeech {
         }
         _focusSession = session;
       }
+      var nativeAvailable = false;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          nativeAvailable =
+              await _continuous.invokeMethod<bool>('available') ?? false;
+        } on MissingPluginException {
+          /* Earlier Android builds use the ordinary recognizer. */
+        }
+      }
+      if (!current()) return;
+      if (nativeAvailable) {
+        _nativeRunning = true;
+        await _continuousSubscription?.cancel();
+        final connected = Completer<void>();
+        final listening = Completer<bool>();
+        _nativeReady = listening;
+        _continuousSubscription = _continuousEvents
+            .receiveBroadcastStream()
+            .listen(
+              (event) {
+                if (!current() || event is! Map) return;
+                if (event['type'] == 'connected') {
+                  if (!connected.isCompleted) connected.complete();
+                } else if (event['type'] == 'result' &&
+                    event['text'] is String) {
+                  onResult(event['text'] as String, false);
+                } else if (event['type'] == 'listening') {
+                  if (!listening.isCompleted) listening.complete(true);
+                  onStatus(true, null);
+                } else if (event['type'] == 'unsupported') {
+                  if (!listening.isCompleted) listening.complete(false);
+                  onStatus(
+                    false,
+                    event['code'] == 1 || event['code'] == 2
+                        ? speechNetworkUnavailable
+                        : continuousSpeechUnavailable,
+                  );
+                }
+              },
+              onError: (Object _) {
+                if (!listening.isCompleted) listening.complete(false);
+                if (current()) onStatus(false, continuousSpeechUnavailable);
+              },
+            );
+        try {
+          await connected.future.timeout(const Duration(seconds: 3));
+          final started = await _continuous.invokeMethod<bool>('start', {
+            'locale': _arabicLocale,
+          });
+          if (current()) {
+            if (started == true &&
+                await listening.future.timeout(const Duration(seconds: 10))) {
+              onStatus(true, null);
+            } else {
+              error = continuousSpeechUnavailable;
+            }
+          }
+        } on PlatformException {
+          error = continuousSpeechUnavailable;
+        } on TimeoutException {
+          error = continuousSpeechUnavailable;
+        } finally {
+          if (identical(_nativeReady, listening)) _nativeReady = null;
+        }
+        return;
+      }
       await _speech.listen(
         onResult: (result) {
           if (current()) onResult(result.recognizedWords, result.finalResult);
@@ -121,8 +204,16 @@ class DeviceTasbihSpeech implements TasbihSpeech {
     _owner = null;
     _status = null;
     _generation++;
+    final ready = _nativeReady;
+    if (ready != null && !ready.isCompleted) ready.complete(false);
     final job = _lane.then((_) async {
       try {
+        if (_nativeRunning) {
+          _nativeRunning = false;
+          await _continuous.invokeMethod<void>('stop');
+        }
+        await _continuousSubscription?.cancel();
+        _continuousSubscription = null;
         await _speech.cancel();
       } finally {
         final session = _focusSession;
@@ -213,6 +304,16 @@ class TasbihVoice extends ChangeNotifier {
           if (!sameCycle()) return;
           active = value;
           message = error;
+          if (error == continuousSpeechUnavailable ||
+              error == speechNetworkUnavailable) {
+            _continuous = false;
+            _restart?.cancel();
+            _restart = null;
+            starting = false;
+            unawaited(speech.cancel(lease));
+            notifyListeners();
+            return;
+          }
           if (value) {
             starting = false;
           } else if (!starting && !delivered) {
@@ -249,8 +350,8 @@ class TasbihVoice extends ChangeNotifier {
           }
           // Results are cumulative within this recognition session. Reserve each
           // newly completed occurrence before scheduling persistence.
-          final target = matches.clamp(0, 50);
-          final delta = (target - counted).clamp(0, 50);
+          final target = matches;
+          final delta = target > counted ? target - counted : 0;
           if (target > counted) counted = target;
           totalCounted += delta;
           counts = counts
