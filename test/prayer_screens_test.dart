@@ -683,6 +683,58 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('Asr correction beyond 30 minutes saves and moves the adhan', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => c.save(
+        PrayerConfig(
+          location: PrayerLocation(
+            latitude: 31.53,
+            longitude: 35.1,
+            zone: 'Asia/Hebron',
+            label: 'الخليل',
+          ),
+          notifications: true,
+        ),
+      ),
+    );
+    DateTime asrTime() =>
+        c.today!.moments.firstWhere((m) => m.name == PrayerName.asr).time;
+    final expected = asrTime().subtract(const Duration(minutes: 60));
+
+    await pump(tester, PrayerSettingsPage(controller: c));
+    final asr = find.text('العصر');
+    await tester.scrollUntilVisible(asr, 350);
+    final row = find.ancestor(of: asr, matching: find.byType(Row)).first;
+    final offset = find.descendant(of: row, matching: find.text('0'));
+    await tester.ensureVisible(offset);
+    await tester.pumpAndSettle();
+    await tester.tap(offset);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      ),
+      '-٦١',
+    );
+    await tap(tester, 'تطبيق');
+    await tester.tap(
+      find.descendant(of: row, matching: find.byIcon(Icons.add_circle_outline)),
+    );
+    await tap(tester, 'حفظ إعدادات الصلاة');
+
+    c.reloadBackup();
+    expect(c.config.adjustments['asr'], -60);
+    expect(asrTime(), expected);
+    final adhan = c
+        .reminderJobs(days: 1)
+        .singleWhere(
+          (job) => job.id.contains(':asr:') && job.id.endsWith(':0'),
+        );
+    expect(adhan.at, expected.millisecondsSinceEpoch);
+  });
   testWidgets(
     'manual form saves verified coordinates and timezone, independent of location permission',
     (tester) async {

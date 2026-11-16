@@ -95,9 +95,9 @@ const _localUi = <String, Map<String, String>>{
     'tr': '0 ile 180 arasında bir tam sayı girin.',
   },
   'prayer.invalidOffset': {
-    'ar': 'أدخل عددًا صحيحًا من ‎-30 إلى 30 دقيقة.',
-    'en': 'Enter a whole number from -30 to 30 minutes.',
-    'tr': '-30 ile 30 dakika arasında bir tam sayı girin.',
+    'ar': 'أدخل عددًا صحيحًا من ‎-{max} إلى {max} دقيقة.',
+    'en': 'Enter a whole number from -{max} to {max} minutes.',
+    'tr': '-{max} ile {max} dakika arasında bir tam sayı girin.',
   },
   'prayer.applyOffset': {'ar': 'تطبيق', 'en': 'Apply', 'tr': 'Uygula'},
   'prayer.setupPermissions': {

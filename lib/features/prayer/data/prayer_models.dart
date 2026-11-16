@@ -196,6 +196,11 @@ class PrayerLocation {
 bool validPrayerAngle(double value) => value > 0 && value <= 30;
 
 class PrayerConfig {
+  static const maxAdjustmentMinutes = 180;
+
+  static bool validAdjustment(int minutes) =>
+      minutes >= -maxAdjustmentMinutes && minutes <= maxAdjustmentMinutes;
+
   PrayerConfig({
     this.location,
     this.method = PrayerMethod.worldLeague,
@@ -248,7 +253,7 @@ class PrayerConfig {
         adjustments.entries.any(
           (e) =>
               !PrayerName.values.any((p) => p.name == e.key) ||
-              e.value.abs() > 30,
+              !validAdjustment(e.value),
         ) ||
         enabledPrayers.toSet().length != enabledPrayers.length ||
         enabledPrayers.any(

@@ -399,7 +399,11 @@ void main() {
       );
       expect(() => PrayerConfig(beforeMinutes: 61), throwsFormatException);
       expect(
-        () => PrayerConfig(adjustments: {'asr': 31}),
+        () => PrayerConfig(adjustments: {'asr': 181}),
+        throwsFormatException,
+      );
+      expect(
+        () => PrayerConfig(adjustments: {'asr': -181}),
         throwsFormatException,
       );
     },

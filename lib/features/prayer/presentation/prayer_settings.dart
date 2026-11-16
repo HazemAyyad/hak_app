@@ -272,9 +272,12 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
               ),
               validator: (value) {
                 final minutes = _minutes(value ?? '');
-                return minutes != null && minutes.abs() <= 30
+                return minutes != null && PrayerConfig.validAdjustment(minutes)
                     ? null
-                    : context.tr('prayer.invalidOffset');
+                    : context.tr(
+                        'prayer.invalidOffset',
+                        args: {'max': PrayerConfig.maxAdjustmentMinutes},
+                      );
               },
             ),
           ),
@@ -303,7 +306,13 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
   void _setOffset(PrayerName prayer, int value) {
     setState(
       () => _draft = _draft.copyWith(
-        adjustments: {..._draft.adjustments, prayer.name: value.clamp(-30, 30)},
+        adjustments: {
+          ..._draft.adjustments,
+          prayer.name: value.clamp(
+            -PrayerConfig.maxAdjustmentMinutes,
+            PrayerConfig.maxAdjustmentMinutes,
+          ),
+        },
       ),
     );
   }
