@@ -269,18 +269,26 @@ void main() {
       host.openReader(controller.repository!.byKey['2:2']!);
       await tester.pumpAndSettle();
       expect(find.text('تنزيل صفحات المصحف'), findsNothing);
-      expect(find.text('الصفحة 2 من 604'), findsOneWidget);
+      expect(find.text('الصفحة 2 من 604'), findsNothing);
+      expect(find.text('الصفحة 2'), findsWidgets);
       expect(tester.takeException(), isNull);
       await capture(tester, 'fixed-page');
       await tester.tap(find.byTooltip('تكبير السورة'));
       await tester.pumpAndSettle();
       expect(find.byType(NavigationBar), findsNothing);
-      expect(find.text('الصفحة 2 من 604'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.byTooltip('إغلاق التكبير'), findsNothing);
+      expect(find.text('الصفحة 2'), findsOneWidget);
       await capture(tester, 'fixed-page-fullscreen');
+      await tester.tap(find.text('الصفحة 2'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('إغلاق التكبير'));
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
       expect(controller.lastPage, 2);
+      await tester.tap(find.byTooltip('رجوع'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
@@ -533,7 +541,11 @@ void main() {
       expect(find.byTooltip('تشغيل الآية'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await capture(tester, 'ayah-insight');
-      await tester.tap(find.byTooltip('تفسير الآية'));
+      await tester.longPress(
+        find.byKey(const ValueKey('quran-verse-text-2:2')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تفسير الآية').last);
       await tester.pumpAndSettle();
       for (final name in tafsirSources.values) {
         expect(find.text(name), findsAtLeastNWidgets(1));

@@ -23,7 +23,23 @@ import 'quran_reader_interaction_test.dart' show ReaderContent, ReaderPages;
 // Platform track changes are emitted independently of scrolling and selection.
 class FollowingMedia extends QuranMedia {
   FollowingMedia(QuranRepository repo, SharedPreferences prefs)
-    : super(repository: () => repo, preferences: () => prefs);
+    : super(repository: () => repo, preferences: () => prefs) {
+    catalog = QuranAudioCatalog([firstReciter, secondReciter]);
+  }
+  static final firstReciter = QuranRecitation(
+    id: 'everyayah:alafasy',
+    name: 'مشاري العفاسي',
+    style: 'مرتل',
+    server: 'https://example.test/first/',
+    chapters: {2},
+  );
+  static final secondReciter = QuranRecitation(
+    id: 'everyayah:alternate-test',
+    name: 'القارئ الثاني',
+    style: 'مرتل',
+    server: 'https://example.test/second/',
+    chapters: {2},
+  );
   QuranAudioTrack? track;
   int starts = 0;
   bool running = false;
@@ -41,6 +57,16 @@ class FollowingMedia extends QuranMedia {
   @override
   void setInterfaceMessages(InterfaceMessages messages) {}
   @override
+  Future<void> initialize() async {}
+  @override
+  Future<void> switchReciter(QuranRecitation recitation) async {
+    await select(recitation);
+    if (track case final current?) {
+      advance('${current.surah}:${current.ayah}');
+    }
+  }
+
+  @override
   Future<void> playReadingFrom(QuranVerse verse) async {
     starts++;
     following = true;
@@ -50,17 +76,9 @@ class FollowingMedia extends QuranMedia {
 
   void advance(String key) {
     final verse = repository().byKey[key]!;
-    track = QuranAudioTrack(
-      id: 'everyayah:alafasy:$key',
-      recitation: 'everyayah:alafasy',
-      reciter: 'مشاري العفاسي',
-      title: key,
-      surah: verse.surah,
-      ayah: verse.ayah,
-      url: 'https://example.test/$key.mp3',
-      version: '1',
-      quality: 'test',
-    );
+    track = selection(
+      verse: true,
+    ).track(repository(), verse.surah, ayah: verse.ayah);
     notifyListeners();
   }
 
@@ -167,13 +185,38 @@ void main() {
             .state<QuranHostState>(find.byType(QuranHost))
             .openReader(repo.byKey['2:1']!);
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('quran-player-bubble')),
-          findsOneWidget,
+        final toolbarButton = find.byKey(
+          const ValueKey('quran-reader-follow-play'),
         );
-        expect(find.byKey(const ValueKey('quran-reader-player')), findsNothing);
+        Future<void> revealToolbar() async {
+          if (toolbarButton.evaluate().isNotEmpty) return;
+          if (mode == QuranReadingMode.ayah) {
+            final verse = find.byKey(
+              ValueKey('quran-ayah-${controller.lastKey}'),
+            );
+            final card = tester.getRect(verse);
+            await tester.tapAt(Offset(card.center.dx, card.top + 8));
+            await tester.pumpAndSettle();
+            return;
+          }
+          final surface = tester.getRect(
+            find.byKey(const ValueKey('quran-reading-surface')),
+          );
+          await tester.tapAt(Offset(surface.center.dx, surface.top + 8));
+          await tester.pumpAndSettle();
+        }
+
+        final player = find.byKey(const ValueKey('quran-reader-player'));
+        final hidePlayer = find.byKey(
+          const ValueKey('quran-reader-hide-player'),
+        );
+        expect(toolbarButton, findsOneWidget);
+        expect(find.byIcon(Icons.headphones_rounded), findsNothing);
+        expect(player, findsNothing);
         expect(audio.starts, 0);
-        await tester.tap(find.byKey(const ValueKey('quran-player-bubble')));
+        await tester.pump(const Duration(seconds: 5));
+        await revealToolbar();
+        await tester.tap(toolbarButton);
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('quran-reader-player')),
@@ -181,20 +224,20 @@ void main() {
         );
         expect(
           audio.starts,
-          0,
-          reason: 'Opening idle controls must not start playback',
+          1,
+          reason: 'Opening the reader player starts the current verse',
+        );
+        await tester.pump(const Duration(seconds: 5));
+        expect(
+          find.byKey(const ValueKey('quran-reader-player')),
+          findsOneWidget,
         );
         await tester.tap(
           find.byKey(const ValueKey('quran-reader-hide-player')),
         );
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('quran-reader-player')), findsNothing);
-
-        await tester.tap(
-          find.byKey(const ValueKey('quran-reader-follow-play')),
-        );
-        await tester.pumpAndSettle();
-        expect(audio.starts, 1);
+        expect(audio.playing, isTrue);
         audio.advance('2:12');
         await tester.pumpAndSettle();
         if (mode == QuranReadingMode.pages) {
@@ -213,31 +256,19 @@ void main() {
             find.byKey(const ValueKey('quran-select-2:12')),
           );
           expect((ink.child as Container).color, isNotNull);
-          expect(
-            tester.getRect(find.byKey(const ValueKey('quran-select-2:12'))).top,
-            inInclusiveRange(0, 600),
+          final ayah = tester.getRect(
+            find.byKey(const ValueKey('quran-select-2:12')),
           );
+          final surface = tester.getRect(
+            find.byKey(const ValueKey('quran-reading-surface')),
+          );
+          expect(ayah.overlaps(surface), isTrue);
         }
-        expect(
-          find.byKey(const ValueKey('quran-player-bubble')),
-          findsOneWidget,
-        );
-        await tester.tap(find.byKey(const ValueKey('quran-player-bubble')));
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('quran-reader-hide-player')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('quran-reader-player')), findsNothing);
-        expect(
-          find.byKey(const ValueKey('quran-player-bubble')),
-          findsOneWidget,
-        );
-        expect(audio.playing, isTrue);
         audio.advance('2:13');
         await tester.pumpAndSettle();
         expect(controller.lastKey, '2:13');
-        await tester.tap(find.byKey(const ValueKey('quran-player-bubble')));
+        await revealToolbar();
+        await tester.tap(toolbarButton);
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('quran-reader-player')),
@@ -248,13 +279,37 @@ void main() {
           1,
           reason: 'Restoring the player must not restart audio',
         );
-        await tester.tap(find.byTooltip('تكبير السورة'));
+        expect(audio.playing, isTrue);
+        await tester.tap(
+          find.descendant(
+            of: player,
+            matching: find.text(FollowingMedia.firstReciter.name),
+          ),
+        );
         await tester.pumpAndSettle();
+        await tester.tap(find.text(FollowingMedia.secondReciter.name));
+        await tester.pumpAndSettle();
+        expect(player, findsOneWidget);
         expect(
-          find.byKey(const ValueKey('quran-player-bubble')),
+          find.descendant(
+            of: player,
+            matching: find.text(FollowingMedia.secondReciter.name),
+          ),
           findsOneWidget,
         );
-        await tester.tap(find.byKey(const ValueKey('quran-player-bubble')));
+        expect(audio.current?.ayah, 13);
+        expect(audio.playing, isTrue);
+        await tester.tap(toolbarButton);
+        await tester.pumpAndSettle();
+        expect(audio.playing, isFalse);
+        await tester.tap(toolbarButton);
+        await tester.pumpAndSettle();
+        expect(audio.playing, isTrue);
+        await tester.tap(hidePlayer);
+        await tester.tap(find.byTooltip('تكبير السورة'));
+        await tester.pumpAndSettle();
+        expect(toolbarButton, findsOneWidget);
+        await tester.tap(toolbarButton);
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('quran-reader-player')),
@@ -281,11 +336,16 @@ void main() {
         }
         await tester.tap(find.byTooltip('إغلاق التكبير'));
         await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('quran-reader-hide-player')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('quran-reader-player')), findsNothing);
+        await tester.pump(const Duration(seconds: 5));
         audio.following = false;
         audio.running = false;
-        await tester.tap(
-          find.byKey(const ValueKey('quran-reader-follow-play')),
-        );
+        await revealToolbar();
+        await tester.tap(toolbarButton);
         await tester.pumpAndSettle();
         expect(
           audio.starts,
@@ -293,6 +353,10 @@ void main() {
           reason: 'Top play starts a reading queue after single-ayah playback',
         );
         expect(audio.readingSession, isTrue);
+        expect(
+          find.byKey(const ValueKey('quran-reader-player')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();

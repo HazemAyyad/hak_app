@@ -122,6 +122,42 @@ void main() {
   });
 
   test(
+    'switching an ayah reciter preserves the current ayah and paused queue',
+    () async {
+      final verse = quran.repository().byKey['2:2']!;
+      await quran.playVerse(verse, endAyah: 4, repeats: 2, followReading: true);
+      await quran.skip(1);
+      await quran.toggle();
+      expect(quran.playing, isFalse);
+
+      final reciter = quran.catalog!.recitations.firstWhere(
+        (entry) => entry.id == 'everyayah:sudais',
+      );
+      await quran.switchReciter(reciter);
+
+      expect(quran.current!.ayah, 3);
+      expect(quran.current!.recitation, reciter.id);
+      expect(quran.playingTracks.map((track) => track.ayah), [
+        2,
+        3,
+        4,
+        2,
+        3,
+        4,
+      ]);
+      expect(quran.readingSession, isTrue);
+      expect(quran.playing, isFalse);
+      expect(player.played, hasLength(1));
+      await quran.toggle();
+      expect(quran.playing, isTrue);
+      expect(
+        player.played.last,
+        reciter.track(quran.repository(), 2, ayah: 3).id,
+      );
+    },
+  );
+
+  test(
     'language metadata changes preserve active audio, timing and ownership',
     () async {
       quran.setInterfaceMessages(InterfaceMessages.bundled('en'));

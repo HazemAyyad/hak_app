@@ -16048,5 +16048,15 @@
     "ar": "تصفير",
     "en": "Reset",
     "tr": "Sıfırla"
+  },
+  "quran.pageDirection": {
+    "ar": "اتجاه تقليب الصفحات",
+    "en": "Page-turn direction",
+    "tr": "Sayfa çevirme yönü"
+  },
+  "quran.hizbLabel": {
+    "ar": "الحزب {number}",
+    "en": "Hizb {number}",
+    "tr": "Hizip {number}"
   }
 }

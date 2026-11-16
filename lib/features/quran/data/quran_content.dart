@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'quran_repository.dart';
 import 'haq_api.dart';
 import 'bundled_mushaf.dart';
+import 'quran_font_appearance.dart';
 import '../../admin/data/managed_audio.dart';
 
 const _bundledTafsirSources = <int, String>{
@@ -51,7 +52,13 @@ class MushafPageData {
   MushafPageData(this.page, this.words);
   final int page;
   final List<MushafWord> words;
-  String get fontFamily => 'QuranTajweedPage$page';
+  String get fontFamily => fontFor(page, QuranPageFont.original);
+  static String fontFor(int page, QuranPageFont appearance) =>
+      switch (appearance) {
+        QuranPageFont.original => 'QuranTajweedPage$page',
+        QuranPageFont.dark => 'QuranTajweedDarkPage$page',
+        QuranPageFont.monochrome => 'QuranInkPage$page',
+      };
   static MushafPageData parse(
     int page,
     Map<String, dynamic> data,
@@ -158,7 +165,7 @@ class QuranContent {
   final String? apiBase;
   Directory? directory;
   final _pending = <String, Future<Map<String, dynamic>>>{};
-  final _loadedFonts = <int, Future<void>>{};
+  final _loadedFonts = <(int, QuranPageFont), Future<void>>{};
   final _pages = <int, Future<MushafPageData>>{};
   Future<Directory>? _cacheReady;
   Future<Directory> cacheDirectory() =>
@@ -295,18 +302,22 @@ class QuranContent {
 
   /// Official V4 fonts retain their original per-letter Tajweed palette.
   /// Restore the exact original font from the bundled lossless container.
-  Future<void> pageFont(int page) {
+  Future<void> pageFont(
+    int page, {
+    QuranPageFont appearance = QuranPageFont.original,
+  }) {
     if (page < 1 || page > 604) throw ArgumentError.value(page);
+    final key = (page, appearance);
     return _loadedFonts.putIfAbsent(
-      page,
-      () => _loadPageFont(page).catchError((Object error) {
-        _loadedFonts.remove(page);
+      key,
+      () => _loadPageFont(page, appearance).catchError((Object error) {
+        _loadedFonts.remove(key);
         throw error;
       }),
     );
   }
 
-  Future<void> _loadPageFont(int page) async {
+  Future<void> _loadPageFont(int page, QuranPageFont appearance) async {
     final bytes = await mushaf.font(page);
     final data = ByteData.sublistView(bytes);
     if (bytes.length < 1000 ||
@@ -333,9 +344,11 @@ class QuranContent {
         'Missing original Quran Tajweed color tables',
       );
     }
-    await (FontLoader(
-      'QuranTajweedPage$page',
-    )..addFont(Future.value(data))).load();
+    final fontBytes = ByteData.sublistView(
+      quranFontAppearance(bytes, appearance),
+    );
+    final family = MushafPageData.fontFor(page, appearance);
+    await (FontLoader(family)..addFont(Future.value(fontBytes))).load();
   }
 
   Future<MushafPageData> page(

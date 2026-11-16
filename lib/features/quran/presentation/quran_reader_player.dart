@@ -3,7 +3,6 @@ import '../../../core/localization/ui_text.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app_appearance.dart';
-import '../../../app_experience.dart';
 import '../data/quran_audio.dart';
 import '../data/quran_repository.dart';
 import 'quran_audio_widgets.dart';
@@ -21,11 +20,12 @@ class QuranReaderPlayer extends StatelessWidget {
     required this.onToggleExpanded,
     required this.onReciter,
     this.onHide,
+    this.readingStart,
   });
   final QuranMedia media;
   final QuranRepository repository;
   final int surah;
-  final QuranVerse? selected;
+  final QuranVerse? selected, readingStart;
   final bool expanded;
   final VoidCallback onToggleExpanded, onReciter;
   final ValueChanged<bool>? onHide;
@@ -34,7 +34,9 @@ class QuranReaderPlayer extends StatelessWidget {
     final track = media.current;
     if (track == null || track.surah != surah) return false;
     return selected == null
-        ? track.ayah == null || media.readingSession
+        ? track.ayah == null ||
+              (track.recitation.startsWith('everyayah:') &&
+                  (readingStart != null || media.readingSession))
         : track.ayah == selected!.ayah &&
               track.recitation.startsWith('everyayah:');
   }
@@ -44,6 +46,8 @@ class QuranReaderPlayer extends StatelessWidget {
       await media.toggle();
     } else if (selected case final verse?) {
       await media.playVerse(verse);
+    } else if (readingStart case final verse?) {
+      await media.playReadingFrom(verse);
     } else {
       await media.playChapter(surah);
     }
@@ -51,29 +55,27 @@ class QuranReaderPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final experience = AppExperienceScope.maybeOf(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([media, experience]),
+      listenable: media,
       builder: (context, _) {
-        if (experience?.isDocked(media) == true) return const SizedBox.shrink();
         final palette = AppPalette.of(context);
-        final name = repository.surah(surah).localizedName(context);
-        final following =
-            matches && selected == null && media.current?.ayah != null;
-        final title = following
-            ? quranVerseTitle(
-                context,
-                repository.surah(surah),
-                media.current!.ayah!,
+        final chapter = repository.surah(surah);
+        final matchingTrack = matches ? media.current : null;
+        final ayah =
+            selected?.ayah ??
+            (matchingTrack == null ? readingStart?.ayah : matchingTrack.ayah);
+        final verseAudio = ayah != null;
+        final title = ayah == null
+            ? context.tr(
+                'quran.fullSurahTitle',
+                args: {'name': chapter.localizedName(context)},
               )
-            : selected == null
-            ? context.tr('quran.fullSurahTitle', args: {'name': name})
-            : quranVerseTitle(context, repository.surah(surah), selected!.ayah);
+            : quranVerseTitle(context, chapter, ayah);
         final reciter = matches
             ? media.current!.reciter
             : media.catalog == null
             ? context.quranLabel('اختيار القارئ')
-            : media.selection(verse: selected != null || following).name;
+            : media.selection(verse: verseAudio).name;
         if (expanded) {
           return QuranPlayerDismissGesture(
             onHide: onHide,
@@ -82,7 +84,7 @@ class QuranReaderPlayer extends StatelessWidget {
               media: media,
               repository: repository,
               compact: true,
-              verseReciter: selected != null || following,
+              verseReciter: verseAudio,
               initialTitle: title,
               onReciter: onReciter,
               onStart: toggle,
@@ -116,12 +118,6 @@ class QuranReaderPlayer extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.headphones_rounded,
-                      color: qAccent(context),
-                      size: 25,
-                    ),
-                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -166,7 +162,8 @@ class QuranReaderPlayer extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (media.current != null)
+                    if (media.current != null &&
+                        MediaQuery.sizeOf(context).width >= 380)
                       QuranSleepTimerButton(media: media),
                     if (onHide != null)
                       IconButton(
@@ -204,7 +201,9 @@ class QuranReaderPlayer extends StatelessWidget {
                         tooltip: matches && media.playing
                             ? context.quranLabel('إيقاف مؤقت')
                             : selected == null
-                            ? context.quranLabel('تشغيل السورة كاملة')
+                            ? verseAudio
+                                  ? context.tr('quran.followReading')
+                                  : context.quranLabel('تشغيل السورة كاملة')
                             : context.quranLabel('تشغيل الآية المحددة'),
                         icon: media.buffering
                             ? const SizedBox.square(

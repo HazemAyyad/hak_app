@@ -7,6 +7,11 @@ import 'navigation/app_bottom_navigation.dart';
 import 'features/quran/data/quran_audio.dart';
 import 'features/quran/presentation/quran_audio_widgets.dart';
 
+/// A screen that edits the current playback session.
+class PlaybackSettingsRoute extends RouteSettings {
+  const PlaybackSettingsRoute();
+}
+
 /// Shared by the root navigator, feature navigators and bottom destinations.
 class AppExperienceController extends ChangeNotifier {
   final navigatorKey = GlobalKey<NavigatorState>();
@@ -31,7 +36,12 @@ class AppExperienceController extends ChangeNotifier {
     final root = _routes['root'];
     if (root != null && root.length > 1) return root.last;
     final nested = _routes[surface];
-    return nested != null && nested.isNotEmpty ? nested.last : surface;
+    if (nested != null) {
+      for (final route in nested.reversed) {
+        if (route.settings is! PlaybackSettingsRoute) return route;
+      }
+    }
+    return surface;
   }
 
   bool get hasBottomBar {
@@ -54,7 +64,13 @@ class AppExperienceController extends ChangeNotifier {
       _approved &&
       (_media?.current != null || _media?.loading == true) &&
       (_minimized || _origin != location);
-  bool get showDock => _media != null && isDocked(_media!) && _popups == 0;
+  bool get showDock {
+    final route = location;
+    final readingQuran =
+        route is Route &&
+        (route.settings.name?.startsWith('/quran/read/') ?? false);
+    return _media != null && isDocked(_media!) && _popups == 0 && !readingQuran;
+  }
 
   void minimize(QuranMedia audio) {
     if (audio.current == null && !audio.loading) return;

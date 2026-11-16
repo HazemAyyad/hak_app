@@ -9,10 +9,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
-import 'package:haq_app/features/quran/data/bundled_mushaf.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/data/quran_content.dart';
+import 'package:haq_app/features/quran/data/quran_font_appearance.dart';
 import 'package:haq_app/features/quran/presentation/quran_reader.dart';
+import 'package:haq_app/features/quran/presentation/quran_mushaf.dart';
 import 'package:haq_app/features/quran/presentation/quran_mushaf_line.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'quran_media_test.dart' show StubHttp;
@@ -50,10 +51,10 @@ void main() {
           ))
           .load();
     }
-    await (FontLoader('QuranTajweedPage2')..addFont(
-          Future.value(ByteData.sublistView(await BundledMushaf().font(2))),
-        ))
-        .load();
+    final content = QuranContent();
+    for (final appearance in QuranPageFont.values) {
+      await content.pageFont(2, appearance: appearance);
+    }
   });
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -273,7 +274,7 @@ void main() {
       ),
     ];
     String? selected;
-    for (final show in [true, false]) {
+    for (final ink in [Colors.black, Colors.white]) {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -287,7 +288,7 @@ void main() {
                 centered: true,
                 selected: '',
                 repository: repo,
-                showTajweed: show,
+                ink: ink,
                 onSelect: (v) => selected = v.key,
                 onOptions: (_) {},
               ),
@@ -296,7 +297,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(ColorFiltered), show ? findsNothing : findsOneWidget);
       await tester.tap(find.text(verse.text));
       await tester.pump();
       expect(selected, verse.key);
@@ -322,13 +322,14 @@ void main() {
         groups.putIfAbsent(w.line, () => []).add(w);
       }
       final counts = <int>[];
-      for (final show in [true, false]) {
+      for (final appearance in QuranPageFont.values) {
+        final dark = appearance == QuranPageFont.dark;
         await tester.pumpWidget(
           MaterialApp(
             home: RepaintBoundary(
               key: boundary,
               child: ColoredBox(
-                color: Colors.white,
+                color: dark ? const Color(0xFF172833) : Colors.white,
                 child: Column(
                   children: [
                     for (final line in groups.values)
@@ -337,12 +338,11 @@ void main() {
                         height: 60,
                         child: QuranMushafLine(
                           words: line,
-                          fontFamily: page.fontFamily,
+                          fontFamily: MushafPageData.fontFor(2, appearance),
                           fontSize: 36,
                           centered: true,
                           selected: '',
                           repository: repo,
-                          showTajweed: show,
                           onSelect: (_) {},
                           onOptions: (_) {},
                         ),
@@ -364,17 +364,19 @@ void main() {
           );
           final png = await image.toByteData(format: ui.ImageByteFormat.png);
           image.dispose();
-          var count = 0;
+          var count = 0, nearWhite = 0;
           final bytes = data!.buffer.asUint8List();
           for (var i = 0; i < bytes.length; i += 4) {
             final channels = [bytes[i], bytes[i + 1], bytes[i + 2]]..sort();
             if (channels.last - channels.first > 25) count++;
+            if (channels.first > 235) nearWhite++;
           }
           counts.add(count);
+          if (dark) expect(nearWhite, greaterThan(400));
           final dir = Directory('build/quran-appearance-preview')
             ..createSync(recursive: true);
           File(
-            '${dir.path}/tajweed-${show ? 'color' : 'monochrome'}.png',
+            '${dir.path}/tajweed-${appearance.name}.png',
           ).writeAsBytesSync(png!.buffer.asUint8List());
         });
         expect(tester.takeException(), isNull);
@@ -384,7 +386,157 @@ void main() {
     },
   );
   testWidgets(
-    'monochrome ayah medallion retains a light interior behind its number',
+    'page 44 removes frames around marks while retaining the pause glyphs',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final content = QuranContent();
+      final page = (await tester.runAsync(() async {
+        final source = await content.mushaf.font(44);
+        final standaloneSource = await content.mushaf.font(42);
+        // These are the supplemental outlines on the words marked in
+        // the page 44 report, including the ring on يَشَآءُۚ.
+        const guides = {98: 101, 156: 159, 173: 177, 283: 286, 383: 387};
+        final layers = _colorGlyphLayers(source);
+        final standalone = _colorGlyphLayers(standaloneSource);
+        for (final mode in [QuranPageFont.original, QuranPageFont.dark]) {
+          final display = _colorGlyphLayers(quranFontAppearance(source, mode));
+          for (final MapEntry(key: word, value: guide) in guides.entries) {
+            expect(layers[word], contains((guide, 14)));
+            expect(
+              display[word],
+              layers[word]!.where((layer) => layer.$1 != guide).toList(),
+            );
+          }
+          expect(display[102], [(102, 0)]); // ۚ after سَعۡيٗا
+          expect(
+            _colorGlyphLayers(quranFontAppearance(standaloneSource, mode))[339],
+            standalone[339],
+          );
+        }
+        return content.page(44, repo);
+      }))!;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            key: boundary,
+            child: Scaffold(
+              body: Directionality(
+                textDirection: TextDirection.rtl,
+                child: MushafCanvas(
+                  size: const Size(390, 800),
+                  data: page,
+                  repository: repo,
+                  selected: null,
+                  paper: Colors.white,
+                  ink: Colors.black,
+                  onSelect: (_) {},
+                  onOptions: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final output = Platform.environment['QURAN_CAPTURE_DIR'];
+      if (output != null) {
+        await tester.runAsync(() async {
+          final image =
+              await (boundary.currentContext!.findRenderObject()
+                      as RenderRepaintBoundary)
+                  .toImage(pixelRatio: 2);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          image.dispose();
+          await Directory(output).create(recursive: true);
+          await File(
+            '$output/mushaf-page-44.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
+        });
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'dark opening page renders pale ink on dark paper inside the frame',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final page = MushafPageData.parse(
+        2,
+        jsonDecode(File('test/fixtures/quran/page2.json').readAsStringSync())
+            as Map<String, dynamic>,
+        repo,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            key: boundary,
+            child: Scaffold(
+              body: MushafCanvas(
+                size: const Size(400, 800),
+                data: page,
+                repository: repo,
+                selected: null,
+                paper: const Color(0xFF172833),
+                ink: Colors.white,
+                onSelect: (_) {},
+                onOptions: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final frame = find.byKey(const ValueKey('mushaf-opening-frame-2'));
+      await tester.runAsync(() async {
+        await precacheImage(
+          const AssetImage('assets/quran/mushaf_frame.png'),
+          tester.element(frame),
+        );
+      });
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        final image =
+            await (boundary.currentContext!.findRenderObject()
+                    as RenderRepaintBoundary)
+                .toImage();
+        final pixels = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!.buffer.asUint8List();
+        var dark = 0, paleInk = 0;
+        for (var y = 165; y < 750; y++) {
+          for (var x = 45; x < 355; x++) {
+            final i = (y * image.width + x) * 4;
+            if (pixels[i] < 55 && pixels[i + 1] < 75 && pixels[i + 2] < 90) {
+              dark++;
+            }
+            if (pixels[i] > 235 && pixels[i + 1] > 235 && pixels[i + 2] > 235) {
+              paleInk++;
+            }
+          }
+        }
+        expect(dark, greaterThan(150000));
+        expect(paleInk, greaterThan(500));
+        final output = Platform.environment['QURAN_CAPTURE_DIR'];
+        if (output != null) {
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await Directory(output).create(recursive: true);
+          await File(
+            '$output/mushaf-dark-opening.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
+        }
+        image.dispose();
+      });
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'monochrome ayah medallion keeps the number and a hollow interior',
     (tester) async {
       tester.view.physicalSize = const Size(160, 180);
       tester.view.devicePixelRatio = 1;
@@ -401,19 +553,21 @@ void main() {
           home: RepaintBoundary(
             key: boundary,
             child: ColoredBox(
-              color: Colors.transparent,
+              color: Colors.white,
               child: Center(
                 child: SizedBox(
                   width: 140,
                   height: 150,
                   child: QuranMushafLine(
                     words: [marker],
-                    fontFamily: page.fontFamily,
+                    fontFamily: MushafPageData.fontFor(
+                      2,
+                      QuranPageFont.monochrome,
+                    ),
                     fontSize: 100,
                     centered: true,
                     selected: null,
                     repository: repo,
-                    showTajweed: false,
                     onSelect: (_) {},
                     onOptions: (_) {},
                   ),
@@ -433,21 +587,47 @@ void main() {
           format: ui.ImageByteFormat.rawRgba,
         ))!.buffer.asUint8List();
         var lightInterior = 0, darkInk = 0;
-        for (var i = 0; i < rgba.length; i += 4) {
-          if (rgba[i + 3] < 250) continue;
-          if (rgba[i] > 100 && rgba[i] < 240) lightInterior++;
-          if (rgba[i] < 65) darkInk++;
+        for (var y = 78; y < 102; y++) {
+          for (var x = 68; x < 92; x++) {
+            final red = rgba[(y * image.width + x) * 4];
+            if (red > 235) lightInterior++;
+            if (red < 65) darkInk++;
+          }
         }
         image.dispose();
         expect(
           lightInterior,
-          greaterThan(500),
+          greaterThan(100),
           reason:
               'An opaque ink mask fills this light COLR background and hides the number',
         );
-        expect(darkInk, greaterThan(50));
+        expect(darkInk, greaterThan(10));
       });
       await tester.pumpWidget(const SizedBox());
     },
   );
+}
+
+Map<int, List<(int, int)>> _colorGlyphLayers(Uint8List bytes) {
+  final data = ByteData.sublistView(bytes);
+  var entry = 12;
+  while (data.getUint32(entry) != 0x434F4C52) {
+    entry += 16;
+  }
+  final colr = data.getUint32(entry + 8);
+  final bases = colr + data.getUint32(colr + 4);
+  final layers = colr + data.getUint32(colr + 8);
+  return {
+    for (var i = 0; i < data.getUint16(colr + 2); i++)
+      data.getUint16(bases + 6 * i): List.generate(
+        data.getUint16(bases + 6 * i + 4),
+        (j) {
+          final layer = data.getUint16(bases + 6 * i + 2) + j;
+          return (
+            data.getUint16(layers + 4 * layer),
+            data.getUint16(layers + 4 * layer + 2),
+          );
+        },
+      ),
+  };
 }

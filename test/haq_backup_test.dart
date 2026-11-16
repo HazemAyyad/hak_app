@@ -83,21 +83,24 @@ void main() {
     await store.close();
   });
   test(
-    'Quran font and Tajweed preferences validate and survive backup restore',
+    'Quran reading preferences validate and survive backup restore',
     () async {
       quran.setScriptFont(QuranScriptFont.noto);
       quran.setPageFont(QuranScriptFont.lateef);
+      quran.setPageDirection(QuranPageDirection.vertical);
       quran.setShowTajweed(false);
       await quran.flushReading();
       final archive = await backup.capture();
       backup.validate(archive);
       quran.setScriptFont(QuranScriptFont.amiri);
       quran.setPageFont(null);
+      quran.setPageDirection(QuranPageDirection.horizontal);
       quran.setShowTajweed(true);
       await quran.flushReading();
       await backup.restore(archive, replace: true);
       expect(quran.scriptFont, QuranScriptFont.noto);
       expect(quran.pageFont, QuranScriptFont.lateef);
+      expect(quran.pageDirection, QuranPageDirection.vertical);
       expect(quran.showTajweed, false);
     },
   );

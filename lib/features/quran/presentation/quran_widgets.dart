@@ -73,6 +73,18 @@ const qCream = Color(0xFFFFFCF7);
 Color qAccent(BuildContext context) => appAccent(context, qTeal);
 Color qAccentFill(BuildContext context) => appAccentFill(context, qTeal);
 
+Color quranReadingAccent(BuildContext context, Color paper) {
+  final selected =
+      Theme.of(context).extension<AppAccent>()?.color ?? AppColor.haq;
+  final paperLuminance = paper.computeLuminance();
+  if (paperLuminance < .2) return AppAccent(selected, Brightness.dark).primary;
+  final contrast =
+      (paperLuminance + .05) / (selected.seed.computeLuminance() + .05);
+  return contrast >= 4.5
+      ? selected.seed
+      : AppAccent(selected, Brightness.light).strong;
+}
+
 TextStyle qText(
   BuildContext context, {
   double size = 14,

@@ -14,6 +14,8 @@ import '../../account/data/restore_journal.dart';
 
 enum QuranReadingMode { continuous, ayah, pages }
 
+enum QuranPageDirection { horizontal, vertical }
+
 enum QuranScriptFont {
   amiri('أميري قرآن', 'AmiriQuran'),
   uthmani('عثماني — حفص', 'UthmanicHafs'),
@@ -68,6 +70,7 @@ class QuranController extends ChangeNotifier {
   double lastAlignment = 0;
   int? lastPage;
   QuranReadingMode mode = QuranReadingMode.continuous;
+  QuranPageDirection pageDirection = QuranPageDirection.horizontal;
   double fontSize = 24;
   QuranScriptFont scriptFont = QuranScriptFont.amiri;
   QuranScriptFont? pageFont;
@@ -135,6 +138,9 @@ class QuranController extends ChangeNotifier {
       (value) => value.name == state['mode'],
       orElse: () => QuranReadingMode.continuous,
     );
+    pageDirection = state['pageDirection'] == 'vertical'
+        ? QuranPageDirection.vertical
+        : QuranPageDirection.horizontal;
     fontSize = ((state['fontSize'] as num?)?.toDouble() ?? 24).clamp(18, 36);
     scriptFont = QuranScriptFont.values.firstWhere(
       (font) => font.name == state['font'],
@@ -210,6 +216,12 @@ class QuranController extends ChangeNotifier {
     _emit();
   }
 
+  void setPageDirection(QuranPageDirection value) {
+    pageDirection = value;
+    persist();
+    _emit();
+  }
+
   void setFontSize(double value) {
     fontSize = value.clamp(18, 36);
     persist();
@@ -250,6 +262,7 @@ class QuranController extends ChangeNotifier {
       'alignment': lastAlignment,
       'page': lastPage,
       'mode': mode.name,
+      'pageDirection': pageDirection.name,
       'fontSize': fontSize,
       'font': scriptFont.name,
       'pageFont': pageFont?.name ?? 'original',

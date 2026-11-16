@@ -5,6 +5,7 @@ import 'dart:ui' show Color;
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -35,12 +36,27 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   final AudioPlayer player;
   final ownership = QuranPlaybackOwnership();
   int _loadGeneration = 0;
+  bool _replacingSources = false;
+  List<MediaItem> _items = [];
+  static const _systemQueueSize = 40;
+  int _queueOffset = 0;
+
+  void _publishQueue(int index) {
+    // The native media session receives a bounded window. The player still
+    // holds the entire queue, including long ranges repeated multiple times.
+    _queueOffset = index ~/ _systemQueueSize * _systemQueueSize;
+    queue.add(_items.skip(_queueOffset).take(_systemQueueSize).toList());
+  }
+
   AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.none;
   void _broadcast([PlaybackEvent? event]) {
+    if (_replacingSources) return;
     final currentEvent = event ?? player.playbackEvent;
     final index = currentEvent.currentIndex;
-    if (index != null && index >= 0 && index < queue.value.length) {
-      final queued = queue.value[index];
+    if (index != null && index >= 0 && index < _items.length) {
+      final queued = _items[index];
+      final outsideWindow =
+          index < _queueOffset || index >= _queueOffset + queue.value.length;
       final source = index < player.sequence.length
           ? player.sequence[index].tag
           : null;
@@ -51,9 +67,9 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         final current = duration != null && duration > Duration.zero
             ? queued.copyWith(duration: duration)
             : queued;
-        if (current.duration != queued.duration) {
-          final items = List<MediaItem>.of(queue.value)..[index] = current;
-          queue.add(items);
+        _items[index] = current;
+        if (outsideWindow || current.duration != queued.duration) {
+          _publishQueue(index);
         }
         if (mediaItem.value?.id != current.id ||
             mediaItem.value?.duration != current.duration) {
@@ -61,7 +77,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         }
       }
     }
-    final hasTrack = index != null && index >= 0 && index < queue.value.length;
+    final hasTrack = index != null && index >= 0 && index < _items.length;
     final isPlaying =
         player.playing && player.processingState != ProcessingState.completed;
     final controls = [
@@ -91,7 +107,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         updatePosition: player.position,
         bufferedPosition: currentEvent.bufferedPosition,
         speed: player.speed,
-        queueIndex: player.currentIndex,
+        queueIndex: hasTrack ? index - _queueOffset : null,
         repeatMode: _repeatMode,
       ),
     );
@@ -102,6 +118,8 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     List<Uri> uris, {
     int start = 0,
     bool Function()? isCurrent,
+    bool autoplay = true,
+    bool Function()? canAutoplay,
     QuranRepository? repository,
     InterfaceMessages? messages,
   }) async {
@@ -112,52 +130,60 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     final generation = ++_loadGeneration;
     bool valid() =>
         generation == _loadGeneration && (isCurrent?.call() ?? true);
-    await player.stop();
+    // An idle state stops Android's media service. Keep it alive while
+    // replacing sources so reciter switches do not tear down the session.
+    await player.pause();
     if (!valid()) return;
     await player.setVolume(1);
     if (!valid()) return;
-    queue.add(
-      tracks.asMap().entries.map((entry) {
-        final track = entry.value;
-        final portrait = reciterPortrait(track.reciter);
-        return MediaItem(
-          id: '${track.id}#queue-${entry.key}',
-          title: repository != null && messages != null
-              ? audioTrackLabel(track, repository, messages)
-              : track.title,
-          artist: messages != null
-              ? audioReciterLabel(track, messages)
-              : track.reciter,
-          displayTitle: repository != null && messages != null
-              ? audioTrackLabel(track, repository, messages)
-              : track.title,
-          displaySubtitle: messages != null
-              ? audioReciterLabel(track, messages)
-              : track.reciter,
-          artUri: portrait == null ? null : Uri.parse(portrait),
-          isLive: false,
-          extras: {
-            for (final value in track.toJson().entries)
-              if (value.value != null) value.key: value.value,
-            'trackId': track.id,
-          },
-        );
-      }).toList(),
-    );
-    mediaItem.add(queue.value[start]);
+    _items = tracks.asMap().entries.map((entry) {
+      final track = entry.value;
+      final portrait = reciterPortrait(track.reciter);
+      return MediaItem(
+        id: '${track.id}#queue-${entry.key}',
+        title: repository != null && messages != null
+            ? audioTrackLabel(track, repository, messages)
+            : track.title,
+        artist: messages != null
+            ? audioReciterLabel(track, messages)
+            : track.reciter,
+        displayTitle: repository != null && messages != null
+            ? audioTrackLabel(track, repository, messages)
+            : track.title,
+        displaySubtitle: messages != null
+            ? audioReciterLabel(track, messages)
+            : track.reciter,
+        artUri: portrait == null ? null : Uri.parse(portrait),
+        isLive: false,
+        extras: {
+          for (final value in track.toJson().entries)
+            if (value.value != null) value.key: value.value,
+          'trackId': track.id,
+        },
+      );
+    }).toList();
+    _publishQueue(start);
+    mediaItem.add(_items[start]);
     await player.setLoopMode(LoopMode.off);
     if (!valid()) return;
     _repeatMode = AudioServiceRepeatMode.none;
-    await player.setAudioSources(
-      [
-        for (var index = 0; index < uris.length; index++)
-          AudioSource.uri(uris[index], tag: queue.value[index]),
-      ],
-      initialIndex: start,
-      initialPosition: Duration.zero,
-    );
-    if (!valid()) return;
-    _broadcast();
+    _replacingSources = true;
+    try {
+      await player.setAudioSources(
+        [
+          for (var index = 0; index < uris.length; index++)
+            AudioSource.uri(uris[index], tag: _items[index]),
+        ],
+        initialIndex: start,
+        initialPosition: Duration.zero,
+      );
+    } finally {
+      if (generation == _loadGeneration) {
+        _replacingSources = false;
+        _broadcast();
+      }
+    }
+    if (!valid() || !autoplay || canAutoplay?.call() == false) return;
     unawaited(
       play().catchError((Object error) {
         if (!valid()) return;
@@ -179,7 +205,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   ) {
     final byId = {for (final track in tracks) track.id: track};
     final updated = [
-      for (final item in queue.value)
+      for (final item in _items)
         if (byId[item.extras?['trackId']] case final track?)
           item.copyWith(
             title: audioTrackLabel(track, repository, messages),
@@ -192,17 +218,17 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     ];
     // MediaItem equality compares identity; a locale change intentionally keeps
     // the same identity while changing only display metadata.
-    if (queue.value.length == updated.length &&
-        List.generate(updated.length, (index) => index).every((index) {
-          final before = queue.value[index], after = updated[index];
-          return before.title == after.title &&
-              before.artist == after.artist &&
-              before.displayTitle == after.displayTitle &&
-              before.displaySubtitle == after.displaySubtitle;
-        })) {
+    if (List.generate(updated.length, (index) => index).every((index) {
+      final before = _items[index], after = updated[index];
+      return before.title == after.title &&
+          before.artist == after.artist &&
+          before.displayTitle == after.displayTitle &&
+          before.displaySubtitle == after.displaySubtitle;
+    })) {
       return;
     }
-    queue.add(updated);
+    _items = updated;
+    _publishQueue(_queueOffset);
     final current = mediaItem.value;
     for (final item in updated) {
       if (item.id == current?.id) {
@@ -251,7 +277,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> skipToQueueItem(int index) async {
     if (index >= 0 && index < queue.value.length) {
-      await player.seek(Duration.zero, index: index);
+      await player.seek(Duration.zero, index: _queueOffset + index);
     }
   }
 
@@ -272,6 +298,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> stop() async {
     ++_loadGeneration;
+    _replacingSources = false;
     await seekForward(false);
     await player.stop();
     await super.stop();
@@ -315,6 +342,7 @@ class QuranMedia extends ChangeNotifier {
   QuranAudioHandler? handler;
   static Future<QuranAudioHandler>? _sharedHandler;
   Future<void>? _initialization;
+  Future<QuranAudioHandler>? _handlerInitialization;
   final subscriptions = <StreamSubscription<dynamic>>[];
   final favorites = <String>{};
   String selectedChapter = 'mp3quran:123', selectedVerse = 'everyayah:alafasy';
@@ -347,6 +375,7 @@ class QuranMedia extends ChangeNotifier {
       (handler!.ownership.owns(this) ||
           !_lostOwnership && handler!.ownership.unclaimed);
   QuranAudioTrack? _pendingTrack;
+  ({List<QuranAudioTrack> tracks, int start})? _pendingSelection;
   QuranAudioTrack? get current {
     if (loading && _pendingTrack != null) return _pendingTrack;
     if (!ownsPlayback) return null;
@@ -420,6 +449,61 @@ class QuranMedia extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> switchReciter(QuranRecitation recitation) async {
+    final generation = _generation;
+    await select(recitation);
+    final track = current;
+    if (_disposed ||
+        generation != _generation ||
+        track == null ||
+        track.recitation == recitation.id ||
+        track.recitation == 'qurancom:word' ||
+        (track.ayah != null) != recitation.verseAudio ||
+        !recitation.chapters.contains(track.surah) ||
+        (recitation.verseAudio ? selectedVerse : selectedChapter) !=
+            recitation.id) {
+      return;
+    }
+    if (!recitation.verseAudio) {
+      await _playChapterWith(
+        recitation,
+        track.surah,
+        autoplay: playing || loading,
+      );
+      return;
+    }
+
+    final repo = repository();
+    final wasReading = readingSession;
+    final activeIndex = loading
+        ? _pendingSelection?.start ?? -1
+        : handler?.player.currentIndex ?? -1;
+    final oldQueue = loading
+        ? _pendingSelection?.tracks ?? const []
+        : playingTracks;
+    if (activeIndex >= 0 &&
+        activeIndex < oldQueue.length &&
+        oldQueue[activeIndex].id == track.id) {
+      await _playSelection(
+        () => (
+          tracks: [
+            for (final item in oldQueue)
+              recitation.track(repo, item.surah, ayah: item.ayah),
+          ],
+          start: activeIndex,
+        ),
+        reading: wasReading,
+        autoplay: playing || loading,
+      );
+    } else if (repo.byKey['${track.surah}:${track.ayah}'] case final verse?) {
+      if (wasReading) {
+        await playReadingFrom(verse);
+      } else {
+        await playVerse(verse);
+      }
+    }
+  }
+
   Future<void> toggleFavorite(String id) async {
     if (!favorites.remove(id)) favorites.add(id);
     await _persist();
@@ -440,36 +524,48 @@ class QuranMedia extends ChangeNotifier {
 
   Future<QuranAudioHandler> _audioHandler() async {
     if (_disposed) throw StateError('Audio facade disposed');
-    if (handler != null) return handler!;
-    if (handlerFactory != null) {
-      handler = await handlerFactory!();
+    if (handler case final existing?) return existing;
+    try {
+      return await (_handlerInitialization ??= _connectAudioHandler());
+    } catch (_) {
+      _handlerInitialization = null;
+      rethrow;
+    }
+  }
+
+  Future<QuranAudioHandler> _connectAudioHandler() async {
+    final factory = handlerFactory;
+    if (factory != null) {
+      final audio = await factory();
       if (_disposed) throw StateError('Audio facade disposed');
-      return handler!;
-    } else {
-      _sharedHandler ??= AudioService.init<QuranAudioHandler>(
-        builder: QuranAudioHandler.new,
-        config: AudioServiceConfig(
-          androidNotificationChannelId: 'com.haqfoundation.haq_app.quran',
-          androidNotificationChannelName: _messages.text(
-            'quran.audioNotificationChannel',
+      return handler = audio;
+    }
+    final initialization = _sharedHandler ??=
+        AudioService.init<QuranAudioHandler>(
+          builder: QuranAudioHandler.new,
+          config: AudioServiceConfig(
+            androidNotificationChannelId: 'com.haqfoundation.haq_app.quran',
+            androidNotificationChannelName: _messages.text(
+              'quran.audioNotificationChannel',
+            ),
+            androidNotificationIcon: 'drawable/ic_quran_notification',
+            notificationColor: Color(0xFF006570),
+            androidNotificationOngoing: false,
+            androidStopForegroundOnPause: false,
           ),
-          androidNotificationIcon: 'drawable/ic_quran_notification',
-          notificationColor: Color(0xFF006570),
-          androidNotificationOngoing: false,
-          androidStopForegroundOnPause: false,
-        ),
-      );
-      try {
-        handler = await _sharedHandler;
-      } catch (_) {
-        _sharedHandler = null;
-        rethrow;
-      }
+        );
+    final QuranAudioHandler audio;
+    try {
+      audio = await initialization;
+    } catch (_) {
+      if (identical(_sharedHandler, initialization)) _sharedHandler = null;
+      rethrow;
     }
     if (_disposed) throw StateError('Audio facade disposed');
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.speech());
     if (_disposed) throw StateError('Audio facade disposed');
+    handler = audio;
     subscriptions.add(
       handler!.playbackState.listen((state) {
         if (ownsPlayback) error = state.errorMessage;
@@ -497,17 +593,21 @@ class QuranMedia extends ChangeNotifier {
     ({List<QuranAudioTrack> tracks, int start}) Function() select, {
     QuranAudioTrack? pending,
     bool reading = false,
+    bool autoplay = true,
   }) async {
     final generation = ++_generation;
     _readingSession = reading;
     _pendingTrack = pending;
+    _pendingSelection = null;
     loading = true;
     error = null;
     _notify();
     try {
       await initialize();
       if (generation != _generation || _disposed) return;
-      final (:tracks, :start) = select();
+      final selection = select();
+      final (:tracks, :start) = selection;
+      _pendingSelection = selection;
       _pendingTrack = tracks[start];
       _notify();
       final audio = await _audioHandler();
@@ -517,6 +617,7 @@ class QuranMedia extends ChangeNotifier {
       _lostOwnership = false;
       final uris = <Uri>[];
       for (var index = 0; index < tracks.length; index++) {
+        if (generation != _generation || _disposed || !ownsPlayback) return;
         final track = tracks[index];
         final file = await downloads.localFile(track, verify: index == start);
         uris.add(file?.uri ?? Uri.parse(track.url));
@@ -530,6 +631,15 @@ class QuranMedia extends ChangeNotifier {
           tracks,
           uris,
           start: start,
+          autoplay: autoplay,
+          canAutoplay: handlerFactory == null
+              ? () {
+                  final state = WidgetsBinding.instance.lifecycleState;
+                  return state == null ||
+                      state == AppLifecycleState.resumed ||
+                      state == AppLifecycleState.inactive;
+                }
+              : null,
           repository: repository(),
           messages: _messages,
           isCurrent: () =>
@@ -554,22 +664,38 @@ class QuranMedia extends ChangeNotifier {
       if (generation == _generation) {
         loading = false;
         _pendingTrack = null;
+        _pendingSelection = null;
         _notify();
       }
     }
   }
 
-  Future<void> playChapter(int surah) => _playSelection(() {
-    final recitation = selection();
+  Future<void> playChapter(int surah) =>
+      _playSelection(() => _chapterQueue(selection(), surah));
+
+  Future<void> _playChapterWith(
+    QuranRecitation recitation,
+    int surah, {
+    required bool autoplay,
+  }) => _playSelection(
+    () => _chapterQueue(recitation, surah),
+    autoplay: autoplay,
+  );
+
+  ({List<QuranAudioTrack> tracks, int start}) _chapterQueue(
+    QuranRecitation recitation,
+    int surah,
+  ) {
     final ids = recitation.chapters.toList()..sort();
     if (!ids.contains(surah)) {
       throw StateError('هذه السورة غير متاحة في التلاوة المختارة');
     }
+    final repo = repository();
     return (
-      tracks: ids.map((id) => recitation.track(repository(), id)).toList(),
+      tracks: ids.map((id) => recitation.track(repo, id)).toList(),
       start: ids.indexOf(surah),
     );
-  });
+  }
 
   Future<void> playVerse(
     QuranVerse verse, {
@@ -912,6 +1038,7 @@ class QuranMedia extends ChangeNotifier {
     ++_generation;
     loading = false;
     _pendingTrack = null;
+    _pendingSelection = null;
     _cancelSleep(restore: true);
     await _control(() => handler!.stop());
     playingTracks = [];
@@ -935,6 +1062,7 @@ class QuranMedia extends ChangeNotifier {
   void _lostPlayback() {
     _lostOwnership = true;
     _pendingTrack = null;
+    _pendingSelection = null;
     ++_generation;
     _cancelSleep();
     loading = false;

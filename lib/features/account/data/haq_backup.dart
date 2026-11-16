@@ -242,6 +242,7 @@ class HaqBackup {
                 'fontSize',
                 'font',
                 'pageFont',
+                'pageDirection',
                 'tajweed',
               }.contains(k),
             ) ||
@@ -262,6 +263,10 @@ class HaqBackup {
                   'noto',
                   'lateef',
                 ].contains(v['pageFont'])) ||
+            (v.containsKey('pageDirection') &&
+                !QuranPageDirection.values.any(
+                  (direction) => direction.name == v['pageDirection'],
+                )) ||
             (v.containsKey('tajweed') && v['tajweed'] is! bool) ||
             !['continuous', 'ayah', 'pages'].contains(v['mode']) ||
             !['light', 'ivory', 'green', 'dark'].contains(v['paper']) ||

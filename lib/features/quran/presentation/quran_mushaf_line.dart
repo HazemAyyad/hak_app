@@ -22,18 +22,20 @@ class QuranMushafLine extends StatefulWidget {
     required this.repository,
     required this.onSelect,
     required this.onOptions,
-    this.showTajweed = true,
     this.useUnicode = false,
     this.playing,
+    this.bookmarks = const {},
+    this.ink = const Color(0xFF17150F),
   });
   final List<MushafWord> words;
   final String fontFamily;
   final String? selected;
   final String? playing;
+  final Set<String> bookmarks;
+  final Color ink;
   final double fontSize;
   final bool centered;
   final QuranRepository repository;
-  final bool showTajweed;
   final bool useUnicode;
   final ValueChanged<QuranVerse> onSelect, onOptions;
 
@@ -56,7 +58,7 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
     fontSize: widget.fontSize,
     letterSpacing: 0,
     height: 1.3,
-    color: const Color(0xFF17150F),
+    color: widget.ink,
   );
 
   void _measure() {
@@ -136,6 +138,8 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
                                 ? qAccent(context).withValues(alpha: .18)
                                 : word.key == widget.selected
                                 ? const Color(0x20C7A45A)
+                                : widget.bookmarks.contains(word.key)
+                                ? const Color(0x26006570)
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(3),
                           ),
@@ -158,7 +162,7 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
   }
 
   Widget _glyph(String glyph) {
-    final text = Text.rich(
+    return Text.rich(
       widget.useUnicode
           ? quranScriptSpan(glyph, fontFamily: widget.fontFamily)
           : TextSpan(text: glyph),
@@ -166,34 +170,5 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
       textScaler: TextScaler.noScaling,
       style: style,
     );
-    // Preserve luminance inside the COLR layers: an alpha-only mask also fills
-    // the light medallion background and makes its dark ayah number unreadable.
-    return widget.showTajweed || widget.useUnicode
-        ? text
-        : ColorFiltered(
-            colorFilter: const ColorFilter.matrix([
-              .2126,
-              .7152,
-              .0722,
-              0,
-              0,
-              .2126,
-              .7152,
-              .0722,
-              0,
-              0,
-              .2126,
-              .7152,
-              .0722,
-              0,
-              0,
-              0,
-              0,
-              0,
-              1,
-              0,
-            ]),
-            child: text,
-          );
   }
 }

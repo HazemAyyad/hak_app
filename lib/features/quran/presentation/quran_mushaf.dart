@@ -1,10 +1,14 @@
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app_loading.dart';
 import '../data/quran_content.dart';
+import '../data/quran_controller.dart';
 import '../data/quran_repository.dart';
+import '../data/quran_divisions.dart';
+import '../data/quran_font_appearance.dart';
 import '../data/quran_page_downloads.dart';
 import 'quran_page_viewport.dart';
 import 'quran_mushaf_line.dart';
@@ -27,12 +31,16 @@ class QuranMushaf extends StatefulWidget {
     this.fontFamily,
     this.showTajweed = true,
     this.playing,
+    this.bookmarks = const {},
+    this.direction = QuranPageDirection.horizontal,
   });
   final QuranContent content;
   final QuranRepository repository;
   final int page;
   final String? selected;
   final String? playing;
+  final Set<String> bookmarks;
+  final QuranPageDirection direction;
   final ValueChanged<int> onPage;
   final ValueChanged<QuranVerse> onSelect, onOptions;
   final Color paper, ink;
@@ -46,13 +54,14 @@ class QuranMushaf extends StatefulWidget {
 class _QuranMushafState extends State<QuranMushaf> {
   late final PageController pages;
   late int current;
-  final views = <(int, bool), Future<MushafPageData>>{};
+  final views = <(int, bool, QuranPageFont), Future<MushafPageData>>{};
   bool zoomed = false;
   @override
   void initState() {
     super.initState();
     current = widget.page;
-    pages = PageController(initialPage: current - 1, viewportFraction: .94);
+    pages = PageController(initialPage: current - 1);
+    _preloadNeighbors();
   }
 
   @override
@@ -61,11 +70,55 @@ class _QuranMushafState extends State<QuranMushaf> {
     if (widget.page != current) {
       current = widget.page;
       zoomed = false;
+      _preloadNeighbors();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !pages.hasClients) return;
         pages.jumpToPage(widget.page - 1);
       });
+    } else if (oldWidget.paper != widget.paper ||
+        oldWidget.showTajweed != widget.showTajweed ||
+        oldWidget.fontFamily != widget.fontFamily) {
+      _preloadNeighbors();
     }
+  }
+
+  QuranPageFont get _appearance =>
+      _pageFontAppearance(widget.paper, widget.showTajweed);
+
+  Future<MushafPageData> _page(int number) {
+    final originalFont = widget.fontFamily == null;
+    final appearance = _appearance;
+    final key = (number, originalFont, appearance);
+    return views.putIfAbsent(key, () {
+      final variant = originalFont && appearance != QuranPageFont.original;
+      final page = widget.content.page(
+        number,
+        widget.repository,
+        originalFont: originalFont && !variant,
+      );
+      final ready = variant
+          ? (
+              page,
+              widget.content.pageFont(number, appearance: appearance),
+            ).wait.then((result) => result.$1)
+          : page;
+      late final Future<MushafPageData> request;
+      request = ready.then((data) {
+        // A prefetched page can paint immediately when it enters the viewport.
+        if (views[key] == request) views[key] = SynchronousFuture(data);
+        return data;
+      });
+      return request;
+    });
+  }
+
+  void _preloadNeighbors() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final number in [current - 1, current + 1]) {
+        if (number >= 1 && number <= 604) _page(number).ignore();
+      }
+    });
   }
 
   @override
@@ -80,8 +133,8 @@ class _QuranMushafState extends State<QuranMushaf> {
     if (zoomed) setState(() => zoomed = false);
     pages.animateToPage(
       next - 1,
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOut,
+      duration: const Duration(milliseconds: 170),
+      curve: Curves.easeOutCubic,
     );
   }
 
@@ -89,6 +142,7 @@ class _QuranMushafState extends State<QuranMushaf> {
     key: ValueKey('mushaf-viewport-$page'),
     page: page,
     onSwipe: move,
+    vertical: widget.direction == QuranPageDirection.vertical,
     onZoomChanged: (value) {
       if (mounted && page == current && zoomed != value) {
         setState(() => zoomed = value);
@@ -98,136 +152,101 @@ class _QuranMushafState extends State<QuranMushaf> {
   );
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Expanded(
-        child: PageView.builder(
-          controller: pages,
-          key: const ValueKey('quran-mushaf-pages'),
-          reverse: false,
-          physics: zoomed ? const NeverScrollableScrollPhysics() : null,
-          itemCount: 604,
-          onPageChanged: (index) {
-            // Parent-driven jumps already selected this page and verse.
-            if (index + 1 == current) return;
-            current = index + 1;
-            zoomed = false;
-            views.removeWhere((key, _) => (key.$1 - current).abs() > 2);
-            widget.onPage(current);
-          },
-          itemBuilder: (context, index) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5),
-            child: FutureBuilder<MushafPageData>(
-              future: views.putIfAbsent(
-                (index + 1, widget.fontFamily == null),
-                () => widget.content.page(
-                  index + 1,
-                  widget.repository,
-                  originalFont: widget.fontFamily == null,
+  Widget build(BuildContext context) => PageView.builder(
+    controller: pages,
+    key: const ValueKey('quran-mushaf-pages'),
+    scrollDirection: widget.direction == QuranPageDirection.vertical
+        ? Axis.vertical
+        : Axis.horizontal,
+    physics: zoomed
+        ? const NeverScrollableScrollPhysics()
+        : const _MushafPagePhysics(),
+    itemCount: 604,
+    onPageChanged: (index) {
+      // Parent-driven jumps already selected this page and verse.
+      if (index + 1 == current) return;
+      current = index + 1;
+      zoomed = false;
+      views.removeWhere((key, _) => (key.$1 - current).abs() > 2);
+      widget.onPage(current);
+      _preloadNeighbors();
+    },
+    itemBuilder: (context, index) => FutureBuilder<MushafPageData>(
+      key: ValueKey((index, widget.fontFamily == null, _appearance)),
+      future: _page(index + 1),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  context.quranLabel('تعذّر فتح صفحة المصحف'),
+                  style: qText(context, size: 16),
                 ),
-              ),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          context.quranLabel('تعذّر فتح صفحة المصحف'),
-                          style: qText(context, size: 16),
-                        ),
-                        QPrimaryButton(
-                          label: context.quranLabel('إعادة المحاولة'),
-                          onTap: () => setState(() {
-                            views.remove((
-                              index + 1,
-                              widget.fontFamily == null,
-                            ));
-                          }),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return AppLoadingSkeleton(
-                    label: context.quranLabel('جارٍ تحميل صفحة المصحف'),
-                    lines: 10,
-                  );
-                }
-                return _viewport(
-                  index + 1,
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final width = constraints.maxWidth.clamp(0.0, 560.0);
-                      return SizedBox(
-                        width: width,
-                        height: width * 1.5,
-                        child: FittedBox(
-                          fit: BoxFit.fill,
-                          child: MushafCanvas(
-                            data: snapshot.data!,
-                            repository: widget.repository,
-                            selected: widget.selected,
-                            playing: widget.playing,
-                            paper: widget.paper,
-                            ink: widget.ink,
-                            fontFamily: widget.fontFamily,
-                            showTajweed: widget.showTajweed,
-                            onSelect: widget.onSelect,
-                            onOptions: widget.onOptions,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
+                QPrimaryButton(
+                  label: context.quranLabel('إعادة المحاولة'),
+                  onTap: () => setState(() {
+                    views.remove((
+                      index + 1,
+                      widget.fontFamily == null,
+                      _appearance,
+                    ));
+                  }),
+                ),
+              ],
             ),
+          );
+        }
+        if (!snapshot.hasData) {
+          return AppLoadingSkeleton(
+            label: context.quranLabel('جارٍ تحميل صفحة المصحف'),
+            lines: 10,
+          );
+        }
+        return _viewport(
+          index + 1,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              return MushafCanvas(
+                size: constraints.biggest,
+                data: snapshot.data!,
+                repository: widget.repository,
+                selected: widget.selected,
+                playing: widget.playing,
+                bookmarks: widget.bookmarks,
+                paper: widget.paper,
+                ink: widget.ink,
+                fontFamily: widget.fontFamily,
+                showTajweed: widget.showTajweed,
+                onSelect: widget.onSelect,
+                onOptions: widget.onOptions,
+              );
+            },
           ),
-        ),
-      ),
-      SizedBox(
-        height: 34,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              tooltip: context.quranLabel('الصفحة السابقة'),
-              padding: EdgeInsets.zero,
-              onPressed: current == 1 ? null : () => move(-1),
-              icon: Icon(
-                Icons.chevron_right,
-                color: widget.ink,
-                textDirection: TextDirection.ltr,
-              ),
-            ),
-            Text(
-              context.tr(
-                'quran.mushafPageProgress',
-                args: {
-                  'page': quranNumber(context, current),
-                  'total': quranNumber(context, 604),
-                },
-              ),
-              style: qText(context, size: 12, color: widget.ink),
-            ),
-            IconButton(
-              tooltip: context.quranLabel('الصفحة التالية'),
-              padding: EdgeInsets.zero,
-              onPressed: current == 604 ? null : () => move(1),
-              icon: Icon(
-                Icons.chevron_left,
-                color: widget.ink,
-                textDirection: TextDirection.ltr,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ],
+        );
+      },
+    ),
   );
 }
+
+class _MushafPagePhysics extends ScrollPhysics {
+  const _MushafPagePhysics({super.parent});
+
+  @override
+  _MushafPagePhysics applyTo(ScrollPhysics? ancestor) =>
+      _MushafPagePhysics(parent: buildParent(ancestor));
+
+  @override
+  SpringDescription get spring =>
+      SpringDescription.withDampingRatio(mass: .35, stiffness: 260, ratio: 1);
+}
+
+QuranPageFont _pageFontAppearance(Color paper, bool showTajweed) => !showTajweed
+    ? QuranPageFont.monochrome
+    : paper.computeLuminance() < .2
+    ? QuranPageFont.dark
+    : QuranPageFont.original;
 
 class MushafCanvas extends StatelessWidget {
   const MushafCanvas({
@@ -242,11 +261,15 @@ class MushafCanvas extends StatelessWidget {
     this.showTajweed = true,
     this.fontFamily,
     this.playing,
+    this.bookmarks = const {},
+    this.size = const Size(560, 840),
   });
+  final Size size;
   final MushafPageData data;
   final QuranRepository repository;
   final String? selected;
   final String? playing;
+  final Set<String> bookmarks;
   final Color paper, ink;
   final bool showTajweed;
   final String? fontFamily;
@@ -260,6 +283,7 @@ class MushafCanvas extends StatelessWidget {
     final firstChapter = repository.surah(
       repository.byKey[data.words.first.key]!.surah,
     );
+    final firstVerse = repository.byKey[data.words.first.key]!;
     for (final word in data.words) {
       lines.putIfAbsent(word.line, () => []).add(word);
       final verse = repository.byKey[word.key]!;
@@ -275,100 +299,154 @@ class MushafCanvas extends StatelessWidget {
     final opening = data.page <= 2;
     // The opening pages have a centered shorter block in the source layout.
     final lastLine = opening ? lines.keys.reduce((a, b) => a > b ? a : b) : 15;
-    // The first source heading lives in the frame's top cartouche.
-    final firstLine = headings[1]?.id == firstChapter.id ? 2 : 1;
-    // QCF V4 stores explicit colors, including black, in its own palette.
-    // A light sheet keeps every glyph legible without recoloring Tajweed.
-    final sheet = paper.computeLuminance() < .2
-        ? const Color(0xFFFFF9E9)
-        : paper;
-    final textInk = const Color(0xFF17150F);
-    return MediaQuery.withNoTextScaling(
-      child: SizedBox(
-        width: 560,
-        height: 840,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: sheet,
-            gradient: LinearGradient(
-              colors: [sheet, Color.lerp(sheet, qGold, .055)!],
-            ),
-            boxShadow: const [
-              BoxShadow(color: Color(0x18000000), blurRadius: 8),
-            ],
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.asset(
-                'assets/quran/mushaf_frame.png',
-                fit: BoxFit.fill,
-                excludeFromSemantics: true,
-              ),
-              Positioned(
-                top: 65,
-                height: 65,
-                left: 130,
-                right: 130,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      'سُورَةُ ${firstChapter.name}',
-                      textDirection: TextDirection.rtl,
-                      style: TextStyle(
-                        fontFamily: 'AmiriQuran',
-                        fontSize: 33,
-                        color: textInk,
+    final dark = paper.computeLuminance() < .2;
+    final textInk = dark ? const Color(0xFFF2EFE3) : const Color(0xFF17150F);
+    final accent = quranReadingAccent(context, paper);
+    final face =
+        fontFamily ??
+        MushafPageData.fontFor(
+          data.page,
+          _pageFontAppearance(paper, showTajweed),
+        );
+    final decoratedOpening = data.words.any(
+      (word) => word.position == 1 && repository.byKey[word.key]!.ayah == 1,
+    );
+    final firstLine = decoratedOpening && headings[1]?.id == firstChapter.id
+        ? 2
+        : 1;
+    final pageLines = Column(
+      children: [
+        for (int line = firstLine; line <= lastLine; line++)
+          Expanded(
+            child: headings.containsKey(line)
+                ? _heading(headings[line]!, textInk, accent)
+                : basmala.contains(line)
+                ? Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+                        textDirection: TextDirection.rtl,
+                        style: TextStyle(
+                          fontFamily: 'AmiriQuran',
+                          fontSize: opening ? 36 : 29,
+                          color: accent,
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 143,
-                bottom: 61,
-                left: 58,
-                right: 58,
-                child: Column(
+                  )
+                : _line(lines[line] ?? [], opening ? 44 : 35, face, textInk),
+          ),
+      ],
+    );
+    return MediaQuery.withNoTextScaling(
+      child: SizedBox(
+        width: size.width,
+        height: size.height,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: paper,
+            border: Border.all(color: textInk.withValues(alpha: .14)),
+          ),
+          child: Column(
+            children: [
+              Padding(
+                key: ValueKey('mushaf-metadata-${data.page}'),
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
+                child: Row(
                   children: [
-                    for (int line = firstLine; line <= lastLine; line++)
-                      Expanded(
-                        child: headings.containsKey(line)
-                            ? _heading(context, headings[line]!)
-                            : basmala.contains(line)
-                            ? Center(
-                                child: Text(
-                                  'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-                                  textDirection: TextDirection.rtl,
-                                  style: TextStyle(
-                                    fontFamily: 'AmiriQuran',
-                                    fontSize: opening ? 36 : 29,
-                                    color: textInk,
-                                  ),
-                                ),
-                              )
-                            : _line(
-                                context,
-                                lines[line] ?? [],
-                                opening ? 44 : 35,
-                              ),
+                    Expanded(
+                      child: Text(
+                        '${context.tr('search.juz', args: {'number': quranNumber(context, firstVerse.juz)}, fallback: 'الجزء {number}')} · '
+                        '${context.tr('quran.hizbLabel', args: {'number': quranNumber(context, quranHizb(firstVerse))}, fallback: 'الحزب {number}')}',
+                        textAlign: TextAlign.start,
+                        style: TextStyle(
+                          fontFamily: 'QuranUI',
+                          fontSize: 12,
+                          color: accent,
+                        ),
                       ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      context.tr(
+                        'quran.pageLabel',
+                        args: {'page': quranNumber(context, data.page)},
+                      ),
+                      style: TextStyle(
+                        fontFamily: 'QuranUI',
+                        fontSize: 12,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child:
+                          firstVerse.ayah == 1 && data.words.first.position == 1
+                          ? const SizedBox.shrink()
+                          : Text(
+                              firstChapter.localizedName(context),
+                              textAlign: TextAlign.end,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'QuranUI',
+                                fontSize: 12,
+                                color: textInk,
+                              ),
+                            ),
+                    ),
                   ],
                 ),
               ),
-              Positioned(
-                bottom: 28,
-                left: 0,
-                right: 0,
-                child: Text(
-                  '${data.page}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'QuranUI',
-                    fontSize: 13,
-                    color: textInk,
-                  ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (!decoratedOpening) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: pageLines,
+                      );
+                    }
+                    final width = constraints.maxWidth,
+                        height = constraints.maxHeight;
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _frame(dark, accent),
+                        Positioned(
+                          top: height * 65 / 840,
+                          height: height * 65 / 840,
+                          left: width * 130 / 560,
+                          right: width * 130 / 560,
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'سُورَةُ ${firstChapter.name}',
+                                key: ValueKey(
+                                  'mushaf-surah-heading-${firstChapter.id}',
+                                ),
+                                textDirection: TextDirection.rtl,
+                                style: TextStyle(
+                                  fontFamily: 'AmiriQuran',
+                                  fontSize: 33,
+                                  color: textInk,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: height * 143 / 840,
+                          bottom: height * 61 / 840,
+                          left: width * 58 / 560,
+                          right: width * 58 / 560,
+                          child: pageLines,
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -378,39 +456,73 @@ class MushafCanvas extends StatelessWidget {
     );
   }
 
-  Widget _heading(BuildContext context, QuranSurah chapter) => Container(
+  Widget _frame(bool dark, Color accent) {
+    final frame = Image.asset(
+      'assets/quran/mushaf_frame.png',
+      key: ValueKey('mushaf-opening-frame-${data.page}'),
+      fit: BoxFit.fill,
+      excludeFromSemantics: true,
+    );
+    if (!dark) return frame;
+    final matrix = <double>[];
+    // Make the pale paper of the frame match the page, with a visible border.
+    for (final (background, ornament) in [
+      (paper.r, accent.r),
+      (paper.g, accent.g),
+      (paper.b, accent.b),
+    ]) {
+      final range = background - ornament;
+      matrix.addAll([
+        range * .2126,
+        range * .7152,
+        range * .0722,
+        0,
+        ornament * 255,
+      ]);
+    }
+    matrix.addAll([0, 0, 0, 1, 0]);
+    return ColorFiltered(colorFilter: ColorFilter.matrix(matrix), child: frame);
+  }
+
+  Widget _heading(QuranSurah chapter, Color ink, Color accent) => Container(
+    key: ValueKey('mushaf-surah-heading-${chapter.id}'),
     margin: const EdgeInsets.symmetric(vertical: 2),
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: const Color(0x15B38C42),
-      border: Border.all(color: qGold),
+      color: accent.withValues(alpha: .10),
+      border: Border.all(color: accent),
     ),
-    child: Text(
-      'سُورَةُ ${chapter.name}',
-      textDirection: TextDirection.rtl,
-      style: const TextStyle(
-        fontFamily: 'AmiriQuran',
-        color: Color(0xFF17150F),
-        fontSize: 26,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        'سُورَةُ ${chapter.name}',
+        textDirection: TextDirection.rtl,
+        style: TextStyle(fontFamily: 'AmiriQuran', color: ink, fontSize: 26),
       ),
     ),
   );
 
-  Widget _line(BuildContext context, List<MushafWord> words, double fontSize) {
+  Widget _line(
+    List<MushafWord> words,
+    double fontSize,
+    String face,
+    Color ink,
+  ) {
     if (words.isEmpty) return const SizedBox();
     return QuranMushafLine(
       key: ValueKey('mushaf-line-${data.page}-${words.first.line}'),
       words: words,
-      fontFamily: fontFamily ?? data.fontFamily,
+      fontFamily: face,
+      ink: ink,
       useUnicode: fontFamily != null,
       fontSize: fontSize,
       centered: data.page <= 2,
       selected: selected,
       playing: playing,
+      bookmarks: bookmarks,
       repository: repository,
       onSelect: onSelect,
       onOptions: onOptions,
-      showTajweed: showTajweed,
     );
   }
 }

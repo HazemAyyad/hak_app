@@ -495,9 +495,11 @@ class QuranReciterPicker extends StatefulWidget {
     super.key,
     required this.media,
     this.verse = false,
+    this.onSelected,
   });
   final QuranMedia media;
   final bool verse;
+  final VoidCallback? onSelected;
   @override
   State<QuranReciterPicker> createState() => _QuranReciterPickerState();
 }
@@ -506,6 +508,7 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
   late Future<void> request;
   String query = '';
   int filter = 0;
+  bool switching = false;
   @override
   void initState() {
     super.initState();
@@ -566,7 +569,6 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
               subtitle: widget.verse
                   ? context.quranLabel('تلاوة الآيات • حفص عن عاصم')
                   : context.quranLabel('تلاوات السور • حفص عن عاصم'),
-              height: 150,
               onBack: () => Navigator.pop(context),
             ),
           ),
@@ -623,24 +625,19 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
                   padding: const EdgeInsets.only(bottom: 9),
                   child: QCard(
                     onTap: () async {
-                      final active = widget.media.current;
-                      await widget.media.select(entry);
-                      if (active != null &&
-                          active.recitation.startsWith(
-                            widget.verse ? 'everyayah:' : 'mp3quran:',
-                          ) &&
-                          entry.chapters.contains(active.surah)) {
-                        if (widget.verse && active.ayah != null) {
-                          await widget.media.playVerse(
-                            widget.media
-                                .repository()
-                                .byKey['${active.surah}:${active.ayah}']!,
-                          );
-                        } else {
-                          await widget.media.playChapter(active.surah);
+                      if (switching) return;
+                      switching = true;
+                      try {
+                        await widget.media.switchReciter(entry);
+                        if (mounted) {
+                          widget.onSelected?.call();
+                          if (ModalRoute.of(this.context)?.isCurrent == true) {
+                            Navigator.pop(this.context);
+                          }
                         }
+                      } finally {
+                        switching = false;
                       }
-                      if (context.mounted) Navigator.pop(context);
                     },
                     child: Row(
                       children: [

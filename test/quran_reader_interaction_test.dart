@@ -20,7 +20,6 @@ import 'package:haq_app/features/quran/presentation/quran_mushaf.dart';
 import 'package:haq_app/features/quran/presentation/quran_mushaf_line.dart';
 import 'package:haq_app/features/quran/presentation/quran_offline_page.dart';
 import 'package:haq_app/features/quran/presentation/quran_page_viewport.dart';
-import 'package:haq_app/features/quran/presentation/quran_reader_player.dart';
 import 'package:haq_app/features/quran/presentation/quran_reader.dart';
 import 'package:haq_app/features/quran/presentation/quran_widgets.dart';
 
@@ -177,8 +176,6 @@ void main() {
         .state<QuranHostState>(find.byType(QuranHost))
         .openReader(repository.byKey[key]!);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('quran-player-bubble')));
-    await tester.pumpAndSettle();
   }
 
   Future<void> capture(WidgetTester tester, String name) async {
@@ -205,31 +202,21 @@ void main() {
         language: 'en',
         width: 320,
       );
-      expect(find.text('Surah Al-Fatihah in full'), findsOneWidget);
-      expect(find.byTooltip('Hide header'), findsOneWidget);
-      final original = repository.byKey['1:1']!.text;
-      expect(
-        tester.widget<Text>(find.text(original)).textDirection,
-        TextDirection.rtl,
-      );
+      expect(find.text('Surah Al-Fatihah'), findsOneWidget);
+      expect(find.byTooltip('Reading settings'), findsOneWidget);
+      final original = find.byKey(const ValueKey('quran-verse-text-1:1'));
+      expect(tester.widget<Text>(original).textDirection, TextDirection.rtl);
       await tester.tap(find.byKey(const ValueKey('quran-select-1:3')));
       await tester.pumpAndSettle();
       expect(find.text('Verse 3'), findsOneWidget);
-      expect(find.text('Surah Al-Fatihah • verse 3'), findsOneWidget);
       final localization = LocalizationScope.maybeOf(
         tester.element(find.byType(QuranReader)),
       )!;
       await localization.select('ar');
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<QuranReaderPlayer>(find.byType(QuranReaderPlayer))
-            .selected
-            ?.key,
-        '1:3',
-      );
-      expect(find.text(original), findsOneWidget);
-      expect(find.byTooltip('إخفاء الهيدر'), findsOneWidget);
+      expect(find.text('الآية 3'), findsOneWidget);
+      expect(original, findsOneWidget);
+      expect(find.byTooltip('إعدادات القراءة'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -263,9 +250,7 @@ void main() {
         width: 320,
       );
       final original = repository.byKey['1:1']!.text;
-      await tester.tap(find.byTooltip('Go to'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Reading settings'));
+      await tester.tap(find.byTooltip('Reading settings'));
       await tester.pumpAndSettle();
       expect(find.text('Continuous text'), findsOneWidget);
       await tester.scrollUntilVisible(
@@ -287,82 +272,89 @@ void main() {
   );
 
   testWidgets(
-    'surah starts unselected and header can be hidden without losing navigation',
+    'reader hides its toolbar after four seconds and restores it on tap',
     (tester) async {
       await open(tester, '1:1', QuranReadingMode.continuous);
-      expect(
-        tester
-            .widget<QuranReaderPlayer>(find.byType(QuranReaderPlayer))
-            .selected,
-        isNull,
-      );
-      expect(find.text('سورة الفاتحة كاملة'), findsOneWidget);
-      expect(find.byType(QuranHeader), findsOneWidget);
-      await capture(tester, 'fatiha-implemented');
+      final navigation = find.byKey(const ValueKey('quran-reader-navigation'));
       final ayah = find.byKey(const ValueKey('quran-select-1:3'));
-      await tester.tap(ayah);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<QuranReaderPlayer>(find.byType(QuranReaderPlayer))
-            .selected
-            ?.key,
-        '1:3',
-      );
-      expect(find.text('نسخ الآية'), findsNothing);
-      await tester.tap(ayah);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<QuranReaderPlayer>(find.byType(QuranReaderPlayer))
-            .selected,
-        isNull,
-      );
-      await tester.tap(find.byTooltip('إخفاء الهيدر'));
-      await tester.pumpAndSettle();
+      final bookmark = find.byKey(const ValueKey('quran-bookmark-1:3'));
+      final verseText = find.byKey(const ValueKey('quran-verse-text-1:3'));
       expect(find.byType(QuranHeader), findsNothing);
-      expect(find.byTooltip('رجوع'), findsOneWidget);
-      await capture(tester, 'fatiha-header-hidden');
-      await tester.tap(find.text('انتقال'));
+      expect(navigation, findsOneWidget);
+      expect(
+        tester.getCenter(bookmark).dx,
+        lessThan(tester.getCenter(verseText).dx),
+      );
+      final content = tester.widget<Text>(verseText).textSpan! as TextSpan;
+      expect(content.children!.last, isA<WidgetSpan>());
+      await capture(tester, 'fatiha-implemented');
+
+      await tester.pump(const Duration(seconds: 4));
+      expect(navigation, findsNothing);
+      await tester.tap(bookmark);
+      await tester.pump();
+      expect(controller.bookmarks, contains('1:3'));
+      expect(navigation, findsNothing);
+      await tester.tap(ayah);
+      await tester.pumpAndSettle();
+      expect(navigation, findsOneWidget);
+      await tester.tap(navigation);
       await tester.pumpAndSettle();
       expect(find.text('إعدادات القراءة'), findsOneWidget);
       expect(find.byType(DropdownButton<int>), findsNWidgets(3));
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('إظهار الهيدر'));
-      await tester.pumpAndSettle();
-      expect(find.byType(QuranHeader), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );
 
+  testWidgets('continuous reading marks the end of each Mushaf page', (
+    tester,
+  ) async {
+    await appearance.setColor(AppColor.rose);
+    controller.setPaper('dark');
+    await open(tester, '2:1', QuranReadingMode.continuous);
+    final lastVerse = find.byKey(const ValueKey('quran-select-2:5'));
+    final divider = find.text('الصفحة 2');
+    final nextVerse = find.byKey(const ValueKey('quran-select-2:6'));
+    final basmala = find.text(repository.surah(2).basmala!);
+    expect(tester.widget<Text>(basmala).textAlign, TextAlign.center);
+    const rose = AppAccent(AppColor.rose, Brightness.dark);
+    expect(tester.widget<Text>(basmala).style!.color, rose.primary);
+    expect(tester.widget<Text>(divider).style!.color, rose.primary);
+    expect(
+      tester.getBottomLeft(lastVerse).dy,
+      lessThan(tester.getTopLeft(divider).dy),
+    );
+    expect(
+      tester.getBottomLeft(divider).dy,
+      lessThan(tester.getTopLeft(nextVerse).dy),
+    );
+    final navigation = find.byKey(const ValueKey('quran-reader-navigation'));
+    final toolbarPosition = tester.getTopLeft(navigation);
+    await tester.drag(nextVerse, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(navigation), toolbarPosition);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'ayah taps toggle selection, long press opens options, and swipes cross surahs',
     (tester) async {
       await open(tester, '1:7', QuranReadingMode.ayah);
-      await tester.tap(find.text(repository.byKey['1:7']!.text));
+      await tester.tap(find.byKey(const ValueKey('quran-verse-text-1:7')));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<QuranReaderPlayer>(find.byType(QuranReaderPlayer))
-            .selected
-            ?.key,
-        '1:7',
-      );
+      expect(find.text('الآية 7'), findsOneWidget);
       expect(find.text('نسخ الآية'), findsNothing);
-      await tester.tap(find.text(repository.byKey['1:7']!.text));
+      await tester.tap(find.byKey(const ValueKey('quran-verse-text-1:7')));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<QuranReaderPlayer>(find.byType(QuranReaderPlayer))
-            .selected,
-        isNull,
+      expect(find.text('الآية 7'), findsNothing);
+      await tester.longPress(
+        find.byKey(const ValueKey('quran-verse-text-1:7')),
       );
-      await tester.longPress(find.text(repository.byKey['1:7']!.text));
       await tester.pumpAndSettle();
       expect(find.text('نسخ الآية'), findsOneWidget);
-      expect(find.text('سورة الفاتحة • الآية 7'), findsNWidgets(2));
+      expect(find.text('سورة الفاتحة • الآية 7'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.drag(
@@ -377,6 +369,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(controller.lastKey, '1:7');
+      await tester.tap(find.byKey(const ValueKey('quran-verse-text-1:7')));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('الآية التالية'),
         250,
@@ -394,6 +388,36 @@ void main() {
       await tester.tap(find.text('الآية التالية'));
       await tester.pumpAndSettle();
       expect(controller.lastKey, '2:1');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'vertical Mushaf swipes turn pages and the preference survives restore',
+    (tester) async {
+      await tester.runAsync(() async {
+        controller.setPageDirection(QuranPageDirection.vertical);
+        await controller.flushReading();
+        final stored =
+            jsonDecode(controller.preferences!.getString('quran.state.v1')!)
+                as Map<String, dynamic>;
+        controller.restoreState({});
+        expect(controller.pageDirection, QuranPageDirection.horizontal);
+        controller.restoreState(stored);
+        expect(controller.pageDirection, QuranPageDirection.vertical);
+      });
+
+      await open(tester, '2:1', QuranReadingMode.pages);
+      final pager = find.byKey(const ValueKey('quran-mushaf-pages'));
+      expect(tester.widget<PageView>(pager).scrollDirection, Axis.vertical);
+      final pageTravel = tester.getSize(pager).height * .7;
+      await tester.drag(pager, Offset(0, -pageTravel));
+      await tester.pumpAndSettle();
+      expect(controller.lastPage, 3);
+      await tester.drag(pager, Offset(0, pageTravel));
+      await tester.pumpAndSettle();
+      expect(controller.lastPage, 2);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -475,6 +499,9 @@ void main() {
         tester.widget<QuranMushaf>(find.byType(QuranMushaf)).selected,
         '2:2',
       );
+      await tester.tap(find.byKey(const ValueKey('quran-bookmark-2:2')));
+      await tester.pump();
+      expect(controller.bookmarks, contains('2:2'));
       await tester.tap(find.text(word.glyph));
       await tester.pumpAndSettle();
       expect(
@@ -483,14 +510,26 @@ void main() {
       );
       await tester.longPress(find.text(word.glyph));
       await tester.pumpAndSettle();
-      expect(find.text('سورة البقرة • الآية 2'), findsNWidgets(2));
+      expect(find.text('سورة البقرة • الآية 2'), findsOneWidget);
       expect(find.text('نسخ الآية'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.drag(
-        find.byKey(const ValueKey('mushaf-viewport-2')),
-        const Offset(250, 0),
+      final pager = tester.widget<PageView>(
+        find.byKey(const ValueKey('quran-mushaf-pages')),
       );
+      final swipe = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('mushaf-viewport-2'))),
+      );
+      for (var step = 0; step < 8; step++) {
+        await swipe.moveBy(const Offset(12, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(pager.controller!.page, allOf(greaterThan(1), lessThan(2)));
+      for (var step = 0; step < 13; step++) {
+        await swipe.moveBy(const Offset(12, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await swipe.up();
       await tester.pumpAndSettle();
       expect(controller.lastPage, 3);
       await tester.drag(
@@ -499,16 +538,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(controller.lastPage, 2);
-      await tester.tap(find.byTooltip('الصفحة السابقة'));
-      await tester.pumpAndSettle();
-      expect(controller.lastPage, 1);
-      await tester.tap(find.byTooltip('الصفحة التالية'));
-      await tester.pumpAndSettle();
-      expect(controller.lastPage, 2);
+      expect(find.byTooltip('الصفحة السابقة'), findsNothing);
+      expect(find.byTooltip('الصفحة التالية'), findsNothing);
       expect(find.byType(QuranMushaf), findsOneWidget);
       final viewport = find.byKey(const ValueKey('mushaf-viewport-2'));
       expect(tester.widget<QuranPageViewport>(viewport).page, 2);
-      final focus = tester.getRect(viewport).topCenter + const Offset(0, 100);
+      final viewer = find.descendant(
+        of: viewport,
+        matching: find.byType(InteractiveViewer),
+      );
+      final focus = tester.getCenter(viewer);
       final first = await tester.startGesture(
         focus - const Offset(30, 0),
         pointer: 1,
@@ -523,10 +562,6 @@ void main() {
       await first.up();
       await second.up();
       await tester.pumpAndSettle();
-      final viewer = find.descendant(
-        of: viewport,
-        matching: find.byType(InteractiveViewer),
-      );
       expect(
         tester
             .widget<InteractiveViewer>(viewer)

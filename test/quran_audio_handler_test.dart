@@ -255,6 +255,22 @@ void main() {
   );
 
   test(
+    'long queues publish a bounded system window while retaining all tracks',
+    () async {
+      await load([for (var i = 0; i < 92; i++) recording('verse-$i')]);
+      expect(player.sequence, hasLength(92));
+      expect(handler.queue.value, hasLength(40));
+
+      await player.seek(Duration.zero, index: 42);
+      expect(handler.mediaItem.value!.extras!['trackId'], 'verse-42');
+      expect(handler.playbackState.value.queueIndex, 2);
+      expect(handler.queue.value.first.extras!['trackId'], 'verse-40');
+      await handler.skipToQueueItem(3);
+      expect(player.currentIndex, 43);
+    },
+  );
+
+  test(
     'notification exposes only available queue controls and no stop square',
     () async {
       await load([recording('first'), recording('second')]);
