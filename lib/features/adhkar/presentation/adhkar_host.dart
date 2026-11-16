@@ -57,6 +57,8 @@ class AdhkarSectionPageState extends State<AdhkarSectionPage> {
   final routes = RouteObserver<ModalRoute<dynamic>>();
   final visible = ValueNotifier(true);
   Future<AdhkarRepository>? _source;
+  Future<AdhkarRepository>? _managedSource;
+  AdhkarRepository? _managedRepository;
   bool _working = false;
   DialogRoute<bool>? _resumePrompt;
   int _preparation = 0;
@@ -81,25 +83,28 @@ class AdhkarSectionPageState extends State<AdhkarSectionPage> {
     });
   }
 
-  Future<AdhkarRepository> get source =>
-      widget.initialRepository == null &&
-          widget.controller.initialAdhkarCatalog == null &&
-          widget.controller.managedContent != null
-      ? (_source ??= AdhkarRepository.load(
+  Future<AdhkarRepository> get source {
+    final initial =
+        widget.initialRepository ?? widget.controller.initialAdhkarCatalog;
+    final managed = widget.controller.managedContent?.adhkar;
+    if (initial == null && managed != null) {
+      // Resume and progress notifications must reuse the completed request.
+      // Only a new published snapshot needs another merged repository.
+      if (!identical(_managedRepository, managed) || _managedSource == null) {
+        _managedRepository = managed;
+        _managedSource = (_source ??= AdhkarRepository.load(
           widget.controller.quran.repository!,
-        )).then(
-          (bundled) => widget.controller.managedContent!.adhkar
-              .withBundledBenefits(bundled),
-        )
-      : _source ??=
-            (widget.initialRepository ??
-                    widget.controller.initialAdhkarCatalog) !=
-                null
-            ? Future.value(
-                widget.initialRepository ??
-                    widget.controller.initialAdhkarCatalog!,
-              )
-            : AdhkarRepository.load(widget.controller.quran.repository!);
+        )).then((bundled) => managed.withBundledBenefits(bundled));
+      }
+      return _managedSource!;
+    }
+    _managedRepository = null;
+    _managedSource = null;
+    return _source ??= initial != null
+        ? Future.value(initial)
+        : AdhkarRepository.load(widget.controller.quran.repository!);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -713,11 +718,11 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
                                 context.adhkarLabel('تعذّر تحميل المصدر'),
                                 action: () {
                                   host._source = null;
+                                  host._managedSource = null;
                                   setState(() {});
                                 },
                               ),
-                            if (snapshot.connectionState !=
-                                ConnectionState.done)
+                            if (repository == null && !snapshot.hasError)
                               const AppLoadingSkeleton(page: false),
                             if (repository != null && groups.isEmpty)
                               _notice(
@@ -744,6 +749,8 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
                                         (columns - 1) * spacing) /
                                     columns;
                                 return GridView.builder(
+                                  // The outer scroll view owns system insets.
+                                  padding: EdgeInsets.zero,
                                   shrinkWrap: true,
                                   physics: const NeverScrollableScrollPhysics(),
                                   itemCount: groups.length,

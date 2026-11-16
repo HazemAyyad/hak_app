@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/app_appearance.dart';
+import 'package:haq_app/app_loading.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/core/localization/religious_translation_library.dart';
 import 'package:haq_app/main.dart';
@@ -19,6 +20,7 @@ import 'package:haq_app/features/adhkar/data/adhkar_repository.dart';
 import 'package:haq_app/features/adhkar/data/adhkar_session_controller.dart';
 import 'package:haq_app/features/adhkar/data/personal_adhkar.dart';
 import 'package:haq_app/features/adhkar/data/adhkar_volume_controls.dart';
+import 'package:haq_app/features/admin/data/managed_app_content.dart';
 import 'package:haq_app/features/adhkar/presentation/adhkar_host.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
@@ -125,6 +127,7 @@ void main() {
     ThemeMode mode = ThemeMode.light,
     bool fullApp = false,
     AppLocalization? localization,
+    bool useInitialRepository = true,
   }) async {
     tester.view.physicalSize = visualSize(Size(width, 1100));
     tester.view.devicePixelRatio = 1;
@@ -171,7 +174,7 @@ void main() {
                         controller: religious,
                         onFeature: (_) {},
                         onExit: () {},
-                        initialRepository: source,
+                        initialRepository: useInitialRepository ? source : null,
                         active: active,
                       ),
                     ),
@@ -306,6 +309,84 @@ void main() {
       kind: PersonalEntityKind.dhikr,
     )).single.key;
   }
+
+  testWidgets('adhkar grid stays aligned when resume changes system padding', (
+    tester,
+  ) async {
+    tester.view.padding = const FakeViewPadding(top: 28, bottom: 24);
+    addTearDown(tester.view.resetPadding);
+    await pump(tester);
+    final today = find.byKey(const ValueKey('adhkar-today'));
+    final morning = find.byKey(const ValueKey('daily:morning'));
+    await until(tester, () => morning.evaluate().isNotEmpty);
+    double gap() =>
+        tester.getTopLeft(morning).dy - tester.getBottomLeft(today).dy;
+    final originalGap = gap();
+    tester.view.padding = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(gap(), closeTo(originalGap, .01));
+    expect(gap(), closeTo(14, .01));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('managed adhkar stay loaded across resume rebuilds', (
+    tester,
+  ) async {
+    religious.dispose();
+    religious = ReligiousController(
+      quran: quran,
+      initialCatalog: catalog,
+      activityFactory: () async => activity,
+    );
+    await religious.load();
+    ManagedAppContent snapshot() => ManagedAppContent.parse(
+      jsonEncode({
+        'schema_version': 1,
+        'adhkar': jsonDecode(
+          File('assets/religious/adhkar.json').readAsStringSync(),
+        ),
+        'sakinah': [
+          for (final id in [
+            'calm',
+            'peace',
+            'gratitude',
+            'repentance',
+            'trust',
+          ])
+            {
+              'id': id,
+              'name': id,
+              'tagline': id,
+              'closing_dua': id,
+              'closing_source': id,
+              'verses': ['1:1'],
+              'dhikr': <String>[],
+            },
+        ],
+        'daily': [],
+        'audio': [],
+      }),
+      quranData,
+    );
+    religious.managedContent = snapshot();
+    await pump(tester, useInitialRepository: false);
+    final morning = find.byKey(const ValueKey('daily:morning'));
+    await until(tester, () => morning.evaluate().isNotEmpty);
+    final loaded = host.currentState!.source;
+    final position = tester.getTopLeft(morning);
+    expect(identical(host.currentState!.source, loaded), isTrue);
+    religious.reloadBackup();
+    await tester.pump();
+    expect(find.byType(AppLoadingSkeleton), findsNothing);
+    expect(tester.getTopLeft(morning), position);
+    await tester.pumpAndSettle();
+    expect(identical(host.currentState!.source, loaded), isTrue);
+    religious.managedContent = snapshot();
+    final updated = host.currentState!.source;
+    expect(identical(updated, loaded), isFalse);
+    expect(identical(host.currentState!.source, updated), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final theme in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets(
