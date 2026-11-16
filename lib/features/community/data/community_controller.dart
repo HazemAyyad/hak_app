@@ -496,7 +496,11 @@ void validateCommunityItem(CommunitySection section, Map<String, dynamic> row) {
           integer('total') &&
           integer('mine') &&
           integer('participants') &&
+          (row['online'] == null || integer('online')) &&
           row['joined'] is bool &&
+          (row['voice_phrase'] == null ||
+              (row['voice_phrase'] is String &&
+                  (row['voice_phrase'] as String).length <= 180)) &&
           content(row['content']),
     CommunitySection.prayers =>
       text('body') &&

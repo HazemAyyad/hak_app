@@ -112,11 +112,28 @@ class TasbihVoice extends ChangeNotifier {
   Object? _lease;
   bool active = false, starting = false, _disposed = false;
   String? message;
-  Future<void> start(String phrase, Future<void> Function() increment) async {
+  Future<void> start(String phrase, Future<void> Function() increment) =>
+      _listen(phrase, (amount, current) async {
+        for (var i = 0; i < amount && current(); i++) {
+          await increment();
+        }
+      });
+
+  Future<void> startConfirmedBatch(
+    String phrase,
+    Future<void> Function(int) submit,
+  ) => _listen(phrase, (amount, _) => submit(amount), finalOnly: true);
+
+  Future<void> _listen(
+    String phrase,
+    Future<void> Function(int, bool Function()) submit, {
+    bool finalOnly = false,
+  }) async {
     await stop();
     if (_disposed) return;
     final lease = Object();
     _lease = lease;
+    bool current() => !_disposed && _lease == lease;
     starting = true;
     message = null;
     notifyListeners();
@@ -133,7 +150,7 @@ class TasbihVoice extends ChangeNotifier {
         notifyListeners();
       },
       onResult: (words, finalResult) {
-        if (_disposed || _lease != lease || delivered) return;
+        if (!current() || delivered || (finalOnly && !finalResult)) return;
         if (finalResult) delivered = true;
         final spoken = normalizeTasbihSpeech(words).split(' ');
         var matches = 0;
@@ -152,9 +169,7 @@ class TasbihVoice extends ChangeNotifier {
         if (target > counted) counted = target;
         counts = counts
             .then((_) async {
-              for (var i = 0; i < delta && _lease == lease && !_disposed; i++) {
-                await increment();
-              }
+              if (delta > 0 && current()) await submit(delta, current);
             })
             .catchError((Object _) {
               if (!_disposed && _lease == lease) {

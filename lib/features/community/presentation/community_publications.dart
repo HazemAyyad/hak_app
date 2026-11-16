@@ -1,7 +1,7 @@
 part of 'community_page.dart';
 
 const publicationKinds = <String?, String>{
-  null: 'إظهار الكل',
+  null: 'الكل',
   'quran': 'قرآن',
   'hadith': 'حديث',
   'dua': 'دعاء',
@@ -9,6 +9,17 @@ const publicationKinds = <String?, String>{
   'tasbih': 'تسبيح',
   'video': 'فيديو',
   'link': 'رابط',
+};
+
+IconData _publicationIcon(Object? kind) => switch (kind) {
+  'quran' => Icons.menu_book_outlined,
+  'hadith' => Icons.auto_stories_outlined,
+  'dua' => Icons.volunteer_activism_outlined,
+  'dhikr' => Icons.format_list_bulleted,
+  'tasbih' => Icons.repeat,
+  'video' => Icons.play_circle_outline,
+  'link' => Icons.link,
+  _ => Icons.inbox_outlined,
 };
 
 String publicationText(Map row) {
@@ -26,7 +37,6 @@ String publicationShareText(Map row) =>
 Future<void> _messageOptions(
   BuildContext context,
   CommunityController c,
-  Future<void> Function() refresh,
 ) async {
   final scope = c.scope, token = c.quran.account.token;
   bool current() =>
@@ -114,28 +124,78 @@ class _PublicationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final kind = row['kind'];
+    final label = context.communityLabel(publicationKinds[kind] ?? 'محتوى');
+    final title = row['title'] as String;
+    final text = story ? publicationText(row) : publicationShareText(row);
+    final content = row['content'] as Map?;
+    final source = content?['source'] as String?;
+    final verseKeys = content?['verseKeys'];
+    final quran =
+        !story &&
+        (kind == 'quran' || verseKeys is List && verseKeys.isNotEmpty);
+    final publishedAt = row['published_at'];
+    final date = publishedAt is String ? DateTime.tryParse(publishedAt) : null;
+    final saved = c.saved.contains(row['id']);
     return _CommunityCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(
-                story
-                    ? Icons.auto_stories_outlined
-                    : Icons.mark_email_read_outlined,
-                color: p.gold,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  row['title'] as String,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+              if (story) ...[
+                Icon(Icons.auto_stories_outlined, color: p.gold),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
+              ] else ...[
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: p.paleTeal,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _publicationIcon(kind),
+                              size: 17,
+                              color: p.tealHeading,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  color: p.tealHeading,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (saved) Icon(Icons.bookmark, color: p.tealHeading, size: 18),
+              ],
               PopupMenuButton<String>(
                 tooltip: context.communityLabel('خيارات الرسالة'),
                 onSelected: (value) async {
@@ -194,7 +254,7 @@ class _PublicationCard extends StatelessWidget {
                   PopupMenuItem(
                     value: 'save',
                     child: Text(
-                      c.saved.contains(row['id'])
+                      saved
                           ? context.communityLabel('إلغاء الحفظ')
                           : context.communityLabel('حفظ'),
                     ),
@@ -207,24 +267,39 @@ class _PublicationCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            context.communityLabel(publicationKinds[row['kind']] ?? 'محتوى'),
-            style: TextStyle(
-              color: row['kind'] == 'video' ? p.gold : p.muted,
-              fontSize: 12,
+          SizedBox(height: story ? 12 : 8),
+          if (story)
+            Text(
+              label,
+              style: TextStyle(
+                color: kind == 'video' ? p.gold : p.muted,
+                fontSize: 12,
+              ),
+            )
+          else if (title.trim().isNotEmpty && title.trim() != text.trim())
+            Text(
+              title,
+              textDirection: contentTextDirection(title),
+              style: TextStyle(
+                color: p.heading,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-          ),
-          if (publicationText(row).isNotEmpty)
+          if (text.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Text(
-                publicationText(row),
-                textDirection: contentTextDirection(publicationText(row)),
+              padding: EdgeInsets.symmetric(vertical: story ? 14 : 10),
+              child: Text.rich(
+                quran
+                    ? quranScriptSpan(text, fontFamily: 'AmiriQuran')
+                    : TextSpan(text: text),
+                textDirection: contentTextDirection(text),
                 style: TextStyle(
-                  fontSize: 19,
-                  height: 1.9,
-                  color: p.tealHeading,
+                  fontFamily: quran ? 'AmiriQuran' : null,
+                  fontFamilyFallback: quran ? const ['ScheherazadeNew'] : null,
+                  fontSize: quran ? 25 : (story ? 19 : 20),
+                  height: quran ? 1.65 : (story ? 1.9 : 1.85),
+                  color: story ? p.tealHeading : p.heading,
                 ),
               ),
             ),
@@ -243,25 +318,42 @@ class _PublicationCard extends StatelessWidget {
                 ),
               ),
             ),
-          if (row['kind'] == 'video')
+          if (kind == 'video')
             FilledButton.icon(
               onPressed: onOpen,
               icon: const Icon(Icons.play_circle_outline),
               label: Text(context.communityLabel('تشغيل الفيديو')),
             ),
-          if (row['kind'] == 'link' && row['link'] != null)
+          if (kind == 'link' && row['link'] != null)
             OutlinedButton.icon(
               onPressed: () =>
                   openCommunityLink(context, row['link'] as String),
               icon: const Icon(Icons.open_in_new),
               label: Text(context.communityLabel('فتح الرابط')),
             ),
-          if (story && row['kind'] != 'video')
+          if (story && kind != 'video')
             TextButton.icon(
               onPressed: onOpen,
               icon: const Icon(Icons.auto_stories_outlined),
               label: Text(context.communityLabel('مشاهدة القصة')),
             ),
+          if (!story &&
+              (date != null || source?.trim().isNotEmpty == true)) ...[
+            Divider(height: 18, color: p.border),
+            if (source != null && source.trim().isNotEmpty)
+              Text(
+                source,
+                textDirection: contentTextDirection(source),
+                style: TextStyle(fontSize: 13, color: p.muted),
+              ),
+            if (date != null)
+              Text(
+                (LocalizationScope.maybeOf(context)?.formats ??
+                        const LocaleFormats('ar'))
+                    .gregorianDate(date.toLocal()),
+                style: TextStyle(fontSize: 12, color: p.muted),
+              ),
+          ],
         ],
       ),
     );

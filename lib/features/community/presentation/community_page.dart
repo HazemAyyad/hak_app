@@ -7,15 +7,21 @@ import '../../../app_appearance.dart';
 import '../../../app_refresh.dart';
 import '../../../navigation/more_page.dart';
 import '../../account/presentation/account_hub.dart';
+import '../../quran/presentation/quran_script.dart';
+import '../../quran/data/quran_sync.dart' show operationId;
 import '../../religious_content/data/religious_controller.dart';
+import '../../tasbih/data/tasbih_voice.dart';
 import '../data/community_controller.dart';
 import '../data/public_push.dart';
 import 'community_media.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/app_localization.dart';
+import '../../../core/localization/locale_formats.dart';
 
 part 'community_forms.dart';
 part 'community_publications.dart';
+
+const _communityHeaderHeight = 160.0;
 
 String communityNumber(BuildContext context, num value) =>
     LocalizationScope.maybeOf(context)?.formats.number(value) ??
@@ -35,11 +41,13 @@ class CommunityPage extends StatefulWidget {
     required this.section,
     this.controller,
     this.push,
+    this.speech,
   });
   final ReligiousController religious;
   final CommunitySection section;
   final CommunityController? controller;
   final PublicPushController? push;
+  final TasbihSpeech? speech;
   @override
   State<CommunityPage> createState() => _CommunityPageState();
 }
@@ -99,6 +107,7 @@ class _CommunityPageState extends State<CommunityPage> {
             section: widget.section,
             onClose: () => Navigator.of(context).pop(),
             push: widget.push,
+            speech: widget.speech,
           ),
         ),
       ),
@@ -113,12 +122,14 @@ class _CommunityDirectory extends StatefulWidget {
     required this.section,
     required this.onClose,
     this.push,
+    this.speech,
   });
   final CommunityController c;
   final ReligiousController religious;
   final CommunitySection section;
   final VoidCallback onClose;
   final PublicPushController? push;
+  final TasbihSpeech? speech;
   @override
   State<_CommunityDirectory> createState() => _CommunityDirectoryState();
 }
@@ -126,6 +137,7 @@ class _CommunityDirectory extends StatefulWidget {
 class _CommunityDirectoryState extends State<_CommunityDirectory>
     with WidgetsBindingObserver {
   CommunityController get c => widget.c;
+  final _messageFeedScroll = ScrollController();
   Timer? _poll;
   bool _reading = false, _foreground = true;
   @override
@@ -197,6 +209,7 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
   @override
   void dispose() {
     _poll?.cancel();
+    _messageFeedScroll.dispose();
     WidgetsBinding.instance.removeObserver(this);
     c.removeListener(_read);
     super.dispose();
@@ -222,34 +235,77 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
     listenable: c,
     builder: (context, _) {
       final palette = AppPalette.of(context);
+      final messages = widget.section == CommunitySection.messages;
       final entries = c.items
           .where(
-            (e) => widget.section == CommunitySection.messages
+            (e) => messages
                 ? c.visible(e) && (!savedOnly || c.saved.contains(e['id']))
                 : true,
           )
           .toList();
       return Scaffold(
         backgroundColor: palette.background,
+        appBar: messages
+            ? AppBar(
+                backgroundColor: palette.background,
+                foregroundColor: palette.heading,
+                surfaceTintColor: palette.background,
+                leading: BackButton(onPressed: widget.onClose),
+                bottom: _messageKindRail(context),
+                actions: [
+                  IconButton(
+                    tooltip: context.communityLabel('المحفوظة'),
+                    isSelected: savedOnly,
+                    icon: const Icon(Icons.bookmark_border),
+                    selectedIcon: const Icon(Icons.bookmark),
+                    onPressed: () {
+                      setState(() => savedOnly = !savedOnly);
+                      if (_messageFeedScroll.hasClients) {
+                        _messageFeedScroll.jumpTo(0);
+                      }
+                      unawaited(refresh());
+                    },
+                  ),
+                  IconButton(
+                    tooltip: context.communityLabel('خيارات الرسائل'),
+                    onPressed: () => _messageOptions(context, c),
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
+                ],
+                title: Text(
+                  context.communityLabel(communityTitle(widget.section)),
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              )
+            : null,
         body: SafeArea(
           child: AppRefreshRegion(
             onRefresh: refresh,
             child: ListView(
+              controller: messages ? _messageFeedScroll : null,
               padding: const EdgeInsets.only(bottom: 30),
               children: [
-                DirectoryHeader(
-                  title: context.communityLabel(communityTitle(widget.section)),
-                  subtitle: switch (widget.section) {
-                    CommunitySection.circles => context.communityLabel(
-                      'نجتمع على ذكر الله',
+                if (!messages)
+                  DirectoryHeader(
+                    preferredHeight: switch (widget.section) {
+                      CommunitySection.circles ||
+                      CommunitySection.prayers => _communityHeaderHeight,
+                      _ => null,
+                    },
+                    title: context.communityLabel(
+                      communityTitle(widget.section),
                     ),
-                    CommunitySection.prayers => context.communityLabel(
-                      'دعوة طيبة من القلب',
-                    ),
-                    _ => context.communityLabel('محتوى موثق يقرّبك من الله'),
-                  },
-                  onBack: widget.onClose,
-                ),
+                    subtitle: switch (widget.section) {
+                      CommunitySection.circles => context.communityLabel(
+                        'نجتمع على ذكر الله',
+                      ),
+                      CommunitySection.prayers => context.communityLabel(
+                        'دعوة طيبة من القلب',
+                      ),
+                      _ => context.communityLabel('محتوى موثق يقرّبك من الله'),
+                    },
+                    onBack: widget.onClose,
+                  ),
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -311,8 +367,7 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
                           ),
                         ),
                       if (!private || c.signedIn) ...[
-                        if (widget.section == CommunitySection.messages &&
-                            widget.push != null)
+                        if (messages && widget.push != null)
                           _CommunityCard(
                             child: ListenableBuilder(
                               listenable: widget.push!,
@@ -401,52 +456,6 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
                               ),
                             ],
                           ),
-                        if (widget.section == CommunitySection.messages) ...[
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                for (final kind in publicationKinds.entries)
-                                  Padding(
-                                    padding: const EdgeInsetsDirectional.only(
-                                      end: 8,
-                                    ),
-                                    child: ChoiceChip(
-                                      label: Text(
-                                        context.communityLabel(kind.value),
-                                      ),
-                                      selected: filter == kind.key,
-                                      onSelected: (_) {
-                                        setState(() => filter = kind.key);
-                                        refresh();
-                                      },
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              FilterChip(
-                                label: Text(context.communityLabel('المحفوظة')),
-                                selected: savedOnly,
-                                onSelected: (v) {
-                                  setState(() => savedOnly = v);
-                                  refresh();
-                                },
-                              ),
-                              TextButton.icon(
-                                onPressed: () =>
-                                    _messageOptions(context, c, refresh),
-                                icon: const Icon(Icons.more_horiz),
-                                label: Text(
-                                  context.communityLabel('خيارات الرسائل'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
                         if (c.enabled == false)
                           _CommunityCard(
                             child: Column(
@@ -491,28 +500,42 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
                             c.error == null &&
                             entries.isEmpty)
                           _CommunityCard(
-                            child: Text(switch (widget.section) {
-                              CommunitySection.circles =>
-                                context.communityLabel(
-                                  'لا حلقات منشورة حاليًا',
-                                ),
-                              CommunitySection.prayers =>
-                                mine
-                                    ? context.communityLabel(
-                                        'لم تشارك دعاءً بعد',
-                                      )
-                                    : context.communityLabel(
-                                        'لا مشاركات معتمدة حاليًا',
-                                      ),
-                              _ =>
-                                savedOnly
-                                    ? context.communityLabel(
-                                        'لا رسائل محفوظة ضمن النتائج',
-                                      )
-                                    : context.communityLabel(
-                                        'لا محتوى منشور حاليًا',
-                                      ),
-                            }, textAlign: TextAlign.center),
+                            child: Column(
+                              children: [
+                                if (messages) ...[
+                                  Icon(
+                                    savedOnly
+                                        ? Icons.bookmark_border
+                                        : Icons.inbox_outlined,
+                                    color: palette.tealHeading,
+                                    size: 32,
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
+                                Text(switch (widget.section) {
+                                  CommunitySection.circles =>
+                                    context.communityLabel(
+                                      'لا حلقات منشورة حاليًا',
+                                    ),
+                                  CommunitySection.prayers =>
+                                    mine
+                                        ? context.communityLabel(
+                                            'لم تشارك دعاءً بعد',
+                                          )
+                                        : context.communityLabel(
+                                            'لا مشاركات معتمدة حاليًا',
+                                          ),
+                                  _ =>
+                                    savedOnly
+                                        ? context.communityLabel(
+                                            'لا رسائل محفوظة ضمن النتائج',
+                                          )
+                                        : context.communityLabel(
+                                            'لا محتوى منشور حاليًا',
+                                          ),
+                                }, textAlign: TextAlign.center),
+                              ],
+                            ),
                           ),
                         for (final row in entries)
                           Padding(
@@ -526,6 +549,8 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
                                     MaterialPageRoute<void>(
                                       builder: (_) => _CircleReader(
                                         c: c,
+                                        religious: widget.religious,
+                                        speech: widget.speech,
                                         id: row['id'] as int,
                                         initial: row,
                                       ),
@@ -590,6 +615,94 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
       );
     },
   );
+
+  PreferredSizeWidget _messageKindRail(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final labelSize = MediaQuery.textScalerOf(context).scale(14);
+    final height = 40 + labelSize * 1.5;
+    return PreferredSize(
+      preferredSize: Size.fromHeight(height),
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: SingleChildScrollView(
+          key: const ValueKey('message-kind-rail'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 6),
+          child: Row(
+            children: [
+              for (final kind in publicationKinds.entries)
+                Builder(
+                  builder: (chipContext) {
+                    final selected = filter == kind.key;
+                    final accent = _messageFilterColor(palette, kind.key);
+                    final foreground = selected ? accent : palette.heading;
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: ChoiceChip(
+                        avatar: kind.key == null
+                            ? null
+                            : Icon(
+                                _publicationIcon(kind.key),
+                                size: 18,
+                                color: foreground,
+                              ),
+                        label: Text(
+                          kind.key == null
+                              ? chipContext.religiousLabel(kind.value)
+                              : chipContext.communityLabel(kind.value),
+                        ),
+                        labelStyle: TextStyle(
+                          color: foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        showCheckmark: false,
+                        shape: const StadiumBorder(),
+                        side: selected
+                            ? BorderSide.none
+                            : BorderSide(color: palette.border),
+                        backgroundColor: palette.surface,
+                        selectedColor: accent.withValues(
+                          alpha: palette.dark ? .22 : .13,
+                        ),
+                        selected: selected,
+                        onSelected: (value) {
+                          if (!value) return;
+                          setState(() => filter = kind.key);
+                          if (_messageFeedScroll.hasClients) {
+                            _messageFeedScroll.jumpTo(0);
+                          }
+                          unawaited(
+                            Scrollable.ensureVisible(
+                              chipContext,
+                              alignment: .5,
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOut,
+                            ),
+                          );
+                          unawaited(refresh());
+                        },
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _messageFilterColor(AppPalette palette, String? kind) => switch (kind) {
+    'hadith' =>
+      palette.dark ? const Color(0xFFEBC47E) : const Color(0xFF8A510A),
+    'dua' => palette.dark ? const Color(0xFFFFB991) : const Color(0xFF984623),
+    'dhikr' || 'tasbih' =>
+      palette.dark ? const Color(0xFFC9BFFF) : const Color(0xFF5D4AB1),
+    'video' => palette.dark ? const Color(0xFFFFADAE) : const Color(0xFFA62D36),
+    'link' => palette.dark ? const Color(0xFFA6D4FF) : const Color(0xFF1E5A94),
+    _ => palette.tealHeading,
+  };
 }
 
 class _CommunityCard extends StatelessWidget {
@@ -671,8 +784,10 @@ class _CircleCard extends StatelessWidget {
                 Text(
                   row['title'] as String,
                   textDirection: contentTextDirection(row['title'] as String),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 21,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -711,21 +826,201 @@ class _CircleCard extends StatelessWidget {
 class _CircleReader extends StatefulWidget {
   const _CircleReader({
     required this.c,
+    required this.religious,
+    required this.speech,
     required this.id,
     required this.initial,
   });
   final CommunityController c;
+  final ReligiousController religious;
+  final TasbihSpeech? speech;
   final int id;
   final Map<String, dynamic> initial;
   @override
   State<_CircleReader> createState() => _CircleReaderState();
 }
 
-class _CircleReaderState extends State<_CircleReader> {
+class _CircleReaderState extends State<_CircleReader>
+    with WidgetsBindingObserver {
   late Map<String, dynamic> row = widget.initial;
+  late final _voice = TasbihVoice(widget.speech ?? DeviceTasbihSpeech.shared);
+  late final String _owner;
+  late final String? _credential;
   String? error;
   bool refreshing = false;
+  bool _preparingVoice = false, _foreground = true;
+  Future<void>? _countInFlight;
+  Timer? _presenceTimer;
+  final _presenceSession = operationId();
+  Future<void> _presenceLane = Future.value();
   CommunityController get c => widget.c;
+  String get _pendingKey => 'count:${widget.id}';
+  bool get _sameAccount =>
+      c.scope == _owner && c.quran.account.token == _credential && c.signedIn;
+  bool get _listening => _preparingVoice || _voice.starting || _voice.active;
+  int get _remaining => (row['goal'] as int) - (row['total'] as int);
+
+  String? get _voicePhrase {
+    final configured = row['voice_phrase'];
+    final content = row['content'] as Map;
+    final phrase =
+        (configured is String ? configured : content['text'] as String).trim();
+    return phrase.length <= 180 && normalizeTasbihSpeech(phrase).isNotEmpty
+        ? phrase
+        : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _owner = c.scope;
+    _credential = c.quran.account.token;
+    WidgetsBinding.instance.addObserver(this);
+    _startPresence();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) {
+      _startPresence();
+    } else {
+      _presenceTimer?.cancel();
+      unawaited(_presence(false));
+    }
+    // A system microphone permission prompt can briefly make the app inactive.
+    if (!_foreground &&
+        !(state == AppLifecycleState.inactive &&
+            (_voice.starting || _preparingVoice))) {
+      unawaited(_voice.stop());
+    }
+  }
+
+  @override
+  void dispose() {
+    _presenceTimer?.cancel();
+    unawaited(_presence(false));
+    WidgetsBinding.instance.removeObserver(this);
+    _voice.dispose();
+    super.dispose();
+  }
+
+  void _startPresence() {
+    _presenceTimer?.cancel();
+    unawaited(_presence(true));
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (_foreground && ModalRoute.of(context)?.isCurrent == true) {
+        unawaited(_presence(true));
+      }
+    });
+  }
+
+  Future<void> _presence(bool active) {
+    _presenceLane = _presenceLane.then((_) async {
+      if (!_sameAccount || (active && (!mounted || !_foreground))) return;
+      try {
+        final result = await c.request(
+          'PUT',
+          '/circles/${widget.id}/presence',
+          data: {'session_id': _presenceSession, 'active': active},
+        );
+        if (active && mounted && _sameAccount && result['online'] is int) {
+          setState(() => row = {...row, 'online': result['online']});
+        }
+      } catch (_) {
+        // Older services omit presence. Confirmed contributions remain usable.
+      }
+    });
+    return _presenceLane;
+  }
+
+  Future<void> _toggleVoice() async {
+    if (_voice.active || _voice.starting) {
+      await _voice.stop();
+      return;
+    }
+    if (_preparingVoice ||
+        !_foreground ||
+        !_sameAccount ||
+        c.working ||
+        c.pending.containsKey(_pendingKey) ||
+        row['joined'] != true ||
+        _remaining <= 0) {
+      return;
+    }
+    final phrase = _voicePhrase;
+    if (phrase == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tasbihLabel('التعرف الصوتي غير متاح؛ العدّ اليدوي متاح'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _preparingVoice = true);
+    try {
+      final audio = widget.religious.quran.audio;
+      if (audio.playing) await audio.toggle();
+      final media = widget.religious.media;
+      if (media.playing) await media.toggle();
+      if (!mounted ||
+          !_foreground ||
+          !_sameAccount ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      await _voice.startConfirmedBatch(phrase, _submitCount);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tasbihLabel('التعرف الصوتي غير متاح؛ العدّ اليدوي متاح'),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _preparingVoice = false);
+    }
+  }
+
+  Future<void> _submitCount(int amount, {bool retry = false}) async {
+    // A voice result can finish while a touch contribution is awaiting its receipt.
+    while (_countInFlight != null) {
+      await _countInFlight;
+    }
+    final pending = c.pending.containsKey(_pendingKey);
+    if (!mounted ||
+        !_foreground ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        !_sameAccount ||
+        c.working ||
+        row['joined'] != true ||
+        (pending && !retry) ||
+        (!pending && _remaining <= 0)) {
+      return;
+    }
+    final submitted = pending ? 1 : amount.clamp(1, _remaining).toInt();
+    final job = mutate(() => c.count(widget.id, amount: submitted));
+    _countInFlight = job;
+    try {
+      await job;
+    } finally {
+      if (identical(_countInFlight, job)) _countInFlight = null;
+    }
+  }
+
+  Future<void> _leave() async {
+    await _voice.stop();
+    if (mounted && _sameAccount) {
+      await mutate(() => c.membership(widget.id, false));
+    }
+  }
+
   Future<void> refresh() async {
     if (refreshing) return;
     setState(() => refreshing = true);
@@ -745,6 +1040,7 @@ class _CircleReaderState extends State<_CircleReader> {
   }
 
   Future<void> mutate(Future<Map<String, dynamic>?> Function() action) async {
+    if (!_sameAccount) return;
     final next = await action();
     if (mounted) {
       setState(() {
@@ -756,223 +1052,292 @@ class _CircleReaderState extends State<_CircleReader> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: c,
+    listenable: Listenable.merge([c, _voice]),
     builder: (context, _) {
-      final p = AppPalette.of(context), content = row['content'] as Map;
-      final pending = c.pending.containsKey('count:${widget.id}');
+      final p = AppPalette.of(context);
+      final content = row['content'] as Map;
+      final pending = c.pending.containsKey(_pendingKey);
+      final joined = row['joined'] == true;
+      final total = row['total'] as int;
+      final goal = row['goal'] as int;
+      final title = row['title'] as String;
+      final voicePhrase = _voicePhrase;
+      final countAvailable =
+          joined && !pending && !c.working && !refreshing && _remaining > 0;
+      String countLabel(String key, num value) =>
+          context.tr(key, args: {'count': communityNumber(context, value)});
+
       return Scaffold(
         backgroundColor: p.background,
+        appBar: AppBar(
+          backgroundColor: p.background,
+          foregroundColor: p.heading,
+          surfaceTintColor: p.background,
+          toolbarHeight: 16 + MediaQuery.textScalerOf(context).scale(20) * 2,
+          leading: const BackButton(),
+          title: Text(
+            title,
+            textDirection: contentTextDirection(title),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          ),
+          actions: [
+            IconButton(
+              tooltip: context.communityLabel('تحديث الأعداد من الخادم'),
+              onPressed: c.working || refreshing || _listening ? null : refresh,
+              icon: refreshing
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+            ),
+          ],
+        ),
         body: SafeArea(
+          bottom: false,
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 30),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
             children: [
-              DirectoryHeader(
-                title: row['title'] as String,
-                subtitle: context.communityLabel(
-                  'مساهمة جماعية محفوظة على حسابك',
-                ),
-                onBack: () => Navigator.pop(context),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(16),
+              _CommunityCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _CommunityCard(
-                      child: Column(
-                        children: [
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 16,
-                            runSpacing: 8,
-                            children: [
-                              Text(
-                                context.tr(
-                                  'community.total',
-                                  args: {
-                                    'count': communityNumber(
-                                      context,
-                                      row['total'] as num,
-                                    ),
-                                  },
-                                ),
-                              ),
-                              Text(
-                                context.tr(
-                                  'community.participants',
-                                  args: {
-                                    'count': communityNumber(
-                                      context,
-                                      row['participants'] as num,
-                                    ),
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Divider(height: 28),
-                          Text(
-                            content['text'] as String,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 27,
-                              height: 2,
-                              color: p.tealHeading,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            content['source'] as String,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, color: p.muted),
-                          ),
-                          const SizedBox(height: 24),
-                          Text(
-                            context.tr(
-                              'community.mine',
-                              args: {
-                                'count': communityNumber(
-                                  context,
-                                  row['mine'] as num,
-                                ),
-                              },
-                            ),
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            context.tr(
-                              'community.goal',
-                              args: {
-                                'count': communityNumber(
-                                  context,
-                                  row['goal'] as num,
-                                ),
-                              },
-                            ),
-                            style: TextStyle(color: p.muted, fontSize: 12),
-                          ),
-                          const SizedBox(height: 20),
-                          if (row['joined'] != true)
-                            FilledButton.icon(
-                              onPressed: c.working
-                                  ? null
-                                  : () => mutate(
-                                      () => c.membership(widget.id, true),
-                                    ),
-                              icon: const Icon(Icons.group_add_outlined),
-                              label: Text(
-                                context.communityLabel('الانضمام للحلقة'),
-                              ),
-                            )
-                          else ...[
-                            SizedBox(
-                              width: 180,
-                              height: 170,
-                              child: FilledButton(
-                                onPressed:
-                                    c.working ||
-                                        refreshing ||
-                                        ((row['total'] as int) >=
-                                                (row['goal'] as int) &&
-                                            !pending)
-                                    ? null
-                                    : () => mutate(() => c.count(widget.id)),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: p.tealHeading,
-                                  foregroundColor: p.dark
-                                      ? Colors.black
-                                      : Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(36),
-                                  ),
-                                ),
-                                child: c.working
-                                    ? const CircularProgressIndicator()
-                                    : Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            pending ? Icons.sync : Icons.add,
-                                            size: 36,
-                                          ),
-                                          Text(
-                                            pending
-                                                ? context.communityLabel(
-                                                    'إعادة إرسال المساهمة',
-                                                  )
-                                                : context.communityLabel(
-                                                    'مساهمة واحدة',
-                                                  ),
-                                          ),
-                                        ],
-                                      ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: c.working
-                                  ? null
-                                  : () => mutate(
-                                      () => c.membership(widget.id, false),
-                                    ),
-                              child: Text(
-                                context.communityLabel('مغادرة الحلقة'),
-                              ),
-                            ),
-                          ],
-                          if (pending)
-                            Text(
-                              context.communityLabel(
-                                'هناك مساهمة بانتظار التأكيد. إعادة المحاولة تستخدم العملية نفسها حتى لا يتضاعف العدد.',
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          if (pending)
-                            TextButton(
-                              onPressed: c.working
-                                  ? null
-                                  : () async {
-                                      final confirmed = await _confirm(
-                                        context,
-                                        context.communityLabel(
-                                          'إيقاف إعادة المحاولة؟',
-                                        ),
-                                        context.communityLabel(
-                                          'قد تكون المساهمة وصلت للخادم. سيبقى العدد المؤكد على الخادم؛ لن تُرسل هذه العملية مجددًا.',
-                                        ),
-                                      );
-                                      if (confirmed) {
-                                        await c.discard('count:${widget.id}');
-                                        await refresh();
-                                      }
-                                    },
-                              child: Text(
-                                context.communityLabel('إلغاء إعادة الإرسال'),
-                              ),
-                            ),
-                        ],
+                    Text(
+                      countLabel('community.total', total),
+                      style: TextStyle(
+                        color: p.tealHeading,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (error != null) _CommunityNotice(error!),
-                    OutlinedButton.icon(
-                      onPressed: c.working || refreshing ? null : refresh,
-                      icon: const Icon(Icons.refresh),
-                      label: Text(
-                        context.communityLabel('تحديث الأعداد من الخادم'),
-                      ),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: (total / goal).clamp(0, 1).toDouble(),
+                      color: p.tealHeading,
+                      backgroundColor: p.paleTeal,
+                      minHeight: 8,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      countLabel('community.goal', goal),
+                      style: TextStyle(color: p.muted, fontSize: 12),
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 16,
+                      runSpacing: 8,
+                      children: [
+                        Text(
+                          countLabel(
+                            row['online'] is int
+                                ? 'community.online'
+                                : 'community.participants',
+                            (row['online'] ?? row['participants']) as num,
+                          ),
+                        ),
+                        Text(
+                          countLabel('community.mine', row['mine'] as num),
+                          style: TextStyle(
+                            color: p.tealHeading,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
+              const SizedBox(height: 14),
+              _CommunityCard(
+                onTap: countAvailable ? () => _submitCount(1) : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      content['text'] as String,
+                      textAlign: TextAlign.center,
+                      textDirection: contentTextDirection(
+                        content['text'] as String,
+                      ),
+                      style: TextStyle(
+                        color: p.heading,
+                        fontSize: 24,
+                        height: 1.85,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      content['source'] as String,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: p.muted),
+                    ),
+                    if (countAvailable) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        context.tasbihLabel('اضغط للذكر'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: p.tealHeading,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (_listening || _voice.message != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Column(
+                      children: [
+                        Text(
+                          context.tasbihLabel(
+                            _voice.active
+                                ? 'العدّ بالصوت'
+                                : _listening
+                                ? 'جارٍ تجهيز الميكروفون…'
+                                : _voice.message!,
+                          ),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: p.muted, fontSize: 13),
+                        ),
+                        if (_voice.active && voicePhrase != null)
+                          Text(
+                            voicePhrase,
+                            textAlign: TextAlign.center,
+                            textDirection: contentTextDirection(voicePhrase),
+                            style: TextStyle(
+                              color: p.tealHeading,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (pending) ...[
+                _CommunityNotice(
+                  'هناك مساهمة بانتظار التأكيد. إعادة المحاولة تستخدم العملية نفسها حتى لا يتضاعف العدد.',
+                ),
+                TextButton(
+                  onPressed: c.working ? null : _cancelPendingContribution,
+                  child: Text(context.communityLabel('إلغاء إعادة الإرسال')),
+                ),
+              ],
+              if (error != null) _CommunityNotice(error!),
+              if (joined)
+                Align(
+                  child: TextButton(
+                    onPressed: c.working || _preparingVoice ? null : _leave,
+                    child: Text(context.communityLabel('مغادرة الحلقة')),
+                  ),
+                ),
             ],
+          ),
+        ),
+        bottomNavigationBar: Material(
+          color: p.surface,
+          child: SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                    ),
+                    onPressed:
+                        c.working ||
+                            refreshing ||
+                            (joined && total >= goal && !pending)
+                        ? null
+                        : joined
+                        ? () => _submitCount(1, retry: pending)
+                        : () => mutate(() => c.membership(widget.id, true)),
+                    icon: Icon(
+                      joined
+                          ? pending
+                                ? Icons.sync
+                                : Icons.add
+                          : Icons.group_add_outlined,
+                    ),
+                    label: Text(
+                      context.communityLabel(
+                        joined
+                            ? pending
+                                  ? 'إعادة إرسال المساهمة'
+                                  : 'مساهمة واحدة'
+                            : 'الانضمام للحلقة',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                if (joined) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Tooltip(
+                      message: context.tasbihLabel(
+                        _listening ? 'إيقاف الاستماع' : 'العدّ بالصوت',
+                      ),
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(54),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        onPressed:
+                            _voice.active || _voice.starting || countAvailable
+                            ? _toggleVoice
+                            : null,
+                        icon: Icon(
+                          _listening ? Icons.mic_off_outlined : Icons.mic_none,
+                        ),
+                        label: Text(
+                          context.tasbihLabel(
+                            _listening ? 'إيقاف الاستماع' : 'العدّ بالصوت',
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       );
     },
   );
+
+  Future<void> _cancelPendingContribution() async {
+    final confirmed = await _confirm(
+      context,
+      context.communityLabel('إيقاف إعادة المحاولة؟'),
+      context.communityLabel(
+        'قد تكون المساهمة وصلت للخادم. سيبقى العدد المؤكد على الخادم؛ لن تُرسل هذه العملية مجددًا.',
+      ),
+    );
+    if (confirmed && mounted) {
+      await c.discard(_pendingKey);
+      if (mounted) await refresh();
+    }
+  }
 }
 
 class _PrayerCard extends StatelessWidget {

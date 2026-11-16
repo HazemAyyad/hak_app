@@ -21,9 +21,11 @@ import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/data/quran_sync.dart';
 import 'package:haq_app/features/religious_content/data/religious_catalog.dart';
 import 'package:haq_app/features/religious_content/data/religious_controller.dart';
+import 'package:haq_app/features/tasbih/data/tasbih_voice.dart';
 import 'community_test.dart'
     show CommunityCloud, circleFixture, publicationFixture;
 import 'support/visual_audit.dart';
+import 'tasbih_test.dart' show FakeSpeech;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -112,6 +114,7 @@ void main() {
     Size size = const Size(360, 950),
     PublicPushController? push,
     AppLocalization? localization,
+    TasbihSpeech? speech,
   }) async {
     Widget localized(Widget child) => localization == null
         ? child
@@ -145,6 +148,7 @@ void main() {
                   section: section,
                   controller: c,
                   push: push,
+                  speech: speech,
                 ),
               ),
             ),
@@ -183,11 +187,25 @@ void main() {
         size: const Size(320, 950),
         scale: 1.2,
       );
-      expect(find.text('Message options'), findsOneWidget);
-      expect(find.text('Saved'), findsOneWidget);
+      final settings = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byTooltip('Message options'),
+      );
+      expect(settings, findsOneWidget);
+      final saved = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byTooltip('Saved'),
+      );
+      expect(saved, findsOneWidget);
       expect(find.text('عنوان عربي من الناشر'), findsOneWidget);
       expect(find.textContaining('محتوى اختبار'), findsOneWidget);
-      await tap(tester, 'Message options');
+      await tester.tap(saved);
+      await pump(tester);
+      expect(find.byIcon(Icons.bookmark), findsOneWidget);
+      await tester.tap(saved);
+      await pump(tester);
+      await tester.tap(settings);
+      await pump(tester);
       expect(find.text('Delete all messages from this device'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await pump(tester);
@@ -284,6 +302,49 @@ void main() {
     },
   );
   testWidgets(
+    'circle surface and final matching Arabic voice batch register contributions',
+    (tester) async {
+      final speech = FakeSpeech();
+      cloud.circles[0] = {
+        ...circleFixture(),
+        'voice_phrase': 'لا حول ولا قوة إلا بالله',
+      };
+      await mount(tester, CommunitySection.circles, speech: speech);
+      await tap(tester, 'حلقة اختبار');
+      expect(speech.starts, 0);
+      await tester.tap(find.byTooltip('العدّ بالصوت'));
+      await pump(tester);
+      expect(speech.starts, 1);
+      expect(find.byTooltip('إيقاف الاستماع'), findsOneWidget);
+
+      const repeated = 'لا حول ولا قوة إلا بالله لا حول ولا قوة الا بالله';
+      speech.result!(repeated, false);
+      await pump(tester);
+      expect(cloud.total, 0);
+      speech.result!('السلام عليكم', true);
+      await pump(tester);
+      expect(cloud.total, 0);
+      await tester.tap(find.byTooltip('العدّ بالصوت'));
+      await pump(tester);
+      await tap(tester, 'اضغط للذكر');
+      expect(cloud.total, 1);
+      expect(find.byTooltip('إيقاف الاستماع'), findsOneWidget);
+      speech.result!(repeated, true);
+      speech.result!(repeated, true);
+      await pump(tester);
+      expect(cloud.total, 3);
+      expect(
+        cloud.requests
+            .where((request) => request.path.endsWith('/counts'))
+            .map((request) => request.data['amount']),
+        [1, 2],
+      );
+      expect(find.text('مساهمتك 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
+  testWidgets(
     'private compose closes on logout and cannot submit into guest scope',
     (tester) async {
       await mount(tester, CommunitySection.prayers);
@@ -336,6 +397,49 @@ void main() {
     expect(tester.takeException(), isNull);
     await unmount(tester);
   });
+
+  testWidgets(
+    'message category rail swipes to trailing filters and stays visible',
+    (tester) async {
+      cloud.publications
+        ..clear()
+        ..addAll([
+          publicationFixture(id: 1, kind: 'hadith'),
+          for (var id = 2; id <= 5; id++)
+            {
+              ...publicationFixture(id: id, kind: 'link'),
+              'title': 'رابط اختبار $id',
+              'link': 'https://example.test/$id',
+            },
+        ]);
+      await mount(
+        tester,
+        CommunitySection.messages,
+        size: const Size(320, 640),
+      );
+      final rail = find.byKey(const ValueKey('message-kind-rail'));
+      final all = find.widgetWithText(ChoiceChip, 'الكل');
+      final links = find.widgetWithText(ChoiceChip, 'رابط');
+      expect(all.hitTestable(), findsOneWidget);
+      expect(links.hitTestable(), findsNothing);
+
+      await tester.drag(rail, const Offset(640, 0));
+      await tester.pumpAndSettle();
+      expect(links.hitTestable(), findsOneWidget);
+      await tester.tap(links.hitTestable());
+      await pump(tester);
+      expect(tester.widget<ChoiceChip>(links).selected, isTrue);
+      expect(cloud.requests.last.queryParameters['kind'], 'link');
+      expect(find.text('رابط اختبار 2'), findsOneWidget);
+
+      final railPosition = tester.getTopLeft(rail);
+      await tester.drag(find.byType(ListView), const Offset(0, -260));
+      await pump(tester);
+      expect(tester.getTopLeft(rail), railPosition);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
   testWidgets(
     'video is never initialized before explicit user play; unsupported desktop explains failure',
     (tester) async {

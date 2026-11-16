@@ -13754,6 +13754,11 @@
     "en": "Could not save this notification action. Open Haq messages in the app.",
     "tr": "Bu bildirim eylemi kaydedilemedi. Uygulamada Haq mesajlarını açın."
   },
+  "community.online": {
+      "ar": "الموجودون الآن {count}",
+      "en": "Here now: {count}",
+      "tr": "Şu anda burada: {count}"
+  },
   "community.circleSummary": {
     "ar": "{participants} مشاركين • {total} من {goal}",
     "en": "Participants: {participants} · {total} of {goal}",
