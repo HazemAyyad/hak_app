@@ -197,6 +197,8 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Notification shade and system prompts temporarily take window focus.
+    if (state == AppLifecycleState.inactive) return;
     _foreground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) {
       _startPolling();
@@ -898,6 +900,7 @@ class _CircleReaderState extends State<_CircleReader>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive) return;
     _foreground = state == AppLifecycleState.resumed;
     if (_foreground) {
       _startPresence();
@@ -905,10 +908,7 @@ class _CircleReaderState extends State<_CircleReader>
       _presenceTimer?.cancel();
       unawaited(_presence(false));
     }
-    // A system microphone permission prompt can briefly make the app inactive.
-    if (!_foreground &&
-        !(state == AppLifecycleState.inactive &&
-            (_voice.starting || _preparingVoice))) {
+    if (!_foreground) {
       unawaited(_voice.stop());
     }
   }

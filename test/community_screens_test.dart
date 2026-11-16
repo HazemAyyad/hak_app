@@ -434,6 +434,12 @@ void main() {
       await pump(tester);
       expect(speech.starts, 3);
       expect(find.text('مساهمتك 1'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await pump(tester);
+      expect(find.byTooltip('إيقاف الاستماع'), findsOneWidget);
+      expect(speech.owner, isNotNull);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await pump(tester);
       await tester.tap(find.byTooltip('إيقاف الاستماع'));
       await tester.pump(const Duration(seconds: 5));
       await pump(tester);
