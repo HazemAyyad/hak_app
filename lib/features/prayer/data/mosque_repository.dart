@@ -19,7 +19,21 @@ class NearbyMosque {
     'query': '$latitude,$longitude',
     'query_place_id': id,
   });
+
+  // Let Maps resolve the live device location rather than using the saved
+  // prayer city, which may be far from the person opening directions.
+  Uri get directionsUrl => Uri.https('www.google.com', '/maps/dir/', {
+    'api': '1',
+    'destination': '$latitude,$longitude',
+    'destination_place_id': id,
+  });
 }
+
+Uri nearbyMosquesMapUrl(PrayerLocation location) =>
+    Uri.https('www.google.com', '/maps/search/', {
+      'api': '1',
+      'query': 'mosques near ${location.latitude},${location.longitude}',
+    });
 
 List<NearbyMosque> parseMosques(
   Map<String, dynamic>? source,

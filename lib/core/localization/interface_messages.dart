@@ -4,6 +4,24 @@ import 'locale_formats.dart';
 
 // Local additions can ship without invalidating previously signed language packs.
 const _localUi = <String, Map<String, String>>{
+  'prayer.mosqueDirections': {
+    'ar': 'اتجاهات الوصول',
+    'en': 'Directions',
+    'tr': 'Yol tarifi',
+  },
+  'prayer.mosquesOnMap': {
+    'ar': 'عرض المساجد على الخريطة',
+    'en': 'Show mosques on the map',
+    'tr': 'Camileri haritada göster',
+  },
+  'prayer.mosqueDirectionsHint': {
+    'ar':
+        'اضغط على المسجد لعرض الطريق من موقعك الحالي في خرائط جوجل، ثم اختر المشي أو السيارة. فعّل إذن الموقع في الخرائط لإظهار موقعك.',
+    'en':
+        'Tap a mosque for directions from your current location in Google Maps, then choose walking or driving. Enable location access in Maps to show your position.',
+    'tr':
+        'Google Maps’te mevcut konumunuzdan yol tarifi için camiye dokunun, ardından yürüyüş veya araç seçin. Konumunuzu göstermek için Maps’e konum izni verin.',
+  },
   'common.loadingContent': {
     'ar': 'جارٍ تحميل المحتوى',
     'en': 'Loading content',

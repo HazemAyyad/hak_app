@@ -117,7 +117,10 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
                     }
                     "openMap" -> {
                         val uri = Uri.parse(call.arguments as String)
-                        require(uri.scheme == "https" && uri.host == "www.openstreetmap.org")
+                        require(uri.scheme == "https" && (
+                            uri.host == "www.openstreetmap.org" ||
+                            (uri.host == "www.google.com" && uri.path?.startsWith("/maps/") == true)
+                        ))
                         activity.startActivity(Intent(Intent.ACTION_VIEW, uri)); result.success(null)
                     }
                     else -> result.notImplemented()

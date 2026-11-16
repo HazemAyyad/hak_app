@@ -824,6 +824,69 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'mosque rows and directions buttons open routes, nearby map opens search and launch failures are visible',
+    (tester) async {
+      await tester.runAsync(() => c.save(PrayerConfig(location: place())));
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.resolve(
+            Response(
+              requestOptions: options,
+              data: {
+                'places': [
+                  {
+                    'id': 'mosque-1',
+                    'displayName': {'text': 'مسجد الاختبار'},
+                    'location': {
+                      'latitude': place().latitude,
+                      'longitude': place().longitude,
+                    },
+                  },
+                ],
+              },
+            ),
+          ),
+        ),
+      );
+      final repository = MosqueRepository(dio: dio);
+      await pump(tester, MosquesPage(controller: c, repository: repository));
+      await tap(tester, 'البحث عن المساجد');
+      await tap(tester, 'عرض المساجد على الخريطة');
+      var opened = Uri.parse(
+        calls.lastWhere((c) => c.method == 'openMap').arguments as String,
+      );
+      expect(opened.path, '/maps/search/');
+      expect(opened.queryParameters['query'], startsWith('mosques near '));
+      await tap(tester, 'مسجد الاختبار');
+      opened = Uri.parse(
+        calls.lastWhere((c) => c.method == 'openMap').arguments as String,
+      );
+      expect(opened.path, '/maps/dir/');
+      expect(opened.queryParameters['destination_place_id'], 'mosque-1');
+      expect(opened.queryParameters.containsKey('origin'), isFalse);
+      final directions = find.byTooltip('اتجاهات الوصول');
+      await tester.ensureVisible(directions);
+      await tester.tap(directions);
+      await settle(tester);
+      expect(calls.where((c) => c.method == 'openMap'), hasLength(3));
+      expect(tester.takeException(), isNull);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'openMap') {
+              throw PlatformException(code: 'device');
+            }
+            return null;
+          });
+      await tester.tap(directions);
+      await settle(tester);
+      expect(find.text('تعذّر فتح الخريطة على هذا الجهاز'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      repository.dispose();
+      expect(tester.takeException(), isNull);
+    },
+  );
   for (final dark in [false, true]) {
     testWidgets(
       'prayer location and mosque pages fit narrow enlarged ${dark ? 'dark' : 'light'}',

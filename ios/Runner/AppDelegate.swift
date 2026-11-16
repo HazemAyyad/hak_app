@@ -468,7 +468,8 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
           }
         }
       case "openMap":
-        guard let raw = call.arguments as? String, let url = URL(string: raw), url.scheme == "https", url.host == "www.openstreetmap.org" else {
+        guard let raw = call.arguments as? String, let url = URL(string: raw), url.scheme == "https",
+              url.host == "www.openstreetmap.org" || (url.host == "www.google.com" && url.path.hasPrefix("/maps/")) else {
           result(FlutterError(code: "map", message: "Invalid map URL", details: nil)); return
         }
         UIApplication.shared.open(url, options: [:]) { opened in

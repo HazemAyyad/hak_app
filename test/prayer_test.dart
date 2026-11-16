@@ -457,6 +457,17 @@ void main() {
       expect(list[1].attributions.single.url?.host, 'example.com');
       expect(list.first.mapUrl.host, 'www.google.com');
       expect(list.first.mapUrl.queryParameters['query_place_id'], '1');
+      final directions = list.first.directionsUrl;
+      expect(directions.path, '/maps/dir/');
+      expect(directions.queryParameters['api'], '1');
+      expect(directions.queryParameters['destination_place_id'], '1');
+      expect(directions.queryParameters['destination'], '31.531,35.1');
+      // A saved prayer location must never become the navigation origin.
+      expect(directions.queryParameters.containsKey('origin'), isFalse);
+      expect(directions.queryParameters.containsKey('travelmode'), isFalse);
+      final nearby = nearbyMosquesMapUrl(place);
+      expect(nearby.path, '/maps/search/');
+      expect(nearby.queryParameters['query'], 'mosques near 31.53,35.1');
       expect(
         () => parseMosques({'places': 'invalid'}, place, 3000),
         throwsFormatException,

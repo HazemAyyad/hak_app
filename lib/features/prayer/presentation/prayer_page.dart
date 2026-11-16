@@ -257,6 +257,17 @@ class _MosquesPageState extends State<MosquesPage> {
     }
   }
 
+  Future<void> _openMap(Uri uri) async {
+    final owner = widget.controller.scope;
+    final opened = await widget.controller.openMap(uri);
+    if (!mounted || owner != widget.controller.scope || opened) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(context.prayerLabel('تعذّر فتح الخريطة على هذا الجهاز')),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _revision++;
@@ -325,7 +336,13 @@ class _MosquesPageState extends State<MosquesPage> {
                         'لم تُرجع الخريطة مساجد ضمن النطاق. هذا لا يعني عدم وجود مساجد على الأرض.',
                       ),
                     ),
-                  if (_items case final items? when items.isNotEmpty)
+                  if (_items case final items? when items.isNotEmpty) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => _openMap(nearbyMosquesMapUrl(_place!)),
+                      icon: const Icon(Icons.map_outlined),
+                      label: Text(context.tr('prayer.mosquesOnMap')),
+                    ),
+                    _notice(context, context.tr('prayer.mosqueDirectionsHint')),
                     _panel(
                       context,
                       Column(
@@ -347,6 +364,7 @@ class _MosquesPageState extends State<MosquesPage> {
                           for (final mosque in items) ...[
                             ListTile(
                               contentPadding: EdgeInsets.zero,
+                              onTap: () => _openMap(mosque.directionsUrl),
                               leading: Icon(
                                 Icons.mosque_outlined,
                                 color: AppPalette.of(context).gold,
@@ -371,10 +389,9 @@ class _MosquesPageState extends State<MosquesPage> {
                                 ),
                               ),
                               trailing: IconButton(
-                                tooltip: context.prayerLabel('فتح الخريطة'),
-                                onPressed: () =>
-                                    widget.controller.openMap(mosque.mapUrl),
-                                icon: const Icon(Icons.open_in_new),
+                                tooltip: context.tr('prayer.mosqueDirections'),
+                                onPressed: () => _openMap(mosque.directionsUrl),
+                                icon: const Icon(Icons.directions_outlined),
                               ),
                             ),
                             for (final attribution in mosque.attributions)
@@ -390,6 +407,7 @@ class _MosquesPageState extends State<MosquesPage> {
                         ],
                       ),
                     ),
+                  ],
                 ]),
               ),
             ),

@@ -434,14 +434,16 @@ class PrayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> openMap(Uri uri) async {
+  Future<bool> openMap(Uri uri) async {
     try {
       await channel.invokeMethod<void>('openMap', uri.toString());
+      return true;
     } catch (_) {
       if (!_disposed) {
         error = 'تعذّر فتح الخريطة على هذا الجهاز';
         notifyListeners();
       }
+      return false;
     }
   }
 
