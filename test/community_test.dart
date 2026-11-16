@@ -67,6 +67,7 @@ class CommunityCloud implements HttpClientAdapter {
   final posts = [prayerFixture()];
   final publications = [publicationFixture()];
   Completer<void>? gate;
+  Completer<void>? countGate;
   Completer<void>? publicationGate;
   SharedPreferences? preferences;
   @override
@@ -93,6 +94,7 @@ class CommunityCloud implements HttpClientAdapter {
         );
       }
       if (counts.add(id)) total += input['amount'] as int;
+      if (countGate != null) await countGate!.future;
       if (loseCount) {
         loseCount = false;
         throw DioException(
@@ -237,6 +239,39 @@ void main() {
             as Map)['operation_id'],
         operation,
       );
+    },
+  );
+  test(
+    'queued taps persist immediately, batch, and survive a lost receipt plus reopen',
+    () async {
+      for (var i = 0; i < 3; i++) {
+        await c.enqueueCount(1, amount: 1, mine: 0);
+        expect(c.projectedMine(1, 0), i + 1);
+      }
+      expect(cloud.total, 0);
+      expect(
+        prefs.getString('community.pending.v1.account.1'),
+        contains('target_mine'),
+      );
+      cloud.loseCount = true;
+      c.retryCounts(1, delay: Duration.zero);
+      for (var i = 0; i < 200 && c.countErrors[1] == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(cloud.total, 3);
+      expect(c.projectedMine(1, 0), 3);
+      final operation = c.pending['count:1']!['operation_id'];
+      c.dispose();
+      c = open();
+      expect(c.projectedMine(1, 0), 3);
+      c.retryCounts(1, delay: Duration.zero);
+      for (var i = 0; i < 200 && c.pending.isNotEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(c.pending, isEmpty);
+      expect(cloud.total, 3);
+      expect(cloud.counts, {operation});
+      expect(c.countReceipts[1]!['mine'], 3);
     },
   );
   test(

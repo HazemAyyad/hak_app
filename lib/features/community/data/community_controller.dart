@@ -48,6 +48,7 @@ class CommunityController extends ChangeNotifier {
     scope = communityScope(quran);
     _token = quran.account.token;
     _restore();
+    _resumeCounts();
     quran.account.addListener(_accountChanged);
   }
   final QuranController quran;
@@ -67,6 +68,11 @@ class CommunityController extends ChangeNotifier {
   final items = <Map<String, dynamic>>[];
   int? next;
   final pending = <String, Map<String, dynamic>>{};
+  final countReceipts = <int, Map<String, dynamic>>{};
+  final countErrors = <int, String>{};
+  final _countTimers = <int, Timer>{};
+  final _countWorkers = <int>{};
+  final _countMemberships = <int>{};
   final saved = <int>{}, hidden = <int>{};
   int hiddenThrough = 0, readThrough = 0;
   bool messageSound = false;
@@ -111,12 +117,21 @@ class CommunityController extends ChangeNotifier {
     scope = owner;
     _token = token;
     ++_generation;
+    for (final timer in _countTimers.values) {
+      timer.cancel();
+    }
+    _countTimers.clear();
+    _countWorkers.clear();
+    _countMemberships.clear();
+    countReceipts.clear();
+    countErrors.clear();
     items.clear();
     next = null;
     loading = working = false;
     error = null;
     enabled = null;
     _restore();
+    _resumeCounts();
     _emit();
   }
 
@@ -333,6 +348,162 @@ class CommunityController extends ChangeNotifier {
         }
         return result;
       });
+
+  Iterable<MapEntry<String, Map<String, dynamic>>> _circleQueue(int id) =>
+      pending.entries.where(
+        (e) => e.value['kind'] == 'count' && e.value['circle'] == id,
+      );
+
+  int projectedMine(int id, int confirmed) {
+    var value = confirmed;
+    for (final entry in _circleQueue(id)) {
+      final target = entry.value['target_mine'];
+      if (target is int && target > value) value = target;
+    }
+    return value;
+  }
+
+  void _resumeCounts() {
+    for (final id
+        in pending.values
+            .where((value) => value['kind'] == 'count')
+            .map((value) => value['circle'])
+            .whereType<int>()
+            .toSet()) {
+      retryCounts(id);
+    }
+  }
+
+  /// Update the local counter immediately; persist before any network request.
+  Future<void> enqueueCount(
+    int id, {
+    required int amount,
+    required int mine,
+  }) async {
+    if (!signedIn || localError != null) {
+      throw StateError(localError ?? 'سجّل الدخول للمشاركة');
+    }
+    final generation = _generation;
+    var target = projectedMine(id, mine);
+    for (var remaining = amount; remaining > 0;) {
+      final batch = remaining.clamp(1, 50);
+      target += batch;
+      final operation = operationId();
+      pending['count:$id:$operation'] = {
+        'kind': 'count',
+        'circle': id,
+        'operation_id': operation,
+        'amount': batch,
+        'target_mine': target,
+      };
+      remaining -= batch;
+    }
+    _emit();
+    try {
+      await _savePending();
+      if (generation == _generation && !disposed) retryCounts(id);
+    } catch (e) {
+      if (generation == _generation && !disposed) {
+        countErrors[id] = message(e);
+        _emit();
+      }
+      rethrow;
+    }
+  }
+
+  void retryCounts(
+    int id, {
+    Duration delay = const Duration(milliseconds: 600),
+  }) {
+    if (disposed ||
+        !signedIn ||
+        _countWorkers.contains(id) ||
+        _circleQueue(id).isEmpty) {
+      return;
+    }
+    _countTimers.remove(id)?.cancel();
+    _countTimers[id] = Timer(delay, () => unawaited(_syncCounts(id)));
+  }
+
+  Future<void> _syncCounts(int id) async {
+    if (disposed || !signedIn || !_countWorkers.add(id)) return;
+    final generation = _generation;
+    bool current() => !disposed && generation == _generation;
+    var failed = false;
+    try {
+      // Supports older servers that still require an active membership.
+      if (!_countMemberships.contains(id)) {
+        await request('PUT', '/circles/$id/membership', data: {'joined': true});
+        if (!current()) return;
+        _countMemberships.add(id);
+      }
+      while (current() && _circleQueue(id).isNotEmpty) {
+        final key = 'count:$id';
+        if (!pending.containsKey(key)) {
+          final selected = <String>[];
+          var amount = 0, target = 0;
+          for (final entry in _circleQueue(id)) {
+            if (amount + (entry.value['amount'] as int) > 50) break;
+            selected.add(entry.key);
+            amount += entry.value['amount'] as int;
+            final next = entry.value['target_mine'];
+            if (next is int && next > target) target = next;
+          }
+          if (selected.isEmpty) break;
+          for (final selectedKey in selected) {
+            pending.remove(selectedKey);
+          }
+          pending[key] = {
+            'kind': 'count',
+            'circle': id,
+            'operation_id': operationId(),
+            'amount': amount,
+            'target_mine': target,
+          };
+        }
+        final operation = Map<String, dynamic>.from(pending[key]!);
+        await _savePending();
+        if (!current()) return;
+        final receipt = await request(
+          'POST',
+          '/circles/$id/counts',
+          data: {
+            'operation_id': operation['operation_id'],
+            'amount': operation['amount'],
+          },
+        );
+        if (!current()) return;
+        pending.remove(key);
+        countReceipts[id] = receipt;
+        countErrors.remove(id);
+        _emit();
+        try {
+          await _savePending();
+        } catch (_) {
+          if (current()) pending[key] = operation;
+          rethrow;
+        }
+        if (!current()) return;
+        if (_circleQueue(id).isNotEmpty) {
+          await Future<void>.delayed(const Duration(milliseconds: 1600));
+        }
+      }
+    } catch (e) {
+      failed = true;
+      if (current()) {
+        countErrors[id] = e is DioException && e.response == null
+            ? 'تعذّرت مزامنة العدّ؛ سنحاول مجددًا تلقائيًا.'
+            : message(e);
+        _emit();
+      }
+    } finally {
+      if (current()) {
+        _countWorkers.remove(id);
+        retryCounts(id, delay: Duration(seconds: failed ? 20 : 1));
+      }
+    }
+  }
+
   Future<Map<String, dynamic>?> publish(String body, {int? parent}) =>
       _mutation(() async {
         final key = 'entry:${parent ?? 0}', generation = _generation;
@@ -476,6 +647,9 @@ class CommunityController extends ChangeNotifier {
   @override
   void dispose() {
     disposed = true;
+    for (final timer in _countTimers.values) {
+      timer.cancel();
+    }
     quran.account.removeListener(_accountChanged);
     dio.close(force: true);
     super.dispose();

@@ -252,6 +252,49 @@ void main() {
     },
   );
   test(
+    'voice matches the device transcription spelling of Arabic ta marbuta',
+    () async {
+      final fake = FakeSpeech(), voice = TasbihVoice(fake);
+      var count = 0;
+      await voice.startBatch('لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', (
+        amount,
+      ) async {
+        count += amount;
+      });
+      fake.result!('لا حول ولا قوه الا بالله لا حول ولا قوه الا بالله', true);
+      fake.result!('لا حول ولا قوه الا بالله لا حول ولا قوه الا بالله', true);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 2);
+      voice.dispose();
+    },
+  );
+  test(
+    'Android interim utterance boundaries count each repetition and never repeat the final',
+    () async {
+      final fake = FakeSpeech(), voice = TasbihVoice(fake);
+      var count = 0;
+      await voice.startBatch('لا حول ولا قوة إلا بالله', (amount) async {
+        count += amount;
+      });
+      fake.result!('لا حول ولا قوه الا بالله', false);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 1);
+      fake.result!('لا حول ولا قوه الا بالله', false);
+      fake.result!('', false);
+      fake.result!('', false);
+      fake.result!('لا', false);
+      fake.result!('لا حول', false);
+      fake.result!('لا حول ولا قوه الا بالله', false);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 2);
+      fake.result!('لا حول ولا قوه الا بالله', true);
+      fake.result!('لا حول ولا قوه الا بالله', true);
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 2);
+      voice.dispose();
+    },
+  );
+  test(
     'voice counts live complete phrases before final and deduplicates revisions',
     () async {
       final fake = FakeSpeech(), voice = TasbihVoice(FakeSpeech());

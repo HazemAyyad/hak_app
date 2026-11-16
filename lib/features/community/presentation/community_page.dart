@@ -706,9 +706,10 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
 }
 
 class _CommunityCard extends StatelessWidget {
-  const _CommunityCard({required this.child, this.onTap});
+  const _CommunityCard({required this.child, this.onTap, this.borderColor});
   final Widget child;
   final VoidCallback? onTap;
+  final Color? borderColor;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -716,7 +717,10 @@ class _CommunityCard extends StatelessWidget {
       color: p.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: p.border),
+        side: BorderSide(
+          color: borderColor ?? p.border,
+          width: borderColor == null ? 1 : 2,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -848,17 +852,20 @@ class _CircleReaderState extends State<_CircleReader>
   late final String? _credential;
   String? error;
   bool refreshing = false;
+  bool _entering = false;
   bool _preparingVoice = false, _foreground = true;
-  Future<void>? _countInFlight;
+  Map<String, dynamic>? _lastReceipt;
   Timer? _presenceTimer;
   final _presenceSession = operationId();
   Future<void> _presenceLane = Future.value();
   CommunityController get c => widget.c;
-  String get _pendingKey => 'count:${widget.id}';
   bool get _sameAccount =>
       c.scope == _owner && c.quran.account.token == _credential && c.signedIn;
-  bool get _listening => _preparingVoice || _voice.starting || _voice.active;
-  int get _remaining => (row['goal'] as int) - (row['total'] as int);
+  bool get _listening =>
+      _preparingVoice || _voice.requested || _voice.starting || _voice.active;
+  int get _mine => c.projectedMine(widget.id, row['mine'] as int);
+  int get _total => (row['total'] as int) + _mine - (row['mine'] as int);
+  int get _remaining => (row['goal'] as int) - _total;
 
   String? get _voicePhrase {
     final configured = row['voice_phrase'];
@@ -875,8 +882,18 @@ class _CircleReaderState extends State<_CircleReader>
     super.initState();
     _owner = c.scope;
     _credential = c.quran.account.token;
+    final latest = c.countReceipts[widget.id];
+    if (latest != null && (latest['mine'] as int) >= (row['mine'] as int)) {
+      _lastReceipt = latest;
+      row = latest;
+    }
     WidgetsBinding.instance.addObserver(this);
+    c.addListener(_countsChanged);
     _startPresence();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_enter());
+      c.retryCounts(widget.id);
+    });
   }
 
   @override
@@ -901,8 +918,20 @@ class _CircleReaderState extends State<_CircleReader>
     _presenceTimer?.cancel();
     unawaited(_presence(false));
     WidgetsBinding.instance.removeObserver(this);
+    c.removeListener(_countsChanged);
     _voice.dispose();
     super.dispose();
+  }
+
+  void _countsChanged() {
+    final next = c.countReceipts[widget.id];
+    if (mounted &&
+        _sameAccount &&
+        next != null &&
+        !identical(next, _lastReceipt)) {
+      _lastReceipt = next;
+      setState(() => row = next);
+    }
   }
 
   void _startPresence() {
@@ -935,17 +964,11 @@ class _CircleReaderState extends State<_CircleReader>
   }
 
   Future<void> _toggleVoice() async {
-    if (_voice.active || _voice.starting) {
+    if (_voice.requested || _voice.active || _voice.starting) {
       await _voice.stop();
       return;
     }
-    if (_preparingVoice ||
-        !_foreground ||
-        !_sameAccount ||
-        c.working ||
-        c.pending.containsKey(_pendingKey) ||
-        row['joined'] != true ||
-        _remaining <= 0) {
+    if (_preparingVoice || !_foreground || !_sameAccount || _remaining <= 0) {
       return;
     }
     final phrase = _voicePhrase;
@@ -972,7 +995,7 @@ class _CircleReaderState extends State<_CircleReader>
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
-      await _voice.startConfirmedBatch(phrase, _submitCount);
+      await _voice.startBatch(phrase, _submitCount, continuous: true);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -988,36 +1011,44 @@ class _CircleReaderState extends State<_CircleReader>
     }
   }
 
-  Future<void> _submitCount(int amount, {bool retry = false}) async {
-    // A voice result can finish while a touch contribution is awaiting its receipt.
-    while (_countInFlight != null) {
-      await _countInFlight;
-    }
-    final pending = c.pending.containsKey(_pendingKey);
+  Future<void> _submitCount(int amount) async {
     if (!mounted ||
         !_foreground ||
         ModalRoute.of(context)?.isCurrent != true ||
         !_sameAccount ||
-        c.working ||
-        row['joined'] != true ||
-        (pending && !retry) ||
-        (!pending && _remaining <= 0)) {
+        _remaining <= 0) {
       return;
     }
-    final submitted = pending ? 1 : amount.clamp(1, _remaining).toInt();
-    final job = mutate(() => c.count(widget.id, amount: submitted));
-    _countInFlight = job;
     try {
-      await job;
-    } finally {
-      if (identical(_countInFlight, job)) _countInFlight = null;
+      await c.enqueueCount(
+        widget.id,
+        amount: amount.clamp(1, _remaining),
+        mine: row['mine'] as int,
+      );
+    } catch (e) {
+      if (mounted && _sameAccount) setState(() => error = c.message(e));
     }
   }
 
-  Future<void> _leave() async {
-    await _voice.stop();
-    if (mounted && _sameAccount) {
-      await mutate(() => c.membership(widget.id, false));
+  Future<void> _enter() async {
+    if (!mounted || !_sameAccount || _entering || row['joined'] == true) return;
+    setState(() => _entering = true);
+    try {
+      final next = await c.request(
+        'PUT',
+        '/circles/${widget.id}/membership',
+        data: {'joined': true},
+      );
+      if (mounted && _sameAccount) {
+        setState(() {
+          row = next;
+          error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted && _sameAccount) setState(() => error = c.message(e));
+    } finally {
+      if (mounted) setState(() => _entering = false);
     }
   }
 
@@ -1031,22 +1062,12 @@ class _CircleReaderState extends State<_CircleReader>
           row = next;
           error = null;
         });
+        await _enter();
       }
     } catch (e) {
       if (mounted) setState(() => error = c.message(e));
     } finally {
       if (mounted) setState(() => refreshing = false);
-    }
-  }
-
-  Future<void> mutate(Future<Map<String, dynamic>?> Function() action) async {
-    if (!_sameAccount) return;
-    final next = await action();
-    if (mounted) {
-      setState(() {
-        if (next != null) row = next;
-        error = c.error;
-      });
     }
   }
 
@@ -1056,14 +1077,11 @@ class _CircleReaderState extends State<_CircleReader>
     builder: (context, _) {
       final p = AppPalette.of(context);
       final content = row['content'] as Map;
-      final pending = c.pending.containsKey(_pendingKey);
-      final joined = row['joined'] == true;
-      final total = row['total'] as int;
+      final total = _total;
       final goal = row['goal'] as int;
       final title = row['title'] as String;
       final voicePhrase = _voicePhrase;
-      final countAvailable =
-          joined && !pending && !c.working && !refreshing && _remaining > 0;
+      final countAvailable = _sameAccount && !refreshing && _remaining > 0;
       String countLabel(String key, num value) =>
           context.tr(key, args: {'count': communityNumber(context, value)});
 
@@ -1140,7 +1158,7 @@ class _CircleReaderState extends State<_CircleReader>
                           ),
                         ),
                         Text(
-                          countLabel('community.mine', row['mine'] as num),
+                          countLabel('community.mine', _mine),
                           style: TextStyle(
                             color: p.tealHeading,
                             fontWeight: FontWeight.w800,
@@ -1152,42 +1170,53 @@ class _CircleReaderState extends State<_CircleReader>
                 ),
               ),
               const SizedBox(height: 14),
-              _CommunityCard(
-                onTap: countAvailable ? () => _submitCount(1) : null,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      content['text'] as String,
-                      textAlign: TextAlign.center,
-                      textDirection: contentTextDirection(
-                        content['text'] as String,
-                      ),
-                      style: TextStyle(
-                        color: p.heading,
-                        fontSize: 24,
-                        height: 1.85,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      content['source'] as String,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: p.muted),
-                    ),
-                    if (countAvailable) ...[
-                      const SizedBox(height: 16),
+              ConstrainedBox(
+                key: const ValueKey('circle-touch-pad'),
+                constraints: BoxConstraints(
+                  minHeight: (MediaQuery.sizeOf(context).width - 32).clamp(
+                    280,
+                    500,
+                  ),
+                ),
+                child: _CommunityCard(
+                  borderColor: p.tealHeading,
+                  onTap: countAvailable ? () => _submitCount(1) : null,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       Text(
-                        context.tasbihLabel('اضغط للذكر'),
+                        content['text'] as String,
                         textAlign: TextAlign.center,
+                        textDirection: contentTextDirection(
+                          content['text'] as String,
+                        ),
                         style: TextStyle(
-                          color: p.tealHeading,
-                          fontWeight: FontWeight.w700,
+                          color: p.heading,
+                          fontSize: 24,
+                          height: 1.85,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
+                      const SizedBox(height: 14),
+                      Text(
+                        content['source'] as String,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, color: p.muted),
+                      ),
+                      if (countAvailable) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          context.tasbihLabel('اضغط للذكر'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: p.tealHeading,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
               if (_listening || _voice.message != null)
@@ -1199,7 +1228,7 @@ class _CircleReaderState extends State<_CircleReader>
                       children: [
                         Text(
                           context.tasbihLabel(
-                            _voice.active
+                            (_voice.active || _voice.requested)
                                 ? 'العدّ بالصوت'
                                 : _listening
                                 ? 'جارٍ تجهيز الميكروفون…'
@@ -1208,7 +1237,8 @@ class _CircleReaderState extends State<_CircleReader>
                           textAlign: TextAlign.center,
                           style: TextStyle(color: p.muted, fontSize: 13),
                         ),
-                        if (_voice.active && voicePhrase != null)
+                        if ((_voice.active || _voice.requested) &&
+                            voicePhrase != null)
                           Text(
                             voicePhrase,
                             textAlign: TextAlign.center,
@@ -1222,23 +1252,12 @@ class _CircleReaderState extends State<_CircleReader>
                     ),
                   ),
                 ),
-              if (pending) ...[
+              if (c.countErrors[widget.id] != null)
                 _CommunityNotice(
-                  'هناك مساهمة بانتظار التأكيد. إعادة المحاولة تستخدم العملية نفسها حتى لا يتضاعف العدد.',
+                  c.countErrors[widget.id]!,
+                  onRetry: () => c.retryCounts(widget.id, delay: Duration.zero),
                 ),
-                TextButton(
-                  onPressed: c.working ? null : _cancelPendingContribution,
-                  child: Text(context.communityLabel('إلغاء إعادة الإرسال')),
-                ),
-              ],
               if (error != null) _CommunityNotice(error!),
-              if (joined)
-                Align(
-                  child: TextButton(
-                    onPressed: c.working || _preparingVoice ? null : _leave,
-                    child: Text(context.communityLabel('مغادرة الحلقة')),
-                  ),
-                ),
             ],
           ),
         ),
@@ -1258,34 +1277,15 @@ class _CircleReaderState extends State<_CircleReader>
                         vertical: 12,
                       ),
                     ),
-                    onPressed:
-                        c.working ||
-                            refreshing ||
-                            (joined && total >= goal && !pending)
-                        ? null
-                        : joined
-                        ? () => _submitCount(1, retry: pending)
-                        : () => mutate(() => c.membership(widget.id, true)),
-                    icon: Icon(
-                      joined
-                          ? pending
-                                ? Icons.sync
-                                : Icons.add
-                          : Icons.group_add_outlined,
-                    ),
+                    onPressed: countAvailable ? () => _submitCount(1) : null,
+                    icon: const Icon(Icons.add),
                     label: Text(
-                      context.communityLabel(
-                        joined
-                            ? pending
-                                  ? 'إعادة إرسال المساهمة'
-                                  : 'مساهمة واحدة'
-                            : 'الانضمام للحلقة',
-                      ),
+                      context.communityLabel('مساهمة واحدة'),
                       textAlign: TextAlign.center,
                     ),
                   ),
                 ),
-                if (joined) ...[
+                ...[
                   const SizedBox(width: 10),
                   Expanded(
                     child: Tooltip(
@@ -1301,7 +1301,10 @@ class _CircleReaderState extends State<_CircleReader>
                           ),
                         ),
                         onPressed:
-                            _voice.active || _voice.starting || countAvailable
+                            _voice.requested ||
+                                _voice.active ||
+                                _voice.starting ||
+                                countAvailable
                             ? _toggleVoice
                             : null,
                         icon: Icon(
@@ -1324,20 +1327,6 @@ class _CircleReaderState extends State<_CircleReader>
       );
     },
   );
-
-  Future<void> _cancelPendingContribution() async {
-    final confirmed = await _confirm(
-      context,
-      context.communityLabel('إيقاف إعادة المحاولة؟'),
-      context.communityLabel(
-        'قد تكون المساهمة وصلت للخادم. سيبقى العدد المؤكد على الخادم؛ لن تُرسل هذه العملية مجددًا.',
-      ),
-    );
-    if (confirmed && mounted) {
-      await c.discard(_pendingKey);
-      if (mounted) await refresh();
-    }
-  }
 }
 
 class _PrayerCard extends StatelessWidget {

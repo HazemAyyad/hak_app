@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -285,19 +286,77 @@ void main() {
     await unmount(tester);
   });
   testWidgets(
-    'circle tap waits for receipt; a lost response can retry once with same operation',
+    'opening a new circle enables counting without join or leave controls',
+    (tester) async {
+      cloud.circles[0] = {...circleFixture(), 'joined': false};
+      await mount(tester, CommunitySection.circles);
+      await tap(tester, 'حلقة اختبار');
+      final membership = cloud.requests.where(
+        (request) => request.path.endsWith('/membership'),
+      );
+      expect(membership, hasLength(1));
+      expect(membership.single.data, {'joined': true});
+      expect(find.text('الانضمام للحلقة'), findsNothing);
+      expect(find.text('مغادرة الحلقة'), findsNothing);
+      expect(find.byTooltip('العدّ بالصوت'), findsOneWidget);
+      final pad = find.byKey(const ValueKey('circle-touch-pad'));
+      expect(tester.getSize(pad).height, greaterThanOrEqualTo(280));
+      await tester.ensureVisible(pad);
+      await tester.pump();
+      await tester.tapAt(tester.getBottomLeft(pad) + const Offset(24, -24));
+      await pump(tester);
+      expect(find.text('مساهمتك 1'), findsOneWidget);
+      c.retryCounts(1, delay: Duration.zero);
+      await pump(tester);
+      expect(cloud.total, 1);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+      expect(membership.every((r) => r.data['joined'] == true), isTrue);
+    },
+  );
+  testWidgets(
+    'circle tap updates immediately and lost receipt retries without double counting',
     (tester) async {
       await mount(tester, CommunitySection.circles);
       await tap(tester, 'حلقة اختبار');
       cloud.loseCount = true;
       await tap(tester, 'مساهمة واحدة');
-      expect(cloud.total, 1);
-      expect(find.text('مساهمتك 0'), findsOneWidget);
-      await tap(tester, 'إعادة إرسال المساهمة');
       expect(find.text('مساهمتك 1'), findsOneWidget);
+      expect(find.text('إعادة إرسال المساهمة'), findsNothing);
+      c.retryCounts(1, delay: Duration.zero);
+      await pump(tester);
+      expect(cloud.total, 1);
+      expect(find.text('مساهمتك 1'), findsOneWidget);
+      c.retryCounts(1, delay: Duration.zero);
+      await pump(tester);
       expect(cloud.total, 1);
       expect(c.pending, isEmpty);
       expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
+  testWidgets(
+    'rapid touches keep advancing while the first network receipt is held',
+    (tester) async {
+      await mount(tester, CommunitySection.circles);
+      await tap(tester, 'حلقة اختبار');
+      cloud.countGate = Completer<void>();
+      await tap(tester, 'مساهمة واحدة');
+      c.retryCounts(1, delay: Duration.zero);
+      await pump(tester);
+      await tap(tester, 'مساهمة واحدة');
+      await tap(tester, 'مساهمة واحدة');
+      expect(find.text('مساهمتك 3'), findsOneWidget);
+      expect(find.text('العدد العام 3'), findsOneWidget);
+      expect(cloud.total, 1);
+      cloud.countGate!.complete();
+      cloud.countGate = null;
+      await pump(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await pump(tester);
+      expect(cloud.total, 3);
+      expect(c.pending, isEmpty);
+      expect(find.text('مساهمتك 3'), findsOneWidget);
       await unmount(tester);
     },
   );
@@ -318,19 +377,24 @@ void main() {
       expect(find.byTooltip('إيقاف الاستماع'), findsOneWidget);
 
       const repeated = 'لا حول ولا قوة إلا بالله لا حول ولا قوة الا بالله';
-      speech.result!(repeated, false);
+      speech.result!('لا حول', false);
       await pump(tester);
       expect(cloud.total, 0);
       speech.result!('السلام عليكم', true);
+      await tester.pump(const Duration(seconds: 1));
       await pump(tester);
       expect(cloud.total, 0);
-      await tester.tap(find.byTooltip('العدّ بالصوت'));
-      await pump(tester);
+      expect(speech.starts, 2);
+      expect(find.byTooltip('إيقاف الاستماع'), findsOneWidget);
       await tap(tester, 'اضغط للذكر');
+      c.retryCounts(1, delay: Duration.zero);
+      await pump(tester);
       expect(cloud.total, 1);
       expect(find.byTooltip('إيقاف الاستماع'), findsOneWidget);
       speech.result!(repeated, true);
       speech.result!(repeated, true);
+      await pump(tester);
+      c.retryCounts(1, delay: Duration.zero);
       await pump(tester);
       expect(cloud.total, 3);
       expect(
@@ -340,6 +404,41 @@ void main() {
         [1, 2],
       );
       expect(find.text('مساهمتك 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
+  testWidgets(
+    'circle microphone resumes engine sessions until the user stops it',
+    (tester) async {
+      final speech = FakeSpeech();
+      cloud.circles[0] = {
+        ...circleFixture(),
+        'voice_phrase': 'لا حول ولا قوة إلا بالله',
+      };
+      await mount(tester, CommunitySection.circles, speech: speech);
+      await tap(tester, 'حلقة اختبار');
+      await tester.tap(find.byTooltip('العدّ بالصوت'));
+      await pump(tester);
+      final firstResult = speech.result!;
+      firstResult('لا حول ولا قوه الا بالله', true);
+      await tester.pump();
+      expect(find.text('جارٍ تجهيز الميكروفون…'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await pump(tester);
+      expect(speech.starts, 2);
+      expect(find.byTooltip('إيقاف الاستماع'), findsOneWidget);
+      firstResult('لا حول ولا قوه الا بالله', true);
+      speech.status!(false, null);
+      await tester.pump(const Duration(seconds: 1));
+      await pump(tester);
+      expect(speech.starts, 3);
+      expect(find.text('مساهمتك 1'), findsOneWidget);
+      await tester.tap(find.byTooltip('إيقاف الاستماع'));
+      await tester.pump(const Duration(seconds: 5));
+      await pump(tester);
+      expect(speech.starts, 3);
+      expect(find.byTooltip('العدّ بالصوت'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await unmount(tester);
     },
