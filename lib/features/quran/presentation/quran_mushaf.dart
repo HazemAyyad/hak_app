@@ -55,7 +55,6 @@ class _QuranMushafState extends State<QuranMushaf> {
   late final PageController pages;
   late int current;
   final views = <(int, bool, QuranPageFont), Future<MushafPageData>>{};
-  bool zoomed = false;
   @override
   void initState() {
     super.initState();
@@ -69,7 +68,6 @@ class _QuranMushafState extends State<QuranMushaf> {
     super.didUpdateWidget(oldWidget);
     if (widget.page != current) {
       current = widget.page;
-      zoomed = false;
       _preloadNeighbors();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !pages.hasClients) return;
@@ -127,27 +125,11 @@ class _QuranMushafState extends State<QuranMushaf> {
     super.dispose();
   }
 
-  void move(int delta) {
-    final next = current + delta;
-    if (next < 1 || next > 604) return;
-    if (zoomed) setState(() => zoomed = false);
-    pages.animateToPage(
-      next - 1,
-      duration: const Duration(milliseconds: 170),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
   Widget _viewport(int page, Widget child) => QuranPageViewport(
     key: ValueKey('mushaf-viewport-$page'),
     page: page,
-    onSwipe: move,
+    pageController: pages,
     vertical: widget.direction == QuranPageDirection.vertical,
-    onZoomChanged: (value) {
-      if (mounted && page == current && zoomed != value) {
-        setState(() => zoomed = value);
-      }
-    },
     child: child,
   );
 
@@ -158,15 +140,12 @@ class _QuranMushafState extends State<QuranMushaf> {
     scrollDirection: widget.direction == QuranPageDirection.vertical
         ? Axis.vertical
         : Axis.horizontal,
-    physics: zoomed
-        ? const NeverScrollableScrollPhysics()
-        : const _MushafPagePhysics(),
+    physics: const _MushafPagePhysics(),
     itemCount: 604,
     onPageChanged: (index) {
       // Parent-driven jumps already selected this page and verse.
       if (index + 1 == current) return;
       current = index + 1;
-      zoomed = false;
       views.removeWhere((key, _) => (key.$1 - current).abs() > 2);
       widget.onPage(current);
       _preloadNeighbors();
@@ -237,9 +216,15 @@ class _MushafPagePhysics extends ScrollPhysics {
   _MushafPagePhysics applyTo(ScrollPhysics? ancestor) =>
       _MushafPagePhysics(parent: buildParent(ancestor));
 
+  // The viewport forwards a single gesture stream to the scroll position;
+  // a second PageView recognizer would compete with pinch zoom.
+  @override
+  bool get allowUserScrolling => false;
+
   @override
   SpringDescription get spring =>
-      SpringDescription.withDampingRatio(mass: .35, stiffness: 260, ratio: 1);
+      // Azkari 3.8.47 uses Compose's critically damped 400-stiffness pager snap.
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 400, ratio: 1);
 }
 
 QuranPageFont _pageFontAppearance(Color paper, bool showTajweed) => !showTajweed

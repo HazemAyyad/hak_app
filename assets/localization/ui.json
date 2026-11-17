@@ -16099,6 +16099,46 @@
     "en": "Continue",
     "tr": "Devam et"
   },
+  "quran.sources.title": {
+    "ar": "مصادر القرآن الكريم",
+    "en": "Quran sources",
+    "tr": "Kur’an kaynakları"
+  },
+  "quran.sources.textTitle": {
+    "ar": "نص القرآن",
+    "en": "Quran text",
+    "tr": "Kur’an metni"
+  },
+  "quran.sources.textDescription": {
+    "ar": "النص العثماني من مشروع تنزيل (Tanzil)، كما ورد من المصدر دون تعديل.",
+    "en": "Uthmani text from the Tanzil Project, unchanged from the source.",
+    "tr": "Tanzil Projesi’nden alınan, değiştirilmemiş Osmanî Kur’an metni."
+  },
+  "quran.sources.pagesTitle": {
+    "ar": "صفحات المصحف",
+    "en": "Mushaf pages",
+    "tr": "Mushaf sayfaları"
+  },
+  "quran.sources.pagesDescription": {
+    "ar": "مصحف المدينة المنورة برواية حفص عن عاصم، من مجمع الملك فهد لطباعة المصحف الشريف.",
+    "en": "The Madinah Mushaf in the Hafs ‘an ‘Asim narration, from the King Fahd Complex for the Printing of the Holy Quran.",
+    "tr": "Kral Fahd Kur’an-ı Kerim Basım Kompleksi’nden, Hafs an Âsım rivayetine göre Medine Mushafı."
+  },
+  "quran.sources.visitTanzil": {
+    "ar": "زيارة موقع تنزيل",
+    "en": "Visit Tanzil",
+    "tr": "Tanzil sitesini ziyaret et"
+  },
+  "quran.sources.details": {
+    "ar": "تفاصيل المصادر والتراخيص",
+    "en": "Sources and license details",
+    "tr": "Kaynak ve lisans ayrıntıları"
+  },
+  "quran.sources.openFailed": {
+    "ar": "تعذّر فتح الموقع. حاول مرة أخرى.",
+    "en": "Unable to open the website. Please try again.",
+    "tr": "Web sitesi açılamadı. Lütfen tekrar deneyin."
+  },
   "adhkar.resetCounters": {
     "ar": "تصفير",
     "en": "Reset",

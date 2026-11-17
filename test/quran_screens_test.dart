@@ -25,6 +25,7 @@ import 'package:haq_app/core/localization/content_presentation.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/core/localization/religious_translation_library.dart';
 import 'package:haq_app/features/quran/presentation/quran_widgets.dart';
+import 'package:haq_app/features/quran/presentation/quran_sources.dart';
 import 'support/visual_audit.dart';
 
 class PreviewContent extends QuranContent {
@@ -223,6 +224,114 @@ void main() {
       await File('$output/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
       png.dispose();
     });
+  }
+
+  for (final replaceHome in [false, true]) {
+    testWidgets(
+      'Quran sources dialog closes ${replaceHome ? 'after its home is disposed' : 'without popping the nested navigator'}',
+      (tester) async {
+        await showApp(tester);
+        final host = tester.state<QuranHostState>(find.byType(QuranHost));
+        final sources = find.text('مصادر القرآن وحقوقه');
+        await tester.scrollUntilVisible(
+          sources,
+          250,
+          scrollable: find
+              .descendant(
+                of: find.byType(QuranHomePage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.tap(sources);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('نص القرآن'), findsOneWidget);
+        expect(find.text('صفحات المصحف'), findsOneWidget);
+        expect(find.byType(SelectableText), findsNothing);
+        if (!replaceHome) await capture(tester, 'quran-sources-ar');
+
+        if (replaceHome) {
+          host.navigator.currentState!.pushReplacement<void, void>(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  const Scaffold(body: Text('Replacement Quran page')),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(QuranHomePage, skipOffstage: false), findsNothing);
+        }
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.widgetWithText(FilledButton, 'إغلاق'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AlertDialog), findsNothing);
+        if (replaceHome) {
+          expect(find.text('Replacement Quran page'), findsOneWidget);
+        } else {
+          expect(find.byType(QuranHomePage), findsOneWidget);
+        }
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
+  for (final language in ['ar', 'en', 'tr']) {
+    testWidgets(
+      'Quran sources fit a narrow dark $language dialog with enlarged text and optional licenses',
+      (tester) async {
+        await appearance.setMode(ThemeMode.dark);
+        await appearance.setFontScale(1.3);
+        await showApp(tester, size: const Size(320, 700), language: language);
+        final context = tester.element(find.byType(QuranHomePage));
+        showDialog<void>(
+          context: context,
+          builder: (_) =>
+              QuranSourcesDialog(repository: controller.repository!),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            {
+              'ar': 'مصادر القرآن الكريم',
+              'en': 'Quran sources',
+              'tr': 'Kur’an kaynakları',
+            }[language]!,
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(SelectableText), findsNothing);
+        expect(tester.takeException(), isNull);
+        await capture(tester, 'quran-sources-$language-dark-narrow');
+
+        await tester.ensureVisible(find.byType(ExpansionTile));
+        await tester.tap(find.byType(ExpansionTile));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<SelectableText>(find.byType(SelectableText)).data,
+          contains(controller.repository!.license),
+        );
+        expect(tester.takeException(), isNull);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(FilledButton),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(QuranHomePage), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      },
+    );
   }
 
   testWidgets(

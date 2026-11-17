@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 /// A single finger turns pages at normal scale.
@@ -7,7 +8,7 @@ class QuranPageViewport extends StatefulWidget {
     super.key,
     required this.page,
     required this.child,
-    required this.onSwipe,
+    required this.pageController,
     this.onZoomChanged,
     this.vertical = false,
   });
@@ -15,7 +16,7 @@ class QuranPageViewport extends StatefulWidget {
   final int page;
   final bool vertical;
   final Widget child;
-  final ValueChanged<int> onSwipe;
+  final PageController pageController;
   final ValueChanged<bool>? onZoomChanged;
 
   @override
@@ -24,7 +25,11 @@ class QuranPageViewport extends StatefulWidget {
 
 class _QuranPageViewportState extends State<QuranPageViewport> {
   final transform = TransformationController();
-  Offset drag = Offset.zero;
+  final pointers = <int>{};
+  Drag? pageDrag;
+  ScrollHoldController? pageHold;
+  Offset travel = Offset.zero;
+  int? startingPage;
   bool pinching = false;
   bool startedAtNormalScale = true;
   bool zoomed = false;
@@ -38,39 +43,151 @@ class _QuranPageViewportState extends State<QuranPageViewport> {
   void _onTransform() {
     final value = transform.value.getMaxScaleOnAxis() > 1.01;
     if (value == zoomed) return;
-    zoomed = value;
+    setState(() => zoomed = value);
     widget.onZoomChanged?.call(value);
   }
 
+  void _pointerDown(PointerDownEvent event) {
+    if (pointers.isEmpty) {
+      pinching = false;
+      startedAtNormalScale = !zoomed;
+      travel = Offset.zero;
+      if (widget.pageController.hasClients) {
+        startingPage = widget.pageController.page!.round();
+        if (startedAtNormalScale) {
+          // A new touch immediately catches a page that is still settling.
+          pageHold = widget.pageController.position.hold(() => pageHold = null);
+        }
+      }
+    }
+    pointers.add(event.pointer);
+    if (pointers.length > 1) {
+      pinching = true;
+      _cancelPageDrag(restorePage: true);
+    }
+  }
+
+  void _pointerEnd(PointerEvent event) {
+    pointers.remove(event.pointer);
+    if (event is PointerCancelEvent) _cancelPageDrag(restorePage: true);
+    if (pointers.isEmpty && pageDrag == null) {
+      pageHold?.cancel();
+      pageHold = null;
+    }
+    // Keep `pinching` until the next sequence: ScaleGestureRecognizer can
+    // restart after one of two fingers lifts, even at the original scale.
+  }
+
   void _start(ScaleStartDetails details) {
-    drag = Offset.zero;
-    pinching = details.pointerCount > 1;
-    startedAtNormalScale = !zoomed;
+    pinching |= details.pointerCount > 1;
+    if (pinching) _cancelPageDrag(restorePage: true);
   }
 
   void _update(ScaleUpdateDetails details) {
     pinching |= details.pointerCount > 1 || (details.scale - 1).abs() > .01;
-    if (!startedAtNormalScale || pinching) return;
-    drag += details.focalPointDelta;
+    if (pinching) {
+      _cancelPageDrag(restorePage: true);
+      return;
+    }
+    if (!startedAtNormalScale || zoomed || !widget.pageController.hasClients) {
+      return;
+    }
+    travel += details.focalPointDelta;
+    var delta = widget.vertical
+        ? details.focalPointDelta.dy
+        : details.focalPointDelta.dx;
+    if (pageDrag == null) {
+      final primary = widget.vertical ? travel.dy : travel.dx;
+      final cross = widget.vertical ? travel.dx : travel.dy;
+      if (primary.abs() <= cross.abs()) return;
+      final position =
+          widget.pageController.position as ScrollPositionWithSingleContext;
+      final activeDrag = ScrollDragController(
+        delegate: position,
+        details: DragStartDetails(
+          sourceTimeStamp: details.sourceTimeStamp,
+          globalPosition: details.focalPoint,
+          localPosition: details.localFocalPoint,
+          kind: PointerDeviceKind.touch,
+        ),
+        onDragCanceled: () => pageDrag = null,
+      );
+      position.beginActivity(_PageDragActivity(position, activeDrag));
+      pageDrag = activeDrag;
+      delta = primary;
+    }
+    pageDrag?.update(
+      DragUpdateDetails(
+        sourceTimeStamp: details.sourceTimeStamp,
+        delta: widget.vertical ? Offset(0, delta) : Offset(delta, 0),
+        primaryDelta: delta,
+        globalPosition: details.focalPoint,
+        localPosition: details.localFocalPoint,
+      ),
+    );
   }
 
   void _end(ScaleEndDetails details) {
-    if (!startedAtNormalScale || pinching || zoomed) return;
+    if (!startedAtNormalScale || pinching || zoomed) {
+      _cancelPageDrag(restorePage: true);
+      return;
+    }
+    final activeDrag = pageDrag;
+    pageDrag = null;
+    if (activeDrag == null) return;
     final velocity = details.velocity.pixelsPerSecond;
-    final travel = widget.vertical ? drag.dy : drag.dx;
-    final crossTravel = widget.vertical ? drag.dx : drag.dy;
-    final speed = widget.vertical ? velocity.dy : velocity.dx;
-    if (travel.abs() <= crossTravel.abs()) return;
-    if (travel.abs() < 48 && (travel.abs() < 18 || speed.abs() < 350)) return;
-    final advances =
-        widget.vertical || Directionality.of(context) == TextDirection.ltr
-        ? travel < 0
-        : travel > 0;
-    widget.onSwipe(advances ? 1 : -1);
+    var speed = widget.vertical ? velocity.dy : velocity.dx;
+    final physics = widget.pageController.position.physics;
+    speed = speed.abs() < physics.minFlingVelocity
+        ? 0
+        : speed.clamp(-physics.maxFlingVelocity, physics.maxFlingVelocity);
+    activeDrag.end(
+      DragEndDetails(
+        velocity: Velocity(
+          pixelsPerSecond: widget.vertical
+              ? Offset(0, speed)
+              : Offset(speed, 0),
+        ),
+        primaryVelocity: speed,
+      ),
+    );
+  }
+
+  void _cancelPageDrag({required bool restorePage}) {
+    final hadActivity = pageDrag != null || pageHold != null;
+    final activeDrag = pageDrag;
+    pageDrag = null;
+    activeDrag?.cancel();
+    pageHold?.cancel();
+    pageHold = null;
+    if (restorePage &&
+        hadActivity &&
+        startingPage != null &&
+        widget.pageController.hasClients) {
+      widget.pageController.jumpToPage(startingPage!);
+    }
   }
 
   @override
   void dispose() {
+    final controller = widget.pageController;
+    final activeDrag = pageDrag;
+    final activeHold = pageHold;
+    if ((activeDrag != null || activeHold != null) && controller.hasClients) {
+      // Cancelling scroll activity dispatches notifications. Wait until the
+      // deactivated sheet is gone, and never cancel a newer gesture's activity.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!controller.hasClients) return;
+        // Disposing/replacing an activity clears its handle through its
+        // cancellation callback, so these checks also avoid stale controllers.
+        if (activeDrag != null && identical(pageDrag, activeDrag)) {
+          activeDrag.cancel();
+        }
+        if (activeHold != null && identical(pageHold, activeHold)) {
+          activeHold.cancel();
+        }
+      });
+    }
     transform.dispose();
     super.dispose();
   }
@@ -79,22 +196,59 @@ class _QuranPageViewportState extends State<QuranPageViewport> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth.clamp(0.0, 900.0);
+      final media = MediaQuery.of(context);
       return Center(
-        child: InteractiveViewer(
-          transformationController: transform,
-          panEnabled: zoomed,
-          minScale: 1,
-          maxScale: 5,
-          onInteractionStart: _start,
-          onInteractionUpdate: _update,
-          onInteractionEnd: _end,
-          child: SizedBox(
-            width: width,
-            height: constraints.maxHeight,
-            child: widget.child,
+        child: Listener(
+          onPointerDown: _pointerDown,
+          onPointerUp: _pointerEnd,
+          onPointerCancel: _pointerEnd,
+          child: MediaQuery(
+            // Scale recognition doubles touch slop for panning. Match the
+            // ordinary page-drag threshold so short swipes respond as readily.
+            data: media.copyWith(
+              gestureSettings: DeviceGestureSettings(
+                touchSlop: (media.gestureSettings.touchSlop ?? kTouchSlop) / 2,
+              ),
+            ),
+            child: InteractiveViewer(
+              transformationController: transform,
+              panEnabled: zoomed,
+              minScale: 1,
+              maxScale: 5,
+              onInteractionStart: _start,
+              onInteractionUpdate: _update,
+              onInteractionEnd: _end,
+              child: MediaQuery(
+                // Ayah tap/long-press recognizers retain their original settings.
+                data: media,
+                child: SizedBox(
+                  width: width,
+                  height: constraints.maxHeight,
+                  child: widget.child,
+                ),
+              ),
+            ),
           ),
         ),
       );
     },
   );
+}
+
+/// Keep the sheet hit-testable so a second finger can join an active swipe
+/// and a new swipe can catch the following settling animation.
+class _PageDragActivity extends DragScrollActivity {
+  _PageDragActivity(ScrollActivityDelegate delegate, this.drag)
+    : super(delegate, drag);
+
+  final ScrollDragController drag;
+
+  @override
+  bool get shouldIgnorePointer => false;
+
+  @override
+  void dispose() {
+    drag.dispose();
+    super.dispose();
+  }
 }

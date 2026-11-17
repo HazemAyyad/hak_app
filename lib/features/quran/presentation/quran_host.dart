@@ -17,6 +17,7 @@ import 'quran_download_pages.dart';
 import 'quran_tafsir.dart';
 import 'quran_account.dart';
 import 'quran_home_sections.dart';
+import 'quran_sources.dart';
 
 class QuranHost extends StatefulWidget {
   const QuranHost({
@@ -556,29 +557,7 @@ class QuranHomePage extends StatelessWidget {
                   child: TextButton(
                     onPressed: () => showDialog<void>(
                       context: context,
-                      builder: (_) => AlertDialog(
-                        title: Text(context.quranLabel('مصدر القرآن الكريم')),
-                        content: SingleChildScrollView(
-                          child: SelectableText(
-                            [
-                              context.tr(
-                                'quran.sourceAttribution',
-                                args: {
-                                  'sourceUrl': repo.sourceUrl,
-                                  'license': repo.license,
-                                },
-                              ),
-                              context.tr('quran.mushafAttribution'),
-                            ].join('\n\n'),
-                          ),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: Text(context.quranLabel('إغلاق')),
-                          ),
-                        ],
-                      ),
+                      builder: (_) => QuranSourcesDialog(repository: repo),
                     ),
                     child: Text(
                       context.quranLabel('مصادر القرآن وحقوقه'),
