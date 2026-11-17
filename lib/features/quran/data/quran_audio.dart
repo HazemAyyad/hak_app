@@ -10,6 +10,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'quran_audio_models.dart';
+import 'quran_audio_focus.dart';
 import 'quran_downloads.dart';
 import 'quran_repository.dart';
 import 'quran_playback_ownership.dart';
@@ -18,7 +19,12 @@ import '../../../core/localization/interface_messages.dart';
 
 class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   QuranAudioHandler({AudioPlayer? player})
-    : player = player ?? AudioPlayer(useProxyForRequestHeaders: false) {
+    : player =
+          player ??
+          AudioPlayer(
+            useProxyForRequestHeaders: false,
+            handleInterruptions: false,
+          ) {
     this.player.playbackEventStream.listen(_broadcast);
     this.player.playerStateStream.listen((_) => _broadcast());
     this.player.sequenceStateStream.listen((_) => _broadcast());
@@ -34,6 +40,10 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     });
   }
   final AudioPlayer player;
+  late final audioFocus = QuranAudioFocus(player: player, resume: play);
+
+  Future<void> setVolume(double volume) => audioFocus.setVolume(volume);
+
   final ownership = QuranPlaybackOwnership();
   int _loadGeneration = 0;
   bool _replacingSources = false;
@@ -132,9 +142,9 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         generation == _loadGeneration && (isCurrent?.call() ?? true);
     // An idle state stops Android's media service. Keep it alive while
     // replacing sources so reciter switches do not tear down the session.
-    await player.pause();
+    await pause();
     if (!valid()) return;
-    await player.setVolume(1);
+    await setVolume(1);
     if (!valid()) return;
     _items = tracks.asMap().entries.map((entry) {
       final track = entry.value;
@@ -240,6 +250,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() async {
+    audioFocus.cancelResume();
     if (player.processingState == ProcessingState.completed) {
       await player.seek(Duration.zero, index: player.currentIndex);
     }
@@ -247,7 +258,11 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> pause() => player.pause();
+  Future<void> pause() {
+    audioFocus.cancelResume();
+    return player.pause();
+  }
+
   @override
   Future<void> seek(Duration position) => player.seek(
     Duration(
@@ -297,6 +312,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> stop() async {
+    audioFocus.cancelResume();
     ++_loadGeneration;
     _replacingSources = false;
     await seekForward(false);
@@ -563,7 +579,7 @@ class QuranMedia extends ChangeNotifier {
     }
     if (_disposed) throw StateError('Audio facade disposed');
     final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.speech());
+    await audio.audioFocus.connect(session);
     if (_disposed) throw StateError('Audio facade disposed');
     handler = audio;
     subscriptions.add(
@@ -827,7 +843,7 @@ class QuranMedia extends ChangeNotifier {
     if (!value && _endFading && ownsPlayback) {
       _endFading = false;
       unawaited(
-        _control(() => handler!.player.setVolume(1)).catchError((Object _) {}),
+        _control(() => handler!.setVolume(1)).catchError((Object _) {}),
       );
     }
     _notify();
@@ -851,7 +867,7 @@ class QuranMedia extends ChangeNotifier {
     _endDuration = null;
     if (restore && wasFading && ownsPlayback) {
       unawaited(
-        _control(() => handler!.player.setVolume(1)).catchError((Object _) {}),
+        _control(() => handler!.setVolume(1)).catchError((Object _) {}),
       );
     }
   }
@@ -883,7 +899,7 @@ class QuranMedia extends ChangeNotifier {
         try {
           await _control(() async {
             if (generation == _timerGeneration) {
-              await handler!.player.setVolume((1 - tick / steps).clamp(0, 1));
+              await handler!.setVolume((1 - tick / steps).clamp(0, 1));
             }
           });
         } catch (_) {
@@ -902,7 +918,7 @@ class QuranMedia extends ChangeNotifier {
         if (generation != _timerGeneration) return;
         await handler!.pause();
         if (generation == _timerGeneration && ownsPlayback) {
-          await handler!.player.setVolume(1);
+          await handler!.setVolume(1);
         }
       });
     } catch (_) {
@@ -964,7 +980,7 @@ class QuranMedia extends ChangeNotifier {
           unawaited(
             _control(() async {
                   if (generation == _timerGeneration) {
-                    await handler!.player.setVolume(
+                    await handler!.setVolume(
                       (remaining.inMilliseconds / 5000).clamp(0, 1),
                     );
                   }
@@ -1009,7 +1025,7 @@ class QuranMedia extends ChangeNotifier {
                 if (generation != _timerGeneration) return;
                 await handler!.pause();
                 if (generation != _timerGeneration || !ownsPlayback) return;
-                await handler!.player.setVolume(1);
+                await handler!.setVolume(1);
                 await handler!.player.seek(
                   duration ?? Duration.zero,
                   index: boundary,
