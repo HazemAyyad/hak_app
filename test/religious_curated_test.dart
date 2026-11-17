@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/app_appearance.dart';
+import 'package:haq_app/app_refresh.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/features/adhkar/data/adhkar_repository.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
@@ -125,6 +126,7 @@ void main() {
     bool dark = false,
     double width = 426,
     AppLocalization? localization,
+    ScrollBehavior? scrollBehavior,
   }) async {
     tester.view.physicalSize = visualSize(Size(width, 1100));
     tester.view.devicePixelRatio = 1;
@@ -136,6 +138,7 @@ void main() {
         key: preview,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
+          scrollBehavior: scrollBehavior,
           theme: ThemeData(
             fontFamily: 'QuranUI',
             colorScheme: visualAudit
@@ -395,6 +398,35 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  for (final (category, itemId) in [
+    ('glorification', 'qdua-distress'),
+    ('istighfar', 'qdua-parents'),
+  ]) {
+    testWidgets('$category scrolls when a swipe starts on the text', (
+      tester,
+    ) async {
+      await pump(tester, category, scrollBehavior: const AppScrollBehavior());
+      final reader = find.byKey(PageStorageKey('mood-reader-$category'));
+      final scroll = find
+          .descendant(of: reader, matching: find.byType(Scrollable))
+          .first;
+      final text = find.text(catalog.byId[itemId]!.text);
+      await tester.ensureVisible(text);
+      await settle(tester);
+      final position = tester.state<ScrollableState>(scroll).position;
+      final before = position.pixels;
+
+      await tester.drag(text, const Offset(0, -150));
+      await tester.pumpAndSettle();
+      expect(position.pixels, greaterThan(before));
+
+      position.jumpTo(before);
+      await tester.pumpAndSettle();
+      await tester.longPress(text);
+      await tester.pumpAndSettle();
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+    });
+  }
   testWidgets(
     'praise route uses sourced counters and clamp without replacing the old detail reader',
     (tester) async {

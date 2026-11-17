@@ -29,6 +29,7 @@ import 'support/visual_audit.dart';
 class PreviewContent extends QuranContent {
   int tafsirRequests = 0;
   int meaningsRequests = 0;
+  String? tafsirBody;
   @override
   Future<MushafPageData> page(
     int page,
@@ -47,6 +48,9 @@ class PreviewContent extends QuranContent {
   @override
   Future<TafsirText> tafsir(String key, int source) async {
     tafsirRequests++;
+    if (tafsirBody case final body?) {
+      return TafsirText(source, tafsirSources[source]!, body, [key]);
+    }
     final file = File(visualPath('build/quran-fixtures/tafsir.json'));
     final data = file.existsSync()
         ? jsonDecode(file.readAsStringSync())['tafsir'] as Map
@@ -484,7 +488,17 @@ void main() {
         final scroll = find
             .ancestor(of: explanation, matching: find.byType(Scrollable))
             .last;
-        tester.state<ScrollableState>(scroll).position.jumpTo(0);
+        final position = tester.state<ScrollableState>(scroll).position;
+        final before = position.pixels;
+        final visibleText = tester
+            .getRect(sourceText)
+            .intersect(tester.getRect(scroll));
+        expect(visibleText.isEmpty, isFalse);
+        final delta = position.maxScrollExtent - before > 50 ? -150.0 : 150.0;
+        await tester.dragFrom(visibleText.center, Offset(0, delta));
+        await tester.pumpAndSettle();
+        expect(position.pixels, isNot(before));
+        position.jumpTo(0);
         await tester.pumpAndSettle();
         final original = find.text(verse.text);
         expect(original, findsOneWidget);
@@ -498,6 +512,47 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Arabic tafsir scrolls from the text after opening verse options',
+    (tester) async {
+      final text = List.filled(45, 'نص طويل لاختبار تمرير التفسير.').join('\n');
+      (controller.content as PreviewContent).tafsirBody = text;
+      controller.setMode(QuranReadingMode.ayah);
+      await showApp(tester);
+      final host = tester.state<QuranHostState>(find.byType(QuranHost));
+      host.openReader(controller.repository!.byKey['2:2']!);
+      await tester.pumpAndSettle();
+      await tester.longPress(
+        find.byKey(const ValueKey('quran-verse-text-2:2')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تفسير الآية').last);
+      await tester.pumpAndSettle();
+
+      final page = find.byType(QuranExplanation);
+      final scroll = find
+          .descendant(of: page, matching: find.byType(Scrollable))
+          .first;
+      final body = find.descendant(of: page, matching: find.text(text));
+      await tester.scrollUntilVisible(body, 180, scrollable: scroll);
+      final position = tester.state<ScrollableState>(scroll).position;
+      final before = position.pixels;
+      expect(position.maxScrollExtent - before, greaterThan(150));
+      final visibleText = tester
+          .getRect(body)
+          .intersect(tester.getRect(scroll));
+      expect(visibleText.isEmpty, isFalse);
+      await tester.dragFrom(visibleText.center, const Offset(0, -150));
+      await tester.pumpAndSettle();
+      final moved = position.pixels;
+      expect(moved, greaterThan(before));
+      await tester.dragFrom(visibleText.center, const Offset(0, 100));
+      await tester.pumpAndSettle();
+      expect(position.pixels, lessThan(moved));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'audio downloads reader picker and account fit a narrow enlarged RTL interface',

@@ -259,7 +259,7 @@ class QuranPlayerPanel extends StatelessWidget {
         SizedBox(
           height: 36,
           child: Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: Directionality.of(context),
             child: Row(
               children: [
                 _timeLabel(context, media.position),
@@ -403,7 +403,7 @@ class QuranPlayerPanel extends StatelessWidget {
         const SizedBox(height: 10),
         SizedBox(height: 24, child: _timeline(context)),
         Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: Directionality.of(context),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -420,7 +420,7 @@ class QuranPlayerPanel extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: Directionality.of(context),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
@@ -583,30 +583,61 @@ class QuranPlayerPanel extends StatelessWidget {
     VoidCallback? onTap, {
     bool active = false,
     double size = 26,
-  }) => SizedBox.square(
-    dimension: size,
-    child: IconButton(
-      tooltip: label,
-      onPressed: onTap,
-      padding: EdgeInsets.zero,
-      constraints: BoxConstraints.tight(Size.square(size)),
-      style: IconButton.styleFrom(
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      icon: Transform.flip(
-        flipX: icon == Icons.skip_previous || icon == Icons.skip_next,
-        child: Icon(
-          icon,
-          color: onTap == null
-              ? null
-              : active
-              ? qAccent(context)
-              : qNavy,
-          size: 21,
+  }) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final showSeconds =
+        rtl && (icon == Icons.replay_10 || icon == Icons.forward_10);
+    final color = onTap == null
+        ? null
+        : active
+        ? qAccent(context)
+        : qNavy;
+    final glyph = Transform.flip(
+      flipX:
+          rtl &&
+          (icon == Icons.skip_previous ||
+              icon == Icons.skip_next ||
+              icon == Icons.replay_10),
+      child: Icon(showSeconds ? Icons.replay : icon, color: color, size: 21),
+    );
+    return SizedBox.square(
+      dimension: size,
+      child: IconButton(
+        tooltip: label,
+        onPressed: onTap,
+        padding: EdgeInsets.zero,
+        constraints: BoxConstraints.tight(Size.square(size)),
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
+        icon: showSeconds
+            ? Stack(
+                alignment: Alignment.center,
+                children: [
+                  glyph,
+                  ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        '10',
+                        textDirection: TextDirection.ltr,
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 7,
+                          fontWeight: FontWeight.w700,
+                          height: 1,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : glyph,
       ),
-    ),
-  );
+    );
+  }
 
   Widget _timeLabel(BuildContext context, Duration? time) => SizedBox(
     width: 37,

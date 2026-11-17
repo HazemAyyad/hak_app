@@ -109,8 +109,14 @@ class _RefreshHostMarker extends InheritedWidget {
 class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior();
   @override
-  ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    // Let the page handle drags when the text fits in its own viewport.
+    if (context.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return const ClampingScrollPhysics();
+    }
+    return const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+  }
+
   @override
   Widget buildOverscrollIndicator(
     BuildContext context,

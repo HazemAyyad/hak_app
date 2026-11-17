@@ -344,7 +344,7 @@ void main() {
   );
 
   testWidgets(
-    'Arabic player uses RTL timeline and controls with reciter arrow adjacent',
+    'player arrows and playback actions follow the reading direction',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -355,22 +355,29 @@ void main() {
       final media =
           QuranMedia(repository: () => repository, preferences: () => prefs)
             ..handler = handler
-            ..playingTracks = [recording('first')];
+            ..playingTracks = [
+              recording('first'),
+              recording('second'),
+              recording('third'),
+            ];
       final appearance = AppAppearance(prefs);
       addTearDown(media.dispose);
       addTearDown(appearance.dispose);
       await load(media.playingTracks);
       player.emit(
-        index: 0,
+        index: 1,
         duration: const Duration(seconds: 30),
         position: const Duration(seconds: 15),
       );
-      Future<void> show({required bool compact}) => tester.pumpWidget(
+      Future<void> show({
+        required bool compact,
+        TextDirection direction = TextDirection.rtl,
+      }) => tester.pumpWidget(
         AppearanceScope(
           controller: appearance,
           child: MaterialApp(
             home: Directionality(
-              textDirection: TextDirection.rtl,
+              textDirection: direction,
               child: Scaffold(
                 body: Center(
                   child: SizedBox(
@@ -388,25 +395,70 @@ void main() {
           ),
         ),
       );
+      final previous = find.byTooltip('التلاوة السابقة');
+      final next = find.byTooltip('التلاوة التالية');
+      final rewind = find.byTooltip('إرجاع 10 ثوانٍ');
+      final forward = find.byTooltip('تقديم 10 ثوانٍ');
+      double horizontalScale(Finder button, IconData icon) {
+        final glyph = find.descendant(of: button, matching: find.byIcon(icon));
+        expect(glyph, findsOneWidget);
+        final transform = tester.widget<Transform>(
+          find.ancestor(of: glyph, matching: find.byType(Transform)).first,
+        );
+        return transform.transform.entry(0, 0);
+      }
+
       await show(compact: false);
       expect(
-        tester.getCenter(find.byTooltip('إرجاع 10 ثوانٍ')).dx,
-        greaterThan(tester.getCenter(find.byTooltip('تقديم 10 ثوانٍ')).dx),
+        tester.getCenter(rewind).dx,
+        greaterThan(tester.getCenter(forward).dx),
       );
+      expect(horizontalScale(rewind, Icons.replay), -1);
+      expect(horizontalScale(forward, Icons.replay), 1);
+      expect(find.text('10'), findsNWidgets(2));
       expect(
         Directionality.of(tester.element(find.byType(Slider))),
         TextDirection.rtl,
       );
-      await tester.tap(find.byTooltip('تقديم 10 ثوانٍ'));
+      await tester.tap(forward);
       await tester.pump();
       expect(player.seeks.last.$1, const Duration(seconds: 25));
-      await tester.tap(find.byTooltip('إرجاع 10 ثوانٍ'));
+      await tester.tap(rewind);
       await tester.pump();
       expect(player.seeks.last.$1, const Duration(seconds: 15));
-      await show(compact: true);
+
+      for (final compact in [false, true]) {
+        await show(compact: compact);
+        expect(
+          tester.getCenter(previous).dx,
+          greaterThan(tester.getCenter(next).dx),
+        );
+        expect(horizontalScale(previous, Icons.skip_previous), -1);
+        expect(horizontalScale(next, Icons.skip_next), -1);
+        await tester.tap(next);
+        await tester.pump();
+        expect(player.currentIndex, 2);
+        await tester.tap(previous);
+        await tester.pump();
+        expect(player.currentIndex, 1);
+      }
+
       final name = tester.getRect(find.text('قارئ الاختبار'));
       final arrow = tester.getRect(find.byIcon(Icons.expand_more));
       expect((name.left - arrow.right).abs(), lessThanOrEqualTo(2));
+      await show(compact: false, direction: TextDirection.ltr);
+      expect(
+        tester.getCenter(previous).dx,
+        lessThan(tester.getCenter(next).dx),
+      );
+      expect(
+        tester.getCenter(rewind).dx,
+        lessThan(tester.getCenter(forward).dx),
+      );
+      expect(horizontalScale(previous, Icons.skip_previous), 1);
+      expect(horizontalScale(next, Icons.skip_next), 1);
+      expect(find.byIcon(Icons.replay_10), findsOneWidget);
+      expect(find.byIcon(Icons.forward_10), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
