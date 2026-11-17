@@ -14,9 +14,7 @@ String audioTrackLabel(
   InterfaceMessages messages,
 ) {
   final canonical =
-      track.recitation.startsWith('mp3quran:') ||
-      track.recitation.startsWith('everyayah:') ||
-      track.recitation == 'qurancom:word';
+      track.isCatalogRecitation || track.recitation == 'qurancom:word';
   if (!canonical || track.surah < 1 || track.surah > 114) return track.title;
   final chapter = repository.surah(track.surah);
   final name = messages.strings['quran.surah.${track.surah}'] ?? chapter.name;

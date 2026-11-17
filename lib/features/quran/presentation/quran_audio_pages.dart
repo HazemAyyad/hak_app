@@ -92,17 +92,21 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
                         )),
               )
               .toList();
-          final spotlight = media.catalog!.recitations
-              .where(
-                (r) => [
-                  'mp3quran:123',
-                  'mp3quran:51',
-                  'mp3quran:102',
-                  'mp3quran:30',
-                  'mp3quran:54',
-                ].contains(r.id),
-              )
-              .toList();
+          final byId = {
+            for (final entry in media.catalog!.recitations) entry.id: entry,
+          };
+          final spotlight = [
+            for (final id in [
+              'mp3quran:123',
+              'mp3quran:253',
+              'way2quran:abdul-rahman-musaad',
+              'mp3quran:51',
+              'mp3quran:102',
+              'mp3quran:30',
+              'mp3quran:54',
+            ])
+              ?byId[id],
+          ];
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
@@ -180,7 +184,7 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
                                       ? AppPalette.of(context).paleTeal
                                       : null,
                                   padding: const EdgeInsets.all(8),
-                                  onTap: () => _select(entry),
+                                  onTap: () => media.switchReciter(entry),
                                   child: Column(
                                     children: [
                                       Stack(
@@ -414,9 +418,7 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 105),
                   child: Text(
-                    context.quranLabel(
-                      'مصدر التلاوات: MP3Quran.net • رواية حفص عن عاصم',
-                    ),
+                    context.tr('quran.chapterAudioSources'),
                     textAlign: TextAlign.center,
                     style: qText(
                       context,
@@ -432,16 +434,6 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
       );
     },
   );
-  Future<void> _select(QuranRecitation recitation) async {
-    final current = media.current;
-    await media.select(recitation);
-    if (current != null &&
-        current.recitation.startsWith('mp3quran:') &&
-        recitation.chapters.contains(current.surah)) {
-      await media.playChapter(current.surah);
-    }
-  }
-
   Widget _action(
     BuildContext context,
     String text,

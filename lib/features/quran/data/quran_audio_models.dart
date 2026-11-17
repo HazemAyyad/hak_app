@@ -73,6 +73,11 @@ class QuranAudioTrack {
   final String id, recitation, reciter, title, url, version, quality;
   final int surah;
   final int? ayah;
+  bool get isCatalogRecitation =>
+      recitation.startsWith('mp3quran:') ||
+      recitation.startsWith('everyayah:') ||
+      recitation.startsWith('way2quran:');
+
   String get storageKey =>
       '${id}_$version'.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
   Map<String, dynamic> toJson() => {
@@ -126,14 +131,22 @@ class QuranAudioCatalog {
       for (final moshaf in reciter['moshaf'] as List) {
         if (moshaf['rewaya_id'] != 1) continue;
         final server = Uri.parse(moshaf['server'] as String);
-        if (server.scheme != 'https' ||
-            !(server.host == 'mp3quran.net' ||
-                server.host.endsWith('.mp3quran.net'))) {
-          continue;
-        }
+        if (server.scheme != 'https') continue;
+        final provider = switch (server.host) {
+          'media.way2quran.com'
+              when RegExp(
+                r'^/[a-z0-9-]+/hafs-an-asim/$',
+              ).hasMatch(server.path) =>
+            'way2quran',
+          final host
+              when host == 'mp3quran.net' || host.endsWith('.mp3quran.net') =>
+            'mp3quran',
+          _ => null,
+        };
+        if (provider == null) continue;
         entries.add(
           QuranRecitation(
-            id: 'mp3quran:${moshaf['id']}',
+            id: '$provider:${moshaf['id']}',
             name: reciter['name'] as String,
             style: moshaf['name'] as String,
             server: server.toString(),

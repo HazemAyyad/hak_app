@@ -307,9 +307,7 @@ class QuranPlayerPanel extends StatelessWidget {
     final track = media.current;
     final isQuran =
         track != null &&
-        (track.recitation.startsWith('mp3quran:') ||
-            track.recitation.startsWith('everyayah:') ||
-            track.recitation.startsWith('qurancom:'));
+        (track.isCatalogRecitation || track.recitation.startsWith('qurancom:'));
     final verse = !isQuran
         ? null
         : repository.byKey['${track.surah}:${track.ayah ?? 1}'];

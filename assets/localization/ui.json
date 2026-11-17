@@ -1,4 +1,164 @@
 {
+  "settings.dhikrReading.title": {
+    "ar": "قراءة الأذكار",
+    "en": "Adhkar readings",
+    "tr": "Zikir okumaları"
+  },
+  "settings.dhikrReading.for": {
+    "ar": "قراءة {name}",
+    "en": "{name} reading",
+    "tr": "{name} okuması"
+  },
+  "settings.dhikrReading.manage": {
+    "ar": "اختر القارئ أو أضف تسجيل قراءة الأذكار كاملة",
+    "en": "Choose a reciter or add a full adhkar recording",
+    "tr": "Bir okuyucu seçin veya tam zikir kaydı ekleyin"
+  },
+  "settings.dhikrReading.default": {
+    "ar": "تسجيلات حصن المسلم الحالية",
+    "en": "Current Hisn al-Muslim recordings",
+    "tr": "Mevcut Hısnü’l-Müslim kayıtları"
+  },
+  "settings.dhikrReading.missing": {
+    "ar": "التسجيل غير متوفر — تُستخدم قراءة حصن المسلم الحالية",
+    "en": "Recording unavailable — current Hisn readings are used",
+    "tr": "Kayıt bulunamadı — mevcut Hısn kayıtları kullanılır"
+  },
+  "settings.dhikrReading.info": {
+    "ar": "هذا تسجيل قراءة مجموعة الأذكار نفسها، ويبدأ بعد نداء التذكير بدل التسجيلات الحالية. اختر قارئًا أو أضف تسجيلاتك من الجهاز. لكل من الصباح والمساء والنوم اختيار مستقل. بعد التنزيل يعمل التسجيل دون إنترنت؛ الاستماع لا يسجّل إنجازًا تلقائيًا.",
+    "en": "This is the actual group reading, played after the reminder cue instead of the current recordings. Choose a reciter or add your own files. Morning, evening and sleep have independent choices. Downloaded readings work offline; listening does not automatically mark completion.",
+    "tr": "Bu, hatırlatma sesinden sonra mevcut kayıtların yerine çalınan zikir grubunun okumasıdır. Bir okuyucu seçin veya kendi kayıtlarınızı ekleyin. Sabah, akşam ve uyku için ayrı seçimler yapılır. İndirilen kayıtlar çevrimdışı çalışır; dinlemek otomatik tamamlanma sayılmaz."
+  },
+  "settings.dhikrReading.add": {
+    "ar": "إضافة تسجيل قراءة من الجهاز",
+    "en": "Add an adhkar reading from device",
+    "tr": "Cihazdan zikir okuması ekle"
+  },
+  "settings.dhikrReading.importFailed": {
+    "ar": "تعذّرت إضافة التسجيل. اختر MP3 صالحًا حتى 100 ميغابايت وساعتين. يمكنك حفظ حتى 50 تسجيلًا شخصيًا.",
+    "en": "Unable to add the recording. Choose a valid MP3 up to 100 MB and two hours. Up to 50 personal recordings can be saved.",
+    "tr": "Kayıt eklenemedi. En fazla 100 MB ve iki saat uzunluğunda geçerli bir MP3 seçin. En fazla 50 kişisel kayıt saklanabilir."
+  },
+  "settings.overlayNotice.hide": {
+    "ar": "إخفاء إشعار التشغيل من مركز الإشعارات",
+    "en": "Hide the service notice from the notification shade",
+    "tr": "Hizmet bildirimini bildirim panelinden gizle"
+  },
+  "settings.overlayNotice.instructions": {
+    "ar": "يفتح هذا الزر قناة التنبيه العائم في إعدادات الجوال. أوقف إظهار هذه القناة فقط؛ يبقى التنبيه العائم يعمل. اترك إشعارات حق العامة والصلاة مفعّلة. قد يبقى مؤشر التطبيقات النشطة من النظام ظاهرًا.",
+    "en": "This opens the floating service notification channel in device settings. Disable this channel only; floating reminders keep running. Keep general Haq and prayer notifications enabled. Android may still show its active-app indicator.",
+    "tr": "Bu düğme cihaz ayarlarında yüzen hizmetin bildirim kanalını açar. Yalnızca bu kanalı kapatın; yüzen hatırlatmalar çalışmaya devam eder. Genel Haq ve namaz bildirimlerini açık bırakın. Android etkin uygulama göstergesini yine de gösterebilir."
+  },
+  "time.am": {
+    "ar": "صباحًا",
+    "en": "AM",
+    "tr": "ÖÖ"
+  },
+  "time.pm": {
+    "ar": "مساءً",
+    "en": "PM",
+    "tr": "ÖS"
+  },
+  "settings.dhikrSound.download": {
+    "ar": "تنزيل واختيار",
+    "en": "Download and select",
+    "tr": "İndir ve seç"
+  },
+  "settings.dhikrSound.title": {
+    "tr": "Zikir hatırlatma sesleri",
+    "ar": "أصوات تذكير الأذكار",
+    "en": "Remembrance reminder sounds"
+  },
+  "settings.dhikrSound.for": {
+    "tr": "{name} sesi",
+    "ar": "صوت {name}",
+    "en": "{name} sound"
+  },
+  "settings.dhikrSound.manage": {
+    "tr": "Kayıt seçin, dinleyin veya ekleyin",
+    "ar": "اختر الصوت الحالي أو اسمعه أو أضف تسجيلاتك",
+    "en": "Choose, preview or add your recordings"
+  },
+  "settings.dhikrSound.default": {
+    "tr": "Varsayılan Haq sesi",
+    "ar": "نداء حق الافتراضي",
+    "en": "Default Haq voice"
+  },
+  "settings.dhikrSound.light": {
+    "tr": "Hafif ton",
+    "ar": "نغمة خفيفة",
+    "en": "Soft tone"
+  },
+  "settings.dhikrSound.knock": {
+    "tr": "Kapı sesi",
+    "ar": "نغمة طرق",
+    "en": "Knocking tone"
+  },
+  "settings.dhikrSound.missing": {
+    "tr": "Kayıt bulunamadı — varsayılan ses kullanılır",
+    "ar": "تسجيل غير متوفر — يُستخدم النداء الافتراضي",
+    "en": "Recording unavailable — default voice is used"
+  },
+  "settings.dhikrSound.current": {
+    "tr": "Geçerli ses: {name}",
+    "ar": "الصوت الحالي: {name}",
+    "en": "Current sound: {name}"
+  },
+  "settings.dhikrSound.preview": {
+    "tr": "Sesi dinle",
+    "ar": "معاينة الصوت",
+    "en": "Preview sound"
+  },
+  "settings.dhikrSound.stop": {
+    "tr": "Dinlemeyi durdur",
+    "ar": "إيقاف المعاينة",
+    "en": "Stop preview"
+  },
+  "settings.dhikrSound.info": {
+    "tr": "Zikir kayıtlarından önce çalınacak hatırlatma sesini seçin. Cihazınızdan en fazla 20 MB boyutunda MP3 dosyaları ekleyin; sabah, akşam ve uyku için ayrı sesler seçin. Kayıtlar bu cihazdaki hesabınızda kalır ve çevrimdışı çalışır.",
+    "ar": "اختر نداء التذكير الذي يبدأ قبل تسجيلات مجموعة الأذكار. يمكنك إضافة عدة ملفات MP3 من جهازك، حتى 20 ميغابايت للملف، واختيار صوت مستقل للصباح والمساء والنوم. تسجيلاتك خاصة بهذا الحساب على هذا الجهاز وتعمل دون إنترنت.",
+    "en": "Choose the reminder cue played before the group recordings. Add multiple MP3 files from your device, up to 20 MB each, and choose independently for morning, evening and sleep. Your recordings stay with this account on this device and work offline."
+  },
+  "settings.dhikrSound.add": {
+    "tr": "Cihazdan ses ekle",
+    "ar": "إضافة أصوات من الجهاز",
+    "en": "Add sounds from device"
+  },
+  "settings.dhikrSound.selected": {
+    "tr": "Seçili ses",
+    "ar": "الصوت المختار",
+    "en": "Selected sound"
+  },
+  "settings.dhikrSound.select": {
+    "tr": "Bu sesi seçmek için dokunun",
+    "ar": "اضغط لاختيار هذا الصوت",
+    "en": "Tap to select this sound"
+  },
+  "settings.dhikrSound.delete": {
+    "tr": "Kaydı sil ve kullanıldığı yerde varsayılana dön",
+    "ar": "حذف التسجيل والعودة للافتراضي حيث يُستخدم",
+    "en": "Delete recording and restore default where used"
+  },
+  "settings.dhikrSound.failed": {
+    "tr": "İşlem tamamlanamadı. Yeniden deneyin.",
+    "ar": "تعذّر إكمال العملية. أعد المحاولة.",
+    "en": "Unable to complete the action. Please retry."
+  },
+  "settings.dhikrSound.importFailed": {
+    "tr": "Bazı dosyalar eklenemedi. En fazla 20 MB boyutunda geçerli MP3 dosyaları kullanın. En fazla 50 kayıt saklanabilir.",
+    "ar": "تعذّرت إضافة بعض الملفات. اختر تسجيل MP3 صالحًا لا يتجاوز 20 ميغابايت. يمكنك حفظ حتى 50 تسجيلًا.",
+    "en": "Some files could not be added. Use valid MP3 files up to 20 MB each. You can save up to 50 recordings."
+  },
+  "settings.dhikrSound.accountChanged": {
+    "tr": "Hesap değişti. Geçerli hesabın ayarlarına dönün.",
+    "ar": "تغيّر الحساب. ارجع إلى إعدادات الحساب الحالي.",
+    "en": "Account changed. Return to the current account settings."
+  },
+  "settings.overlayTapToDismiss": {
+    "ar": "اضغط على الذكر العائم لإخفائه دون تأجيل التذكيرات التالية.",
+    "en": "Tap the floating remembrance to dismiss it without postponing future reminders.",
+    "tr": "Sonraki hatırlatmaları ertelemeden kapatmak için yüzen zikre dokunun."
+  },
   "prayer.ongoing.title": {
     "ar": "الإشعار الدائم للصلاة",
     "en": "Ongoing prayer notification",
@@ -15819,6 +15979,61 @@
     "en": "Set timer",
     "tr": "Zamanlayıcıyı ayarla"
   },
+  "quran.pageDirection": {
+    "ar": "اتجاه تقليب الصفحات",
+    "en": "Page-turn direction",
+    "tr": "Sayfa çevirme yönü"
+  },
+  "quran.chapterAudioSources": {
+    "ar": "مصادر تلاوات السور: MP3Quran.net وWay2Quran",
+    "en": "Surah audio sources: MP3Quran.net and Way2Quran",
+    "tr": "Sure ses kaynakları: MP3Quran.net ve Way2Quran"
+  },
+  "quran.recitation.way2quran:abdul-rahman-musaad.name": {
+    "ar": "عبد الرحمن مسعد",
+    "en": "Abdul Rahman Musaad",
+    "tr": "Abdurrahman Musaad"
+  },
+  "quran.recitation.everyayah:yasser-dosari.name": {
+    "ar": "ياسر الدوسري",
+    "en": "Yasser Al-Dosari",
+    "tr": "Yasir ed-Devseri"
+  },
+  "quran.recitation.everyayah:nasser-qatami.name": {
+    "ar": "ناصر القطامي",
+    "en": "Nasser Al-Qatami",
+    "tr": "Nasır el-Katami"
+  },
+  "quran.recitation.everyayah:fares-abbad.name": {
+    "ar": "فارس عباد",
+    "en": "Fares Abbad",
+    "tr": "Faris Abbad"
+  },
+  "prayer.label.customAdhanTitle": {
+    "ar": "تسمية صوت المؤذن",
+    "en": "Name the adhan recording",
+    "tr": "Ezan kaydını adlandır"
+  },
+  "prayer.label.customAdhanName": {
+    "ar": "اسم المؤذن أو التسجيل",
+    "en": "Muezzin or recording name",
+    "tr": "Müezzin veya kayıt adı"
+  },
+  "prayer.label.importAdhan": {
+    "ar": "إضافة صوت مؤذن من الجهاز",
+    "en": "Add an adhan recording from your device",
+    "tr": "Cihazdan ezan kaydı ekle"
+  },
+  "prayer.label.importAdhanError": {
+    "ar": "تعذّر إضافة التسجيل. اختر ملف MP3 صالحًا لا يتجاوز 20 ميغابايت.",
+    "en": "Unable to add the recording. Choose a valid MP3 file up to 20 MB.",
+    "tr": "Kayıt eklenemedi. En fazla 20 MB boyutunda geçerli bir MP3 dosyası seçin."
+  },
+  "quran.hizbLabel": {
+    "ar": "الحزب {number}",
+    "en": "Hizb {number}",
+    "tr": "Hizip {number}"
+  },
   "adhkar.today": {
     "ar": "أذكار اليوم",
     "en": "Today’s remembrances",
@@ -15848,186 +16063,6 @@
     "ar": "أضف ذكرًا إلى هذه المجموعة لتتمكن من تعديله هنا.",
     "en": "Add a personal remembrance to this group to edit it here.",
     "tr": "Burada düzenlemek için bu gruba kişisel bir zikir ekleyin."
-  },
-  "prayer.label.customAdhanTitle": {
-    "ar": "تسمية صوت المؤذن",
-    "en": "Name the adhan recording",
-    "tr": "Ezan kaydını adlandır"
-  },
-  "prayer.label.customAdhanName": {
-    "ar": "اسم المؤذن أو التسجيل",
-    "en": "Muezzin or recording name",
-    "tr": "Müezzin veya kayıt adı"
-  },
-  "prayer.label.importAdhan": {
-    "ar": "إضافة صوت مؤذن من الجهاز",
-    "en": "Add an adhan recording from your device",
-    "tr": "Cihazdan ezan kaydı ekle"
-  },
-  "prayer.label.importAdhanError": {
-    "ar": "تعذّر إضافة التسجيل. اختر ملف MP3 صالحًا لا يتجاوز 20 ميغابايت.",
-    "en": "Unable to add the recording. Choose a valid MP3 file up to 20 MB.",
-    "tr": "Kayıt eklenemedi. En fazla 20 MB boyutunda geçerli bir MP3 dosyası seçin."
-  },
-  "settings.dhikrSound.download": {
-    "ar": "تنزيل واختيار",
-    "en": "Download and select",
-    "tr": "İndir ve seç"
-  },
-  "settings.dhikrSound.title": {
-    "tr": "Zikir hatırlatma sesleri",
-    "ar": "أصوات تذكير الأذكار",
-    "en": "Remembrance reminder sounds"
-  },
-  "settings.dhikrSound.for": {
-    "tr": "{name} sesi",
-    "ar": "صوت {name}",
-    "en": "{name} sound"
-  },
-  "settings.dhikrSound.manage": {
-    "tr": "Kayıt seçin, dinleyin veya ekleyin",
-    "ar": "اختر الصوت الحالي أو اسمعه أو أضف تسجيلاتك",
-    "en": "Choose, preview or add your recordings"
-  },
-  "settings.dhikrSound.default": {
-    "tr": "Varsayılan Haq sesi",
-    "ar": "نداء حق الافتراضي",
-    "en": "Default Haq voice"
-  },
-  "settings.dhikrSound.light": {
-    "tr": "Hafif ton",
-    "ar": "نغمة خفيفة",
-    "en": "Soft tone"
-  },
-  "settings.dhikrSound.knock": {
-    "tr": "Kapı sesi",
-    "ar": "نغمة طرق",
-    "en": "Knocking tone"
-  },
-  "settings.dhikrSound.missing": {
-    "tr": "Kayıt bulunamadı — varsayılan ses kullanılır",
-    "ar": "تسجيل غير متوفر — يُستخدم النداء الافتراضي",
-    "en": "Recording unavailable — default voice is used"
-  },
-  "settings.dhikrSound.current": {
-    "tr": "Geçerli ses: {name}",
-    "ar": "الصوت الحالي: {name}",
-    "en": "Current sound: {name}"
-  },
-  "settings.dhikrSound.preview": {
-    "tr": "Sesi dinle",
-    "ar": "معاينة الصوت",
-    "en": "Preview sound"
-  },
-  "settings.dhikrSound.stop": {
-    "tr": "Dinlemeyi durdur",
-    "ar": "إيقاف المعاينة",
-    "en": "Stop preview"
-  },
-  "settings.dhikrSound.info": {
-    "tr": "Zikir kayıtlarından önce çalınacak hatırlatma sesini seçin. Cihazınızdan en fazla 20 MB boyutunda MP3 dosyaları ekleyin; sabah, akşam ve uyku için ayrı sesler seçin. Kayıtlar bu cihazdaki hesabınızda kalır ve çevrimdışı çalışır.",
-    "ar": "اختر نداء التذكير الذي يبدأ قبل تسجيلات مجموعة الأذكار. يمكنك إضافة عدة ملفات MP3 من جهازك، حتى 20 ميغابايت للملف، واختيار صوت مستقل للصباح والمساء والنوم. تسجيلاتك خاصة بهذا الحساب على هذا الجهاز وتعمل دون إنترنت.",
-    "en": "Choose the reminder cue played before the group recordings. Add multiple MP3 files from your device, up to 20 MB each, and choose independently for morning, evening and sleep. Your recordings stay with this account on this device and work offline."
-  },
-  "settings.dhikrSound.add": {
-    "tr": "Cihazdan ses ekle",
-    "ar": "إضافة أصوات من الجهاز",
-    "en": "Add sounds from device"
-  },
-  "settings.dhikrSound.selected": {
-    "tr": "Seçili ses",
-    "ar": "الصوت المختار",
-    "en": "Selected sound"
-  },
-  "settings.dhikrSound.select": {
-    "tr": "Bu sesi seçmek için dokunun",
-    "ar": "اضغط لاختيار هذا الصوت",
-    "en": "Tap to select this sound"
-  },
-  "settings.dhikrSound.delete": {
-    "tr": "Kaydı sil ve kullanıldığı yerde varsayılana dön",
-    "ar": "حذف التسجيل والعودة للافتراضي حيث يُستخدم",
-    "en": "Delete recording and restore default where used"
-  },
-  "settings.dhikrSound.failed": {
-    "tr": "İşlem tamamlanamadı. Yeniden deneyin.",
-    "ar": "تعذّر إكمال العملية. أعد المحاولة.",
-    "en": "Unable to complete the action. Please retry."
-  },
-  "settings.dhikrSound.importFailed": {
-    "tr": "Bazı dosyalar eklenemedi. En fazla 20 MB boyutunda geçerli MP3 dosyaları kullanın. En fazla 50 kayıt saklanabilir.",
-    "ar": "تعذّرت إضافة بعض الملفات. اختر تسجيل MP3 صالحًا لا يتجاوز 20 ميغابايت. يمكنك حفظ حتى 50 تسجيلًا.",
-    "en": "Some files could not be added. Use valid MP3 files up to 20 MB each. You can save up to 50 recordings."
-  },
-  "settings.dhikrSound.accountChanged": {
-    "tr": "Hesap değişti. Geçerli hesabın ayarlarına dönün.",
-    "ar": "تغيّر الحساب. ارجع إلى إعدادات الحساب الحالي.",
-    "en": "Account changed. Return to the current account settings."
-  },
-  "settings.overlayTapToDismiss": {
-    "ar": "اضغط على الذكر العائم لإخفائه دون تأجيل التذكيرات التالية.",
-    "en": "Tap the floating remembrance to dismiss it without postponing future reminders.",
-    "tr": "Sonraki hatırlatmaları ertelemeden kapatmak için yüzen zikre dokunun."
-  },
-  "settings.dhikrReading.title": {
-    "ar": "قراءة الأذكار",
-    "en": "Adhkar readings",
-    "tr": "Zikir okumaları"
-  },
-  "settings.dhikrReading.for": {
-    "ar": "قراءة {name}",
-    "en": "{name} reading",
-    "tr": "{name} okuması"
-  },
-  "settings.dhikrReading.manage": {
-    "ar": "اختر القارئ أو أضف تسجيل قراءة الأذكار كاملة",
-    "en": "Choose a reciter or add a full adhkar recording",
-    "tr": "Bir okuyucu seçin veya tam zikir kaydı ekleyin"
-  },
-  "settings.dhikrReading.default": {
-    "ar": "تسجيلات حصن المسلم الحالية",
-    "en": "Current Hisn al-Muslim recordings",
-    "tr": "Mevcut Hısnü’l-Müslim kayıtları"
-  },
-  "settings.dhikrReading.missing": {
-    "ar": "التسجيل غير متوفر — تُستخدم قراءة حصن المسلم الحالية",
-    "en": "Recording unavailable — current Hisn readings are used",
-    "tr": "Kayıt bulunamadı — mevcut Hısn kayıtları kullanılır"
-  },
-  "settings.dhikrReading.info": {
-    "ar": "هذا تسجيل قراءة مجموعة الأذكار نفسها، ويبدأ بعد نداء التذكير بدل التسجيلات الحالية. اختر قارئًا أو أضف تسجيلاتك من الجهاز. لكل من الصباح والمساء والنوم اختيار مستقل. بعد التنزيل يعمل التسجيل دون إنترنت؛ الاستماع لا يسجّل إنجازًا تلقائيًا.",
-    "en": "This is the actual group reading, played after the reminder cue instead of the current recordings. Choose a reciter or add your own files. Morning, evening and sleep have independent choices. Downloaded readings work offline; listening does not automatically mark completion.",
-    "tr": "Bu, hatırlatma sesinden sonra mevcut kayıtların yerine çalınan zikir grubunun okumasıdır. Bir okuyucu seçin veya kendi kayıtlarınızı ekleyin. Sabah, akşam ve uyku için ayrı seçimler yapılır. İndirilen kayıtlar çevrimdışı çalışır; dinlemek otomatik tamamlanma sayılmaz."
-  },
-  "settings.dhikrReading.add": {
-    "ar": "إضافة تسجيل قراءة من الجهاز",
-    "en": "Add an adhkar reading from device",
-    "tr": "Cihazdan zikir okuması ekle"
-  },
-  "settings.dhikrReading.importFailed": {
-    "ar": "تعذّرت إضافة التسجيل. اختر MP3 صالحًا حتى 100 ميغابايت وساعتين. يمكنك حفظ حتى 50 تسجيلًا شخصيًا.",
-    "en": "Unable to add the recording. Choose a valid MP3 up to 100 MB and two hours. Up to 50 personal recordings can be saved.",
-    "tr": "Kayıt eklenemedi. En fazla 100 MB ve iki saat uzunluğunda geçerli bir MP3 seçin. En fazla 50 kişisel kayıt saklanabilir."
-  },
-  "settings.overlayNotice.hide": {
-    "ar": "إخفاء إشعار التشغيل من مركز الإشعارات",
-    "en": "Hide the service notice from the notification shade",
-    "tr": "Hizmet bildirimini bildirim panelinden gizle"
-  },
-  "settings.overlayNotice.instructions": {
-    "ar": "يفتح هذا الزر قناة التنبيه العائم في إعدادات الجوال. أوقف إظهار هذه القناة فقط؛ يبقى التنبيه العائم يعمل. اترك إشعارات حق العامة والصلاة مفعّلة. قد يبقى مؤشر التطبيقات النشطة من النظام ظاهرًا.",
-    "en": "This opens the floating service notification channel in device settings. Disable this channel only; floating reminders keep running. Keep general Haq and prayer notifications enabled. Android may still show its active-app indicator.",
-    "tr": "Bu düğme cihaz ayarlarında yüzen hizmetin bildirim kanalını açar. Yalnızca bu kanalı kapatın; yüzen hatırlatmalar çalışmaya devam eder. Genel Haq ve namaz bildirimlerini açık bırakın. Android etkin uygulama göstergesini yine de gösterebilir."
-  },
-  "time.am": {
-    "ar": "صباحًا",
-    "en": "AM",
-    "tr": "ÖÖ"
-  },
-  "time.pm": {
-    "ar": "مساءً",
-    "en": "PM",
-    "tr": "ÖS"
   },
   "admin.showSourceNames": {
     "ar": "إظهار اسم المترجم والمصدر",
@@ -16068,15 +16103,5 @@
     "ar": "تصفير",
     "en": "Reset",
     "tr": "Sıfırla"
-  },
-  "quran.pageDirection": {
-    "ar": "اتجاه تقليب الصفحات",
-    "en": "Page-turn direction",
-    "tr": "Sayfa çevirme yönü"
-  },
-  "quran.hizbLabel": {
-    "ar": "الحزب {number}",
-    "en": "Hizb {number}",
-    "tr": "Hizip {number}"
   }
 }
