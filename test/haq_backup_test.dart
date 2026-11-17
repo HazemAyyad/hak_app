@@ -146,10 +146,16 @@ void main() {
       );
       await prefs.setString('quran.account.token', 'secret-token');
       await prefs.setString('quran.state.v1.account.99', 'other-account-data');
-      await prefs.setString(
-        'prayer.config.v1.guest',
-        jsonEncode(PrayerConfig().toJson()),
-      );
+      final prayer = PrayerConfig(
+        method: PrayerMethod.custom,
+        customFajrAngle: 19,
+        customIshaAngle: 16.5,
+        customIshaInterval: 25,
+        stopAdhanOnFlip: false,
+        stopAdhanOnKey: false,
+      ).toJson();
+      const prayerKey = 'prayer.config.v1.guest';
+      await prefs.setString(prayerKey, jsonEncode(prayer));
       await prefs.setString(
         'sakinah.settings.guest',
         jsonEncode({
@@ -181,6 +187,9 @@ void main() {
         (archive.payload['settings'] as Map).keys,
         containsAll(['prayer', 'sakinah']),
       );
+      await prefs.remove(prayerKey);
+      await backup.restore(archive, replace: true);
+      expect(jsonDecode(prefs.getString(prayerKey)!), prayer);
       expect(await store.deviceId, event.deviceId);
     },
   );
