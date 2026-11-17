@@ -4,22 +4,8 @@ import '../../religious_activity/data/activity_controller.dart';
 import '../../religious_activity/data/activity_models.dart';
 import 'breathing_session.dart';
 
-const sakinahPaths = ['calm', 'peace', 'gratitude', 'repentance', 'trust'];
-const sakinahNames = ['سكينة', 'طمأنينة', 'شكر', 'استغفار', 'توكل'];
-const sakinahVerses = [
-  ['2:201'],
-  ['13:28'],
-  ['14:7', '27:19'],
-  ['7:23'],
-  ['9:129'],
-];
-const sakinahWords = [
-  'سبحان الله',
-  'لا إله إلا الله',
-  'الحمد لله',
-  'أستغفر الله',
-  'حسبي الله ونعم الوكيل',
-];
+import 'sakinah_content.dart';
+export 'sakinah_content.dart';
 
 /// Frozen payload IDs/time make retry of the same session idempotent. Partial
 /// sessions have duration only; a completed session has a separate marker.

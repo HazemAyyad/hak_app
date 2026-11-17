@@ -214,7 +214,7 @@ void main() {
         }
       }
       expect(sakinahVerses[1], ['13:28']);
-      expect(sakinahVerses[2], ['14:7', '27:19']);
+      expect(sakinahVerses[2], ['14:7', '16:18']);
     },
   );
 }

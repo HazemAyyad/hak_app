@@ -27,11 +27,11 @@ class _SakinahSessionPage extends StatefulWidget {
 }
 
 class _SakinahSessionPageState extends State<_SakinahSessionPage>
-    with WidgetsBindingObserver, RouteAware {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver, RouteAware {
   late final BreathingSession session;
   late final String _id = operationId();
   late bool _hapticEnabled = widget.haptic;
-  Timer? _timer;
+  late final Ticker _ticker;
   ModalRoute<dynamic>? _route;
   bool _ending = false, _saving = false, _saved = false, _foreground = true;
   String? _error;
@@ -40,6 +40,7 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker((_) => session.tick());
     session = BreathingSession(
       pattern: widget.pattern,
       duration: Duration(minutes: widget.minutes),
@@ -74,12 +75,9 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
   void _changed() {
     if (!mounted) return;
     if (session.finished || session.status == BreathingStatus.paused) {
-      _timer?.cancel();
-    } else if (_timer?.isActive != true) {
-      _timer = Timer.periodic(
-        const Duration(milliseconds: 100),
-        (_) => session.tick(),
-      );
+      _ticker.stop();
+    } else if (!_ticker.isActive) {
+      _ticker.start();
     }
     if (session.status == BreathingStatus.running &&
         _foreground &&
@@ -89,7 +87,7 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
     }
     _lastPhase = session.current.phase;
     if (session.finished) {
-      _timer?.cancel();
+      _ticker.stop();
       if (!_saving && !_saved && _error == null) unawaited(_save());
     }
     setState(() {});
@@ -120,6 +118,15 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
     } finally {
       _saving = false;
       if (mounted) setState(() {});
+    }
+  }
+
+  void _togglePause() {
+    if (_ending || !_foreground || session.finished) return;
+    if (session.status == BreathingStatus.paused) {
+      session.resume();
+    } else {
+      session.pause();
     }
   }
 
@@ -161,7 +168,7 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _ticker.dispose();
     widget.routes.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     session.removeListener(_changed);
@@ -175,205 +182,269 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) unawaited(_end());
     },
-    child: _SakinahLayout(
-      title: session.finished
-          ? session.status == BreathingStatus.completed
+    child: session.finished
+        ? _SakinahLayout(
+            title: session.status == BreathingStatus.completed
                 ? context.sakinahLabel('اكتملت الجلسة')
-                : context.sakinahLabel('انتهت الجلسة')
-          : context.tr(
-              'sakinah.sessionTitle',
-              args: {
-                'name': context.sakinahLabel(
-                  _managedSakinahText(
-                    widget.controller,
-                    widget.path,
-                    'name',
-                    sakinahNames[widget.path],
-                  ),
-                ),
-              },
+                : context.sakinahLabel('انتهت الجلسة'),
+            subtitle: context.sakinahLabel(
+              _managedSakinahText(
+                widget.controller,
+                widget.path,
+                'name',
+                sakinahNames[widget.path],
+              ),
             ),
-      subtitle: context.sakinahLabel('لحظات من الطمأنينة'),
-      onBack: session.finished ? () => Navigator.pop(context) : _end,
-      children: session.finished ? _closing(context) : _active(context),
-    ),
+            onBack: () => Navigator.pop(context),
+            children: _closing(context),
+          )
+        : _active(context),
   );
-  List<Widget> _active(BuildContext context) {
-    final p = AppPalette.of(context),
-        paused = session.status == BreathingStatus.paused;
-    final phase = session.current;
+
+  Widget _active(BuildContext context) {
+    final p = AppPalette.of(context);
+    final paused = session.status == BreathingStatus.paused;
     final preparing = session.status == BreathingStatus.preparing;
     final reduced = widget.reduced || MediaQuery.disableAnimationsOf(context);
+    final phase = session.current;
     final expansion = switch (phase.phase) {
       BreathingPhase.inhale => phase.fraction,
       BreathingPhase.holdIn => 1.0,
       BreathingPhase.exhale => 1 - phase.fraction,
       BreathingPhase.holdOut => 0.0,
     };
-    final managedWords = _managedSakinahList(
+    final words = _managedSakinahList(
       widget.controller,
       widget.path,
       'dhikr',
-      [sakinahWords[widget.path]],
+      sakinahDhikr[widget.path],
     );
-    return [
-      _sPanel(
-        context,
-        Column(
-          children: [
-            LayoutBuilder(
-              builder: (context, limits) => SizedBox(
-                width: math.min(320, limits.maxWidth),
-                height: math.min(320, limits.maxWidth),
-                child: CustomPaint(
-                  painter: _BreathingRing(
-                    p.dark,
-                    session.progress,
-                    reduced ? 1 : .65 + expansion * .35,
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          paused
-                              ? context.sakinahLabel('متوقف مؤقتًا')
-                              : preparing
-                              ? context.sakinahLabel('استعد بهدوء')
-                              : [
-                                  context.sakinahLabel('شهيق'),
-                                  context.sakinahLabel('حبس'),
-                                  context.sakinahLabel('زفير'),
-                                  context.sakinahLabel('حبس'),
-                                ][phase.phase.index],
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: paused ? 18 : 26,
-                            fontWeight: FontWeight.bold,
-                            color: p.heading,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Icon(
-                          paused ? Icons.pause : Icons.air,
-                          size: 36,
-                          color: const Color(0xFF2A8C82),
-                        ),
-                        Text(
-                          preparing
-                              ? '${session.preparationSeconds}'
-                              : '${phase.seconds}',
-                          style: TextStyle(fontSize: 20, color: p.muted),
-                        ),
-                        const SizedBox(height: 8),
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(
-                            '${(session.remainingSeconds ~/ 60).toString().padLeft(2, '0')}:${(session.remainingSeconds % 60).toString().padLeft(2, '0')}',
-                            style: TextStyle(
-                              fontSize: 25,
-                              fontWeight: FontWeight.bold,
-                              color: p.heading,
-                            ),
-                          ),
-                        ),
-                      ],
+    final visible =
+        !preparing && phase.phase == BreathingPhase.exhale && words.isNotEmpty;
+    final word = visible ? words[session.cycles % words.length] : '';
+    final wordStyle = TextStyle(
+      fontFamily: 'AmiriQuran',
+      color: p.heading,
+      fontSize: 24,
+      height: 1.9,
+    );
+    final label = paused
+        ? context.sakinahLabel('متوقف مؤقتًا')
+        : preparing
+        ? context.sakinahLabel('استعد بهدوء')
+        : [
+            context.sakinahLabel('شهيق'),
+            context.sakinahLabel('أمسك'),
+            context.sakinahLabel('زفير'),
+            context.sakinahLabel('أمسك'),
+          ][phase.phase.index];
+    return Scaffold(
+      backgroundColor: p.background,
+      body: GestureDetector(
+        key: const ValueKey('breathing-tap-surface'),
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: _togglePause,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const ValueKey('breathing-exit'),
+                      tooltip: context.sakinahLabel('إنهاء الجلسة'),
+                      onPressed: _end,
+                      icon: const Icon(Icons.close),
+                      color: p.heading,
                     ),
-                  ),
+                    Expanded(
+                      child: Text(
+                        context.sakinahLabel(
+                          _managedSakinahText(
+                            widget.controller,
+                            widget.path,
+                            'name',
+                            sakinahNames[widget.path],
+                          ),
+                        ),
+                        style: TextStyle(
+                          color: p.heading,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('breathing-haptic'),
+                      tooltip: _hapticEnabled
+                          ? context.sakinahLabel('إيقاف اهتزاز الجلسة')
+                          : context.sakinahLabel('تشغيل اهتزاز الجلسة'),
+                      isSelected: _hapticEnabled,
+                      onPressed: () =>
+                          setState(() => _hapticEnabled = !_hapticEnabled),
+                      icon: const Icon(Icons.vibration),
+                      color: p.muted,
+                      selectedIcon: Icon(Icons.vibration, color: p.tealHeading),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              context.tr(
-                'sakinah.cycles',
-                args: {'count': _sNumber(context, session.cycles)},
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              managedWords.isEmpty
-                  ? ''
-                  : managedWords[session.cycles % managedWords.length],
-              style: TextStyle(
-                fontFamily: 'AmiriQuran',
-                color: p.tealHeading,
-                fontSize: 25,
-              ),
-            ),
-            const SizedBox(height: 16),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final controls = [
-                  FilledButton.icon(
-                    key: const ValueKey('breathing-pause'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF2A8C82),
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 60),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, limits) {
+                    // Reserve the tallest dhikr at the user's font scale, including
+                    // while hidden, so switching phases never moves the circle.
+                    var wordHeight =
+                        MediaQuery.textScalerOf(context).scale(24) * 3.8;
+                    for (final text in words) {
+                      final painter = TextPainter(
+                        text: TextSpan(text: text, style: wordStyle),
+                        textDirection: TextDirection.rtl,
+                        textScaler: MediaQuery.textScalerOf(context),
+                      )..layout(maxWidth: math.max(1, limits.maxWidth - 48));
+                      wordHeight = math.max(wordHeight, painter.height);
+                      painter.dispose();
+                    }
+                    final diameter = math.min(220.0, limits.maxWidth - 64);
+                    final minHeight = diameter + wordHeight + 220;
+                    return SingleChildScrollView(
+                      child: SizedBox(
+                        height: math.max(limits.maxHeight, minHeight),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  label,
+                                  key: const ValueKey('breathing-phase'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.tealHeading,
+                                  ),
+                                ),
+                              ),
+                              SizedBox.square(
+                                dimension: diameter,
+                                key: const ValueKey('breathing-circle'),
+                                child: Center(
+                                  child: SizedBox.square(
+                                    key: const ValueKey('breathing-disc'),
+                                    dimension:
+                                        diameter *
+                                        (reduced ? .85 : .45 + expansion * .55),
+                                    child: RepaintBoundary(
+                                      child: CustomPaint(
+                                        painter: _BreathingCircle(p.dark, 1),
+                                        child: preparing
+                                            ? Center(
+                                                child: Text(
+                                                  '${session.preparationSeconds}',
+                                                  style: TextStyle(
+                                                    color: p.tealHeading,
+                                                    fontSize: 22,
+                                                  ),
+                                                ),
+                                              )
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                key: const ValueKey('breathing-dhikr-slot'),
+                                height: wordHeight,
+                                child: Center(
+                                  child: AnimatedSwitcher(
+                                    duration: reduced
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 350),
+                                    child: word.isEmpty
+                                        ? const SizedBox(
+                                            key: ValueKey('silent-phase'),
+                                          )
+                                        : Text(
+                                            word,
+                                            key: ValueKey(word),
+                                            textAlign: TextAlign.center,
+                                            style: wordStyle,
+                                          ),
+                                  ),
+                                ),
+                              ),
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton.icon(
+                                    key: const ValueKey('breathing-pause'),
+                                    onPressed: _togglePause,
+                                    icon: Icon(
+                                      paused
+                                          ? Icons.play_arrow_rounded
+                                          : Icons.pause_rounded,
+                                      size: 20,
+                                    ),
+                                    label: Text(
+                                      paused
+                                          ? context.sakinahLabel('متابعة')
+                                          : context.sakinahLabel('إيقاف مؤقت'),
+                                    ),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: p.tealHeading,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: Text(
+                                      '${(session.remainingSeconds ~/ 60).toString().padLeft(2, '0')}:${(session.remainingSeconds % 60).toString().padLeft(2, '0')}',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: p.muted,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    context.tr(
+                                      'sakinah.cycles',
+                                      args: {
+                                        'count': _sNumber(
+                                          context,
+                                          session.cycles,
+                                        ),
+                                      },
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: p.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                    onPressed: paused ? session.resume : session.pause,
-                    icon: Icon(paused ? Icons.play_arrow : Icons.pause),
-                    label: Text(
-                      paused
-                          ? context.sakinahLabel('متابعة')
-                          : context.sakinahLabel('إيقاف مؤقت'),
-                    ),
-                  ),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFC7A45A),
-                      foregroundColor: const Color(0xFF102A43),
-                      minimumSize: const Size(0, 60),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    onPressed: _end,
-                    icon: const Icon(Icons.stop_outlined),
-                    label: Text(context.sakinahLabel('إنهاء الجلسة')),
-                  ),
-                ];
-                if (constraints.maxWidth < 310 ||
-                    MediaQuery.textScalerOf(context).scale(1) > 1.15) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      controls[0],
-                      const SizedBox(height: 10),
-                      controls[1],
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: controls[0]),
-                    const SizedBox(width: 10),
-                    Expanded(child: controls[1]),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-            FilterChip(
-              key: const ValueKey('breathing-haptic'),
-              avatar: const Icon(Icons.vibration),
-              label: Text(context.sakinahLabel('اهتزاز الجلسة')),
-              selected: _hapticEnabled,
-              onSelected: (v) => setState(() => _hapticEnabled = v),
-            ),
-          ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      Text(
-        context.sakinahLabel(
-          'عند انتقال التطبيق للخلفية تتوقف الجلسة حتى تختار المتابعة.',
-        ),
-      ),
-    ];
+    );
   }
 
   List<Widget> _closing(BuildContext context) {
@@ -409,41 +480,40 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
         ),
         tinted: true,
       ),
-      if (widget.controller.managedContent != null)
-        _sPanel(
-          context,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _managedSakinahText(
-                  widget.controller,
-                  widget.path,
-                  'closing_dua',
-                  '',
-                ),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'AmiriQuran',
-                  fontSize: 24,
-                  height: 1.9,
-                  color: p.tealHeading,
-                ),
+      _sPanel(
+        context,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _managedSakinahText(
+                widget.controller,
+                widget.path,
+                'closing_dua',
+                sakinahClosingDuas[widget.path],
               ),
-              const SizedBox(height: 12),
-              Text(
-                _managedSakinahText(
-                  widget.controller,
-                  widget.path,
-                  'closing_source',
-                  '',
-                ),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: p.muted, fontSize: 11, height: 1.7),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'AmiriQuran',
+                fontSize: 24,
+                height: 1.9,
+                color: p.tealHeading,
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _managedSakinahText(
+                widget.controller,
+                widget.path,
+                'closing_source',
+                sakinahClosingSources[widget.path],
+              ),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: p.muted, fontSize: 11, height: 1.7),
+            ),
+          ],
         ),
+      ),
       for (final key in _managedSakinahList(
         widget.controller,
         widget.path,
@@ -508,44 +578,31 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
   }
 }
 
-class _BreathingRing extends CustomPainter {
-  const _BreathingRing(this.dark, this.progress, this.expansion);
+class _BreathingCircle extends CustomPainter {
+  const _BreathingCircle(this.dark, this.expansion);
   final bool dark;
-  final double progress, expansion;
+  final double expansion;
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero),
-        radius = size.shortestSide / 2 - 10;
-    final ornament = Paint()
-      ..color = const Color(0xFFC7A45A).withValues(alpha: dark ? .1 : .12)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (var i = 0; i < 12; i++) {
-      final angle = i * math.pi / 6;
-      final point =
-          center + Offset(math.cos(angle), math.sin(angle)) * radius * .42;
-      canvas.drawCircle(point, radius * .3 * expansion, ornament);
-    }
-    final stroke = Paint()
-      ..color = dark ? const Color(0xFF263F4C) : const Color(0xFFEFEBE3)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 9;
-    canvas.drawCircle(center, radius, stroke);
-    stroke
-      ..color = const Color(0xFF2A8C82)
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      2 * math.pi * progress,
-      false,
-      stroke,
+    final radius = (size.shortestSide / 2 - 2) * expansion;
+    final center = size.center(Offset.zero);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = const Color(0xFF2A8C82).withValues(alpha: dark ? .22 : .12),
+    );
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = const Color(0xFF2A8C82).withValues(alpha: dark ? .65 : .5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
     );
   }
 
   @override
-  bool shouldRepaint(_BreathingRing old) =>
-      old.progress != progress ||
-      old.expansion != expansion ||
-      old.dark != dark;
+  bool shouldRepaint(_BreathingCircle old) =>
+      old.expansion != expansion || old.dark != dark;
 }

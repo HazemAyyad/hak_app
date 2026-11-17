@@ -16,6 +16,7 @@ import 'package:haq_app/features/religious_activity/data/activity_store.dart';
 import 'package:haq_app/features/religious_content/data/religious_catalog.dart';
 import 'package:haq_app/features/religious_content/data/religious_controller.dart';
 import 'package:haq_app/features/sakinah/presentation/sakinah_page.dart';
+import 'package:haq_app/features/sakinah/data/sakinah_content.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/visual_audit.dart';
@@ -209,12 +210,12 @@ void main() {
       expect(find.text('استعد بهدوء'), findsOneWidget);
       final vibration = find.byKey(const ValueKey('breathing-haptic'));
       await tapVisible(tester, vibration);
-      expect(tester.widget<FilterChip>(vibration).selected, true);
+      expect(tester.widget<IconButton>(vibration).isSelected, true);
       await tapVisible(tester, vibration);
-      expect(tester.widget<FilterChip>(vibration).selected, false);
+      expect(tester.widget<IconButton>(vibration).isSelected, false);
       now = const Duration(seconds: 7);
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('حبس'), findsOneWidget);
+      expect(find.text('أمسك'), findsOneWidget);
       await capture(tester, 'hold-reduced');
       await tapVisible(tester, find.byKey(const ValueKey('breathing-pause')));
       expect(find.text('متوقف مؤقتًا'), findsOneWidget);
@@ -263,7 +264,7 @@ void main() {
       await settle(tester);
       now += const Duration(seconds: 5);
       await settle(tester);
-      await tapVisible(tester, find.text('إنهاء الجلسة'));
+      await tapVisible(tester, find.byKey(const ValueKey('breathing-exit')));
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -305,6 +306,188 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  for (final dark in [false, true]) {
+    testWidgets(
+      'dhikr rotates on exhale without moving the circle, ${dark ? 'dark' : 'light'}',
+      (tester) async {
+        await pump(tester, dark: dark);
+        await setup(tester, 'سكينة');
+        await start(tester);
+        final circle = find.byKey(const ValueKey('breathing-circle'));
+        final slot = find.byKey(const ValueKey('breathing-dhikr-slot'));
+        now = const Duration(seconds: 4);
+        await settle(tester);
+        expect(find.text(sakinahDhikr[0][0]), findsNothing);
+        final circlePosition = tester.getTopLeft(circle);
+        final slotSize = tester.getSize(slot);
+        now = const Duration(seconds: 15);
+        await settle(tester);
+        expect(find.text(sakinahDhikr[0][0]), findsOneWidget);
+        expect(tester.getTopLeft(circle), circlePosition);
+        expect(tester.getSize(slot), slotSize);
+        await capture(tester, 'dhikr-first-${dark ? 'dark' : 'light'}');
+        await tapVisible(tester, find.byKey(const ValueKey('breathing-pause')));
+        now += const Duration(hours: 1);
+        await settle(tester);
+        expect(find.text(sakinahDhikr[0][0]), findsOneWidget);
+        await tapVisible(tester, find.byKey(const ValueKey('breathing-pause')));
+        now += const Duration(seconds: 19);
+        await settle(tester);
+        expect(find.text(sakinahDhikr[0][1]), findsOneWidget);
+        expect(tester.getTopLeft(circle), circlePosition);
+        expect(tester.getSize(slot), slotSize);
+        await capture(tester, 'dhikr-second-${dark ? 'dark' : 'light'}');
+        now += const Duration(seconds: 19);
+        await settle(tester);
+        expect(find.text(sakinahDhikr[0][2]), findsOneWidget);
+        now += const Duration(seconds: 10);
+        await settle(tester);
+        expect(find.text('اكتملت الجلسة'), findsOneWidget);
+        expect(find.text(sakinahClosingDuas[0]), findsOneWidget);
+        await capture(tester, 'sakinah-closing-${dark ? 'dark' : 'light'}');
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+  testWidgets('calm has no breath dhikr even during exhale', (tester) async {
+    await pump(tester, reduced: true);
+    await setup(tester, 'طمأنينة');
+    await start(tester);
+    now = const Duration(seconds: 15);
+    await settle(tester);
+    expect(find.text('زفير'), findsOneWidget);
+    for (final words in sakinahDhikr) {
+      for (final word in words) {
+        expect(find.text(word), findsNothing);
+      }
+    }
+    await capture(tester, 'silent-calm');
+    now = const Duration(seconds: 63);
+    await settle(tester);
+    expect(find.text(sakinahClosingDuas[1]), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'circle grows on inhale, holds, shrinks on exhale and freezes on pause',
+    (tester) async {
+      await pump(tester);
+      await setup(tester, 'شكر');
+      await capture(tester, 'gratitude-setup');
+      final info = find.byKey(const ValueKey('breathing-info-0'));
+      final radio = find.widgetWithText(RadioListTile<int>, 'تنفّس الاسترخاء');
+      expect(
+        (tester.getCenter(info).dy - tester.getCenter(radio).dy).abs(),
+        lessThan(2),
+      );
+      await start(tester);
+      final disc = find.byKey(const ValueKey('breathing-disc'));
+      Future<double> at(int seconds) async {
+        now = Duration(seconds: seconds);
+        await settle(tester);
+        return tester.getSize(disc).width;
+      }
+
+      final small = await at(3);
+      final middle = await at(5);
+      final full = await at(7);
+      expect(middle, greaterThan(small));
+      expect(full, greaterThan(middle));
+      expect(full / small, greaterThan(2));
+      expect(await at(10), full);
+      expect(await at(14), full);
+      final exhale = await at(18);
+      expect(exhale, lessThan(full));
+      await capture(tester, 'circle-exhale');
+      await tapVisible(tester, find.byKey(const ValueKey('breathing-pause')));
+      expect(await at(40), exhale);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'screen taps toggle pause once while controls and scrolling stay independent',
+    (tester) async {
+      await pump(tester);
+      await setup(tester, 'شكر');
+      await start(tester);
+      // Empty top-bar space also participates, including during preparation.
+      await tester.tapAt(const Offset(160, 28));
+      await settle(tester);
+      expect(find.text('متوقف مؤقتًا'), findsOneWidget);
+      now = const Duration(seconds: 100);
+      await settle(tester);
+      expect(find.text('01:00'), findsOneWidget);
+      await tester.tapAt(const Offset(160, 28));
+      await settle(tester);
+      expect(find.text('استعد بهدوء'), findsOneWidget);
+      now += const Duration(seconds: 15);
+      await settle(tester);
+      expect(find.text('زفير'), findsOneWidget);
+      final disc = find.byKey(const ValueKey('breathing-disc'));
+      final size = tester.getSize(disc);
+      await tester.tap(find.byKey(const ValueKey('breathing-circle')));
+      await settle(tester);
+      expect(find.text('متوقف مؤقتًا'), findsOneWidget);
+      now += const Duration(minutes: 2);
+      await settle(tester);
+      expect(tester.getSize(disc), size);
+      await tester.tap(find.byKey(const ValueKey('breathing-haptic')));
+      await settle(tester);
+      expect(find.text('متوقف مؤقتًا'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const ValueKey('breathing-haptic')))
+            .isSelected,
+        true,
+      );
+      await tapVisible(tester, find.byKey(const ValueKey('breathing-pause')));
+      expect(find.text('زفير'), findsOneWidget);
+      // Tap on the dhikr itself pauses; tapping empty space resumes.
+      await tester.tap(find.text(sakinahDhikr[2][0]));
+      await settle(tester);
+      expect(find.text('متوقف مؤقتًا'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 350));
+      await settle(tester);
+      expect(find.text('زفير'), findsOneWidget);
+      tester.view.physicalSize = const Size(320, 480);
+      await settle(tester);
+      await tester.drag(
+        find.byKey(const ValueKey('breathing-dhikr-slot')),
+        const Offset(0, -100),
+      );
+      await settle(tester);
+      expect(find.text('متوقف مؤقتًا'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('breathing-exit')));
+      await settle(tester);
+      expect(find.text('إنهاء الجلسة مبكرًا؟'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'short enlarged session stays readable and reduced motion keeps circle still',
+    (tester) async {
+      await pump(tester, reduced: true);
+      await setup(tester, 'سكينة');
+      await start(tester);
+      tester.view.physicalSize = const Size(320, 640);
+      now = const Duration(seconds: 15);
+      await settle(tester);
+      final disc = find.byKey(const ValueKey('breathing-disc'));
+      final discSize = tester.getSize(disc);
+      now += const Duration(seconds: 2);
+      await settle(tester);
+      expect(tester.getSize(disc), discSize);
+      expect(find.text(sakinahDhikr[0][0]), findsOneWidget);
+      await capture(tester, 'short-reduced');
+      await tapVisible(tester, find.byKey(const ValueKey('breathing-pause')));
+      expect(find.text('متوقف مؤقتًا'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'account change closes running session and dialog without recording into new scope',
     (tester) async {
@@ -332,7 +515,7 @@ void main() {
     (tester) async {
       await pump(tester, dark: true);
       await setup(tester, 'سكينة');
-      await tapVisible(tester, find.text('عن النمط').first);
+      await tapVisible(tester, find.byKey(const ValueKey('breathing-info-0')));
       expect(
         find.textContaining('تتجاوز الجلسة أي مرحلة مدتها صفر'),
         findsOneWidget,

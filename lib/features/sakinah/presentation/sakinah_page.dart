@@ -2,12 +2,10 @@ import '../../../app_loading.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
+import 'package:flutter/scheduler.dart';
 import '../../../app_appearance.dart';
-import '../../../navigation/more_page.dart';
 import '../../quran/data/quran_sync.dart' show operationId;
 import '../../religious_activity/data/activity_controller.dart';
 import '../../religious_activity/data/activity_models.dart';
@@ -124,26 +122,9 @@ class _SakinahPageState extends State<SakinahPage> {
                     _sPanel(
                       context,
                       ListTile(
+                        dense: true,
+                        minVerticalPadding: 6,
                         contentPadding: EdgeInsets.zero,
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.asset(
-                            [
-                              'assets/navigation/sakinah.png',
-                              'assets/navigation/mood-rest.png',
-                              'assets/navigation/mood-happy.png',
-                              'assets/navigation/more_header.png',
-                              'assets/navigation/header-moods.png',
-                            ][i],
-                            width: 68,
-                            height: 68,
-                            fit: BoxFit.cover,
-                            alignment: i == 0
-                                ? Alignment.bottomLeft
-                                : Alignment.centerLeft,
-                            excludeFromSemantics: true,
-                          ),
-                        ),
                         title: Text(
                           context.sakinahLabel(
                             _managedSakinahText(
@@ -165,7 +146,7 @@ class _SakinahPageState extends State<SakinahPage> {
                               widget.controller,
                               i,
                               'tagline',
-                              'اختر النمط والمدة ثم ابدأ',
+                              sakinahTaglines[i],
                             ),
                           ),
                           style: TextStyle(
@@ -232,34 +213,35 @@ class _SakinahLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppPalette.of(context).background,
+    appBar: AppBar(
+      backgroundColor: AppPalette.of(context).background,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      leading: IconButton(
+        tooltip: context.sakinahLabel('رجوع'),
+        onPressed: onBack ?? () => Navigator.maybePop(context),
+        icon: const Icon(Icons.arrow_back),
+      ),
+      title: Text(
+        context.sakinahLabel(title),
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      ),
+    ),
     body: ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
-        Stack(
-          children: [
-            DirectoryHeader(
-              title: title,
-              subtitle: subtitle,
-              imageAsset: 'assets/navigation/sakinah.png',
-              maxTitleLines: 2,
-            ),
-            Positioned(
-              top: 14,
-              left: 16,
-              child: IconButton.filledTonal(
-                tooltip: context.sakinahLabel('رجوع'),
-                onPressed: onBack ?? () => Navigator.maybePop(context),
-                icon: const Icon(Icons.arrow_forward),
+        if (subtitle.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Text(
+              context.sakinahLabel(subtitle),
+              style: TextStyle(
+                color: AppPalette.of(context).muted,
+                fontSize: 13,
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        for (final child in children)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: child,
           ),
-        const SizedBox(height: 24),
+        ...children,
       ],
     ),
   );
@@ -274,7 +256,7 @@ Widget _sPanel(
   final p = AppPalette.of(context);
   return Container(
     margin: const EdgeInsets.only(bottom: 12),
-    padding: EdgeInsets.all(compact ? 12 : 18),
+    padding: EdgeInsets.all(compact ? 8 : 18),
     decoration: BoxDecoration(
       color: tinted ? p.paleTeal : p.surface,
       borderRadius: BorderRadius.circular(22),
@@ -318,12 +300,14 @@ class _SakinahSetupState extends State<_SakinahSetup> {
   void initState() {
     super.initState();
     try {
-      final data = jsonDecode(
-        widget.controller.quran.preferences!.getString(
-              'sakinah.settings.${widget.scope}',
-            ) ??
-            '{}',
-      ) as Map;
+      final data =
+          jsonDecode(
+                widget.controller.quran.preferences!.getString(
+                      'sakinah.settings.${widget.scope}',
+                    ) ??
+                    '{}',
+              )
+              as Map;
       final pattern = data['pattern'] as int? ?? 0,
           minutes = data['minutes'] as int? ?? 1;
       final custom = List<int>.from(data['custom'] as List? ?? [4, 0, 4, 0]);
@@ -411,35 +395,62 @@ class _SakinahSetupState extends State<_SakinahSetup> {
         widget.controller,
         widget.path,
         'tagline',
-        'اختر إيقاعك وخذ لحظة هادئة',
+        sakinahTaglines[widget.path],
       ),
     ),
     children: [
-      RadioGroup<int>(
-        groupValue: _pattern,
-        onChanged: (v) => setState(() => _pattern = v!),
-        child: Column(
-          children: [
-            for (var i = 0; i < names.length; i++)
-              _sPanel(
-                context,
-                Column(
+      Text(
+        context.sakinahLabel('إيقاع التنفّس'),
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: AppPalette.of(context).heading,
+        ),
+      ),
+      const SizedBox(height: 8),
+      _sPanel(
+        context,
+        RadioGroup<int>(
+          groupValue: _pattern,
+          onChanged: (v) => setState(() => _pattern = v!),
+          child: Column(
+            children: [
+              for (var i = 0; i < names.length; i++) ...[
+                Row(
                   children: [
-                    RadioListTile<int>(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(context.sakinahLabel(names[i])),
-                      subtitle: Text(
-                        i == 0
-                            ? context.sakinahLabel('4 / 7 / 8 / 0 ثوانٍ')
-                            : i == 1
-                            ? context.sakinahLabel('4 / 4 / 4 / 4 ثوانٍ')
-                            : i == 2
-                            ? context.sakinahLabel('5 / 0 / 5 / 0 ثوانٍ')
-                            : context.sakinahLabel('عدّل مدة كل مرحلة'),
+                    Expanded(
+                      child: RadioListTile<int>(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          context.sakinahLabel(names[i]),
+                          style: const TextStyle(fontSize: 14),
+                        ),
+                        subtitle: Text(
+                          i == 0
+                              ? context.sakinahLabel('شهيق 4 · حبس 7 · زفير 8')
+                              : i == 1
+                              ? context.sakinahLabel('4 ثوانٍ لكل مرحلة')
+                              : i == 2
+                              ? context.sakinahLabel('شهيق 5 · زفير 5')
+                              : context.sakinahLabel('اختر مدة كل مرحلة'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppPalette.of(context).muted,
+                          ),
+                        ),
+                        value: i,
                       ),
-                      value: i,
                     ),
-                    TextButton.icon(
+                    IconButton(
+                      key: ValueKey('breathing-info-$i'),
+                      tooltip: context.tr(
+                        'sakinah.patternInfo',
+                        args: {'name': context.sakinahLabel(names[i])},
+                      ),
+                      icon: const Icon(Icons.info_outline, size: 20),
+                      color: AppPalette.of(context).muted,
                       onPressed: () => showDialog<void>(
                         context: context,
                         useRootNavigator: false,
@@ -458,54 +469,56 @@ class _SakinahSetupState extends State<_SakinahSetup> {
                           ],
                         ),
                       ),
-                      icon: const Icon(Icons.info_outline),
-                      label: Text(context.sakinahLabel('عن النمط')),
                     ),
-                    if (i == 3 && _pattern == 3) ...[
-                      for (var step = 0; step < 4; step++)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                [
-                                  context.sakinahLabel('الشهيق'),
-                                  context.sakinahLabel('حبس بعد الشهيق'),
-                                  context.sakinahLabel('الزفير'),
-                                  context.sakinahLabel('حبس بعد الزفير'),
-                                ][step],
-                              ),
-                            ),
-                            IconButton(
-                              key: ValueKey('breath-minus-$step'),
-                              tooltip: context.tr(
-                                'sakinah.reduceStep',
-                                args: {'number': _sNumber(context, step + 1)},
-                              ),
-                              onPressed: _custom[step] <= (step.isEven ? 1 : 0)
-                                  ? null
-                                  : () => setState(() => _custom[step]--),
-                              icon: const Icon(Icons.remove_circle_outline),
-                            ),
-                            Text('${_custom[step]}'),
-                            IconButton(
-                              key: ValueKey('breath-plus-$step'),
-                              tooltip: context.tr(
-                                'sakinah.increaseStep',
-                                args: {'number': _sNumber(context, step + 1)},
-                              ),
-                              onPressed: _custom[step] >= 20
-                                  ? null
-                                  : () => setState(() => _custom[step]++),
-                              icon: const Icon(Icons.add_circle_outline),
-                            ),
-                          ],
-                        ),
-                    ],
                   ],
                 ),
-              ),
-          ],
+                if (i < names.length - 1)
+                  Divider(height: 1, color: AppPalette.of(context).border),
+              ],
+              if (_pattern == 3) ...[
+                for (var step = 0; step < 4; step++)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          [
+                            context.sakinahLabel('الشهيق'),
+                            context.sakinahLabel('حبس بعد الشهيق'),
+                            context.sakinahLabel('الزفير'),
+                            context.sakinahLabel('حبس بعد الزفير'),
+                          ][step],
+                        ),
+                      ),
+                      IconButton(
+                        key: ValueKey('breath-minus-$step'),
+                        tooltip: context.tr(
+                          'sakinah.reduceStep',
+                          args: {'number': _sNumber(context, step + 1)},
+                        ),
+                        onPressed: _custom[step] <= (step.isEven ? 1 : 0)
+                            ? null
+                            : () => setState(() => _custom[step]--),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      Text('${_custom[step]}'),
+                      IconButton(
+                        key: ValueKey('breath-plus-$step'),
+                        tooltip: context.tr(
+                          'sakinah.increaseStep',
+                          args: {'number': _sNumber(context, step + 1)},
+                        ),
+                        onPressed: _custom[step] >= 20
+                            ? null
+                            : () => setState(() => _custom[step]++),
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
+              ],
+            ],
+          ),
         ),
+        compact: true,
       ),
       _sPanel(
         context,
@@ -514,7 +527,7 @@ class _SakinahSetupState extends State<_SakinahSetup> {
           children: [
             Text(
               context.sakinahLabel('مدة الجلسة'),
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
             ),
             Wrap(
               spacing: 8,
@@ -528,30 +541,58 @@ class _SakinahSetupState extends State<_SakinahSetup> {
               ],
             ),
             SwitchListTile(
+              dense: true,
+              visualDensity: VisualDensity.compact,
               contentPadding: EdgeInsets.zero,
-              title: Text(context.sakinahLabel('تقليل الحركة')),
+              title: Text(
+                context.sakinahLabel('تقليل الحركة'),
+                style: TextStyle(fontSize: 13),
+              ),
+              subtitle: Text(
+                context.sakinahLabel('يثبّت الدائرة ويوقف التلاشي'),
+                style: TextStyle(fontSize: 11),
+              ),
               value: _reduced,
               onChanged: (v) => setState(() => _reduced = v),
             ),
             SwitchListTile(
+              dense: true,
+              visualDensity: VisualDensity.compact,
               contentPadding: EdgeInsets.zero,
-              title: Text(context.sakinahLabel('اهتزاز عند تغير المرحلة')),
+              title: Text(
+                context.sakinahLabel('اهتزاز عند تغير المرحلة'),
+                style: TextStyle(fontSize: 13),
+              ),
               value: _haptic,
               onChanged: (v) => setState(() => _haptic = v),
             ),
             SwitchListTile(
+              dense: true,
+              visualDensity: VisualDensity.compact,
               contentPadding: EdgeInsets.zero,
-              title: Text(context.sakinahLabel('حفظ مدة الجلسة في سجلي')),
+              title: Text(
+                context.sakinahLabel('حفظ مدة الجلسة في سجلي'),
+                style: TextStyle(fontSize: 13),
+              ),
               value: _record,
               onChanged: (v) => setState(() => _record = v),
             ),
-            Text(
-              context.sakinahLabel(
-                'التمهيد ثلاث ثوانٍ خارج مدة الجلسة. عند مغادرة الشاشة أو انتقال التطبيق للخلفية تتوقف الجلسة، والمتابعة باختيارك. الذكر اختياري دون عدد مرتبط بالتنفّس.',
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                context.sakinahLabel(
+                  'الذكر اختياري، والتقدّم يتوقف عند مغادرة الجلسة.',
+                ),
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.6,
+                  color: AppPalette.of(context).muted,
+                ),
               ),
             ),
           ],
         ),
+        compact: true,
       ),
       if (_error != null) Text(context.sakinahLabel(_error!)),
       FilledButton.icon(
