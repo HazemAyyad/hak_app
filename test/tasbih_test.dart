@@ -18,6 +18,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class FakeSpeech implements TasbihSpeech {
   void Function(String, bool)? result;
   void Function(bool, String?)? status;
+  void Function(String)? segment;
+  void Function()? speechActivity;
   String? failure;
   Object? owner;
   Completer<void>? gate;
@@ -27,11 +29,15 @@ class FakeSpeech implements TasbihSpeech {
     Object value, {
     required void Function(String, bool) onResult,
     required void Function(bool, String?) onStatus,
+    void Function(String)? onSegment,
+    void Function()? onSpeech,
   }) async {
     starts++;
     owner = value;
     result = onResult;
     status = onStatus;
+    segment = onSegment;
+    speechActivity = onSpeech;
     if (gate != null) await gate!.future;
     if (failure == null && owner == value) onStatus(true, null);
     return failure;

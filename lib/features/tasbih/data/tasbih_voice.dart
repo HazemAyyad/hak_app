@@ -9,6 +9,8 @@ abstract interface class TasbihSpeech {
     Object owner, {
     required void Function(String, bool) onResult,
     required void Function(bool, String?) onStatus,
+    void Function(String)? onSegment,
+    VoidCallback? onSpeech,
   });
   Future<void> cancel(Object owner);
 }
@@ -38,11 +40,26 @@ class DeviceTasbihSpeech implements TasbihSpeech {
   StreamSubscription<dynamic>? _continuousSubscription;
   bool _nativeRunning = false;
   Completer<bool>? _nativeReady;
+
+  Future<void> idleReminder() async {
+    if (_nativeRunning) {
+      try {
+        await _continuous.invokeMethod<void>('remind');
+        return;
+      } on PlatformException {
+        // Use the system alert where the native tone is unavailable.
+      }
+    }
+    await SystemSound.play(SystemSoundType.alert);
+  }
+
   @override
   Future<String?> start(
     Object owner, {
     required void Function(String, bool) onResult,
     required void Function(bool, String?) onStatus,
+    void Function(String)? onSegment,
+    VoidCallback? onSpeech,
   }) async {
     final generation = ++_generation;
     _owner = owner;
@@ -135,7 +152,14 @@ class DeviceTasbihSpeech implements TasbihSpeech {
                   if (!connected.isCompleted) connected.complete();
                 } else if (event['type'] == 'result' &&
                     event['text'] is String) {
-                  onResult(event['text'] as String, false);
+                  final words = event['text'] as String;
+                  if (event['segmentEnded'] == true && onSegment != null) {
+                    onSegment(words);
+                  } else {
+                    onResult(words, false);
+                  }
+                } else if (event['type'] == 'speech') {
+                  onSpeech?.call();
                 } else if (event['type'] == 'listening') {
                   if (!listening.isCompleted) listening.complete(true);
                   onStatus(true, null);
@@ -246,6 +270,7 @@ class TasbihVoice extends ChangeNotifier {
   final TasbihSpeech speech;
   Object? _lease;
   Timer? _restart;
+  Timer? _silenceTimer;
   bool _continuous = false;
   bool get requested => _continuous && _lease != null;
   bool active = false, starting = false, _disposed = false;
@@ -261,12 +286,22 @@ class TasbihVoice extends ChangeNotifier {
     String phrase,
     Future<void> Function(int) submit, {
     bool continuous = false,
-  }) => _listen(phrase, (amount, _) => submit(amount), continuous: continuous);
+    VoidCallback? onMismatch,
+    VoidCallback? onSilence,
+  }) => _listen(
+    phrase,
+    (amount, _) => submit(amount),
+    continuous: continuous,
+    onMismatch: onMismatch,
+    onSilence: onSilence,
+  );
 
   Future<void> _listen(
     String phrase,
     Future<void> Function(int, bool Function()) submit, {
     bool continuous = false,
+    VoidCallback? onMismatch,
+    VoidCallback? onSilence,
   }) async {
     await stop();
     if (_disposed) return;
@@ -274,6 +309,23 @@ class TasbihVoice extends ChangeNotifier {
     _lease = lease;
     _continuous = continuous;
     bool current() => !_disposed && _lease == lease;
+    var reminded = false;
+    void trackSilence({bool speechDetected = false}) {
+      if (onSilence == null || !current()) return;
+      if (speechDetected) {
+        reminded = false;
+        _silenceTimer?.cancel();
+        _silenceTimer = null;
+      }
+      if (reminded || _silenceTimer != null) return;
+      _silenceTimer = Timer(const Duration(minutes: 1), () {
+        _silenceTimer = null;
+        if (!current() || (!requested && !active)) return;
+        reminded = true;
+        onSilence();
+      });
+    }
+
     var cycleNumber = 0;
     late Future<void> Function() cycle;
     void restart(Duration delay) {
@@ -295,11 +347,100 @@ class TasbihVoice extends ChangeNotifier {
       var delivered = false;
       var counted = 0;
       var totalCounted = 0;
+      var finalizedMatches = 0;
+      var lastSegment = '';
+      var lastSpoken = '';
       var emptyBoundary = false;
       Future<void> counts = Future.value();
       final expected = normalizeTasbihSpeech(phrase).split(' ');
+      void handleResult(
+        String words,
+        bool finalResult, {
+        bool segmentEnded = false,
+      }) {
+        if (!sameCycle() || delivered) return;
+        if (finalResult) delivered = true;
+        final normalized = normalizeTasbihSpeech(words);
+        if (normalized.isNotEmpty && normalized != lastSpoken) {
+          trackSilence(speechDetected: true);
+        }
+        lastSpoken = normalized;
+        final spoken = normalized.split(' ');
+        // Some Android engines restart interim text for each utterance and
+        // return only the last utterance as final. An empty boundary followed
+        // by a fresh, incomplete prefix identifies that next utterance.
+        if (normalized.isEmpty && counted > 0 && !finalResult) {
+          emptyBoundary = true;
+        } else if (normalized.isNotEmpty &&
+            emptyBoundary &&
+            !finalResult &&
+            spoken.length < expected.length &&
+            listEquals(spoken, expected.take(spoken.length).toList())) {
+          counted = 0;
+          emptyBoundary = false;
+        }
+        var matches = 0;
+        for (var i = 0; i <= spoken.length - expected.length;) {
+          if (listEquals(spoken.sublist(i, i + expected.length), expected)) {
+            matches++;
+            i += expected.length;
+          } else {
+            i++;
+          }
+        }
+        // Results are cumulative within this recognition session. Reserve each
+        // newly completed occurrence before scheduling persistence.
+        final target = matches;
+        final delta = target > counted ? target - counted : 0;
+        if (target > counted) counted = target;
+        totalCounted += delta;
+        if (segmentEnded &&
+            normalized.isNotEmpty &&
+            normalized != lastSegment) {
+          final segment =
+              (lastSegment.isNotEmpty && normalized.startsWith('$lastSegment ')
+                      ? normalized.substring(lastSegment.length + 1)
+                      : normalized)
+                  .split(' ');
+          final incomplete =
+              segment.length < expected.length &&
+              listEquals(segment, expected.take(segment.length).toList());
+          if (matches <= finalizedMatches && !incomplete) onMismatch?.call();
+          finalizedMatches = matches;
+          lastSegment = normalized;
+        } else if (finalResult && normalized.isNotEmpty && totalCounted == 0) {
+          onMismatch?.call();
+        }
+        counts = counts
+            .then((_) async {
+              if (delta > 0 && current()) await submit(delta, current);
+            })
+            .catchError((Object _) {
+              if (!_disposed && _lease == lease) {
+                message = 'تعذّر حفظ العدّ؛ جرّب مجددًا';
+                notifyListeners();
+              }
+            });
+        if (finalResult) {
+          if (!continuous) unawaited(speech.cancel(lease));
+          message = continuous
+              ? null
+              : totalCounted == 0
+              ? 'لم أتعرف على الذكر المختار؛ اضغط الميكروفون للمحاولة'
+              : 'تم التعرف على الذكر؛ اضغط الميكروفون للاستماع مجددًا';
+          active = false;
+          restart(const Duration(milliseconds: 350));
+        }
+        notifyListeners();
+      }
+
       final error = await speech.start(
         lease,
+        onResult: handleResult,
+        onSegment: (words) => handleResult(words, false, segmentEnded: true),
+        onSpeech: () {
+          if (sameCycle()) trackSilence(speechDetected: true);
+        },
         onStatus: (value, error) {
           if (!sameCycle()) return;
           active = value;
@@ -309,6 +450,8 @@ class TasbihVoice extends ChangeNotifier {
             _continuous = false;
             _restart?.cancel();
             _restart = null;
+            _silenceTimer?.cancel();
+            _silenceTimer = null;
             starting = false;
             unawaited(speech.cancel(lease));
             notifyListeners();
@@ -316,63 +459,9 @@ class TasbihVoice extends ChangeNotifier {
           }
           if (value) {
             starting = false;
+            trackSilence();
           } else if (!starting && !delivered) {
             restart(Duration(milliseconds: error == null ? 350 : 2000));
-          }
-          notifyListeners();
-        },
-        onResult: (words, finalResult) {
-          if (!sameCycle() || delivered) return;
-          if (finalResult) delivered = true;
-          final normalized = normalizeTasbihSpeech(words);
-          final spoken = normalized.split(' ');
-          // Some Android engines restart interim text for each utterance and
-          // return only the last utterance as final. An empty boundary followed
-          // by a fresh, incomplete prefix identifies that next utterance.
-          if (normalized.isEmpty && counted > 0 && !finalResult) {
-            emptyBoundary = true;
-          } else if (normalized.isNotEmpty &&
-              emptyBoundary &&
-              !finalResult &&
-              spoken.length < expected.length &&
-              listEquals(spoken, expected.take(spoken.length).toList())) {
-            counted = 0;
-            emptyBoundary = false;
-          }
-          var matches = 0;
-          for (var i = 0; i <= spoken.length - expected.length;) {
-            if (listEquals(spoken.sublist(i, i + expected.length), expected)) {
-              matches++;
-              i += expected.length;
-            } else {
-              i++;
-            }
-          }
-          // Results are cumulative within this recognition session. Reserve each
-          // newly completed occurrence before scheduling persistence.
-          final target = matches;
-          final delta = target > counted ? target - counted : 0;
-          if (target > counted) counted = target;
-          totalCounted += delta;
-          counts = counts
-              .then((_) async {
-                if (delta > 0 && current()) await submit(delta, current);
-              })
-              .catchError((Object _) {
-                if (!_disposed && _lease == lease) {
-                  message = 'تعذّر حفظ العدّ؛ جرّب مجددًا';
-                  notifyListeners();
-                }
-              });
-          if (finalResult) {
-            if (!continuous) unawaited(speech.cancel(lease));
-            message = continuous
-                ? null
-                : totalCounted == 0
-                ? 'لم أتعرف على الذكر المختار؛ اضغط الميكروفون للمحاولة'
-                : 'تم التعرف على الذكر؛ اضغط الميكروفون للاستماع مجددًا';
-            active = false;
-            restart(const Duration(milliseconds: 350));
           }
           notifyListeners();
         },
@@ -382,6 +471,8 @@ class TasbihVoice extends ChangeNotifier {
       message = error ?? message;
       if (error != null) {
         _continuous = false;
+        _silenceTimer?.cancel();
+        _silenceTimer = null;
         await speech.cancel(lease);
       } else if (!active) {
         restart(const Duration(milliseconds: 350));
@@ -392,6 +483,8 @@ class TasbihVoice extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _silenceTimer?.cancel();
+    _silenceTimer = null;
     _restart?.cancel();
     _restart = null;
     _continuous = false;

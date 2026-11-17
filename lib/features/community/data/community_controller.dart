@@ -11,6 +11,9 @@ import '../../settings/data/app_settings.dart';
 
 enum CommunitySection { circles, prayers, messages, stories }
 
+double circleProgress(Map<String, dynamic> row) =>
+    ((row['total'] as int) / (row['goal'] as int)).clamp(0.0, 1.0);
+
 String communityScope(QuranController quran) => quran.account.profile == null
     ? 'guest'
     : 'account.${quran.account.profile!['id']}';
@@ -208,6 +211,7 @@ class CommunityController extends ChangeNotifier {
     bool more = false,
     bool mine = false,
     bool savedOnly = false,
+    bool quiet = false,
     String? filter,
   }) async {
     if (loading && more) return;
@@ -221,7 +225,7 @@ class CommunityController extends ChangeNotifier {
     final generation = _generation;
     loading = true;
     error = null;
-    _emit();
+    if (!quiet) _emit();
     try {
       final cap = await request('GET', '/capabilities', private: false);
       if (version != _loadVersion) return;
@@ -253,6 +257,7 @@ class CommunityController extends ChangeNotifier {
           query: {
             'limit': 20,
             if (more && next != null) 'cursor': next,
+            if (section == CommunitySection.circles) 'sort': 'progress',
             if (section == CommunitySection.prayers) 'mine': mine ? 1 : 0,
             if (!private)
               'channel': section == CommunitySection.messages
@@ -269,9 +274,20 @@ class CommunityController extends ChangeNotifier {
       if (!more) items.clear();
       final ids = items.map((e) => e['id']).toSet();
       items.addAll(page.items.where((e) => ids.add(e['id'])));
+      if (section == CommunitySection.circles) {
+        items.sort((a, b) {
+          final progress = circleProgress(b).compareTo(circleProgress(a));
+          return progress != 0
+              ? progress
+              : (b['id'] as int).compareTo(a['id'] as int);
+        });
+      }
       next = page.next;
     } catch (e) {
-      if (generation == _generation && version == _loadVersion && !disposed) {
+      if (!quiet &&
+          generation == _generation &&
+          version == _loadVersion &&
+          !disposed) {
         error = message(e);
       }
     } finally {

@@ -150,13 +150,26 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
 
   void _startPolling() {
     _poll?.cancel();
-    if (widget.section == CommunitySection.messages) {
-      _poll = Timer.periodic(const Duration(minutes: 1), (_) {
-        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-          unawaited(refresh());
-        }
-      });
+    final section = widget.section;
+    if (section != CommunitySection.messages &&
+        section != CommunitySection.circles) {
+      return;
     }
+    final interval = section == CommunitySection.circles
+        ? const Duration(seconds: 10)
+        : const Duration(minutes: 1);
+    _poll = Timer.periodic(interval, (_) {
+      if (!mounted || c.loading || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (section == CommunitySection.circles) {
+        if (c.signedIn && c.items.length <= 20) {
+          unawaited(c.load(section, quiet: true));
+        }
+      } else {
+        unawaited(refresh());
+      }
+    });
   }
 
   void _read() {
@@ -708,15 +721,21 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
 }
 
 class _CommunityCard extends StatelessWidget {
-  const _CommunityCard({required this.child, this.onTap, this.borderColor});
+  const _CommunityCard({
+    required this.child,
+    this.onTap,
+    this.borderColor,
+    this.background,
+  });
   final Widget child;
   final VoidCallback? onTap;
   final Color? borderColor;
+  final Color? background;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Material(
-      color: p.surface,
+      color: background ?? p.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
         side: BorderSide(
@@ -770,6 +789,12 @@ class _CircleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final progress = circleProgress(row);
+    final percent = ((row['total'] as int) * 100 ~/ (row['goal'] as int)).clamp(
+      0,
+      100,
+    );
+    final online = row['online'];
     return _CommunityCard(
       onTap: onTap,
       child: Row(
@@ -797,27 +822,48 @@ class _CircleCard extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                Text(
-                  context.tr(
-                    'community.circleSummary',
-                    args: {
-                      'participants': communityNumber(
-                        context,
-                        row['participants'] as num,
-                      ),
-                      'total': communityNumber(context, row['total'] as num),
-                      'goal': communityNumber(context, row['goal'] as num),
-                    },
+                const SizedBox(height: 4),
+                if (online is int)
+                  Text(
+                    context.tr(
+                      'community.online',
+                      args: {'count': communityNumber(context, online)},
+                    ),
+                    style: TextStyle(color: p.muted, fontSize: 12),
                   ),
-                  style: TextStyle(color: p.muted, fontSize: 12),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      context.tr(
+                        'community.circleCountProgress',
+                        args: {
+                          'total': communityNumber(
+                            context,
+                            row['total'] as num,
+                          ),
+                          'goal': communityNumber(context, row['goal'] as num),
+                        },
+                      ),
+                      style: TextStyle(color: p.muted, fontSize: 12),
+                    ),
+                    Text(
+                      LocalizationScope.maybeOf(
+                            context,
+                          )?.formats.percent(percent / 100) ??
+                          '$percent%',
+                      style: TextStyle(
+                        color: p.tealHeading,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
-                LinearProgressIndicator(
-                  value: ((row['total'] as num) / (row['goal'] as num))
-                      .clamp(0, 1)
-                      .toDouble(),
-                  color: p.tealHeading,
-                ),
+                LinearProgressIndicator(value: progress, color: p.tealHeading),
               ],
             ),
           ),
@@ -908,6 +954,8 @@ class _CircleReaderState extends State<_CircleReader>
   Map<String, dynamic>? _lastReceipt;
   Timer? _presenceTimer;
   Timer? _circleUpdates;
+  Timer? _voiceFeedbackTimer;
+  bool? _voiceFeedback;
   bool _pollingCircle = false;
   final _presenceSession = operationId();
   Future<void> _presenceLane = Future.value();
@@ -969,6 +1017,7 @@ class _CircleReaderState extends State<_CircleReader>
   void dispose() {
     _presenceTimer?.cancel();
     _circleUpdates?.cancel();
+    _voiceFeedbackTimer?.cancel();
     unawaited(_presence(false));
     WidgetsBinding.instance.removeObserver(this);
     c.removeListener(_countsChanged);
@@ -1024,6 +1073,8 @@ class _CircleReaderState extends State<_CircleReader>
 
   Future<void> _toggleVoice() async {
     if (_voice.requested || _voice.active || _voice.starting) {
+      _voiceFeedbackTimer?.cancel();
+      setState(() => _voiceFeedback = null);
       await _voice.stop();
       return;
     }
@@ -1054,7 +1105,26 @@ class _CircleReaderState extends State<_CircleReader>
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
-      await _voice.startBatch(phrase, _submitCount, continuous: true);
+      await _voice.startBatch(
+        phrase,
+        (amount) async {
+          if (await _submitCount(amount) && mounted && _listening) {
+            _showVoiceFeedback(true);
+            unawaited(HapticFeedback.mediumImpact());
+          }
+        },
+        continuous: true,
+        onMismatch: () => _showVoiceFeedback(false),
+        onSilence: () {
+          if (!mounted || !_foreground || !_sameAccount) return;
+          final speech = widget.speech ?? DeviceTasbihSpeech.shared;
+          unawaited(
+            speech is DeviceTasbihSpeech
+                ? speech.idleReminder()
+                : SystemSound.play(SystemSoundType.alert),
+          );
+        },
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1070,13 +1140,22 @@ class _CircleReaderState extends State<_CircleReader>
     }
   }
 
-  Future<void> _submitCount(int amount) async {
+  void _showVoiceFeedback(bool accepted) {
+    if (!mounted || !_foreground || !_sameAccount || !_listening) return;
+    _voiceFeedbackTimer?.cancel();
+    setState(() => _voiceFeedback = accepted);
+    _voiceFeedbackTimer = Timer(const Duration(milliseconds: 950), () {
+      if (mounted) setState(() => _voiceFeedback = null);
+    });
+  }
+
+  Future<bool> _submitCount(int amount) async {
     if (!mounted ||
         !_foreground ||
         ModalRoute.of(context)?.isCurrent != true ||
         !_sameAccount ||
         _remaining <= 0) {
-      return;
+      return false;
     }
     try {
       await c.enqueueCount(
@@ -1084,8 +1163,10 @@ class _CircleReaderState extends State<_CircleReader>
         amount: amount.clamp(1, _remaining),
         mine: row['mine'] as int,
       );
+      return true;
     } catch (e) {
       if (mounted && _sameAccount) setState(() => error = c.message(e));
+      return false;
     }
   }
 
@@ -1153,6 +1234,12 @@ class _CircleReaderState extends State<_CircleReader>
       final goal = row['goal'] as int;
       final title = row['title'] as String;
       final voicePhrase = _voicePhrase;
+      final feedback = _voiceFeedback;
+      final feedbackColor = switch (feedback) {
+        true => const Color(0xFF166534),
+        false => const Color(0xFFB42318),
+        null => null,
+      };
       final countAvailable = _sameAccount && !refreshing && _remaining > 0;
       String countLabel(String key, num value) =>
           context.tr(key, args: {'count': communityNumber(context, value)});
@@ -1258,7 +1345,8 @@ class _CircleReaderState extends State<_CircleReader>
                   ),
                 ),
                 child: _CommunityCard(
-                  borderColor: p.tealHeading,
+                  borderColor: feedbackColor ?? p.tealHeading,
+                  background: feedbackColor,
                   onTap: countAvailable ? () => _submitCount(1) : null,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1271,7 +1359,9 @@ class _CircleReaderState extends State<_CircleReader>
                           content['text'] as String,
                         ),
                         style: TextStyle(
-                          color: p.heading,
+                          color: feedbackColor == null
+                              ? p.heading
+                              : Colors.white,
                           fontSize: 24,
                           height: 1.85,
                           fontWeight: FontWeight.w600,
@@ -1281,15 +1371,26 @@ class _CircleReaderState extends State<_CircleReader>
                       Text(
                         content['source'] as String,
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: p.muted),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: feedbackColor == null ? p.muted : Colors.white,
+                        ),
                       ),
                       if (countAvailable) ...[
                         const SizedBox(height: 16),
                         Text(
-                          context.tasbihLabel('اضغط للذكر'),
+                          feedback == null
+                              ? context.tasbihLabel('اضغط للذكر')
+                              : context.tr(
+                                  feedback
+                                      ? 'community.voiceCounted'
+                                      : 'community.voiceMismatch',
+                                ),
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: p.tealHeading,
+                            color: feedbackColor == null
+                                ? p.tealHeading
+                                : Colors.white,
                             fontWeight: FontWeight.w700,
                           ),
                         ),

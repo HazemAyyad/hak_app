@@ -513,6 +513,79 @@ void main() {
     );
   }
   testWidgets(
+    'circle voice flashes the pad, vibrates on acceptance and alerts once per silence',
+    (tester) async {
+      final speech = FakeSpeech();
+      final platform =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final feedback = <String>[];
+      platform.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method != 'SystemSound.play' ||
+            call.arguments == SystemSoundType.alert.toString()) {
+          feedback.add(call.method);
+        }
+        return null;
+      });
+      addTearDown(
+        () => platform.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      cloud.circles[0] = {
+        ...circleFixture(),
+        'voice_phrase': 'لا حول ولا قوة إلا بالله',
+      };
+      await mount(tester, CommunitySection.circles, speech: speech);
+      await tap(tester, 'حلقة اختبار');
+      await tester.tap(find.byTooltip('العدّ بالصوت'));
+      await pump(tester);
+
+      Color? padColor() => tester
+          .widget<Material>(
+            find
+                .descendant(
+                  of: find.byKey(const ValueKey('circle-touch-pad')),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .color;
+      speech.result!('لا حول', false);
+      await tester.pump();
+      expect(find.text('الذكر غير مطابق'), findsNothing);
+      speech.segment!('لا حول');
+      await tester.pump();
+      expect(find.text('الذكر غير مطابق'), findsNothing);
+      speech.segment!('كلام مختلف');
+      await tester.pump();
+      expect(padColor(), const Color(0xFFB42318));
+      expect(find.text('مساهمتك 0'), findsOneWidget);
+      speech.segment!('كلام مختلف لا حول ولا قوه الا بالله');
+      await pump(tester);
+      expect(padColor(), const Color(0xFF166534));
+      expect(find.text('مساهمتك 1'), findsOneWidget);
+      expect(
+        feedback.where((method) => method == 'HapticFeedback.vibrate'),
+        hasLength(1),
+      );
+
+      await tester.pump(const Duration(minutes: 1));
+      await pump(tester);
+      await tester.pump(const Duration(minutes: 1));
+      expect(
+        feedback.where((method) => method == 'SystemSound.play'),
+        hasLength(1),
+      );
+      speech.speechActivity!();
+      await tester.pump(const Duration(minutes: 1));
+      expect(
+        feedback.where((method) => method == 'SystemSound.play'),
+        hasLength(2),
+      );
+      await tester.tap(find.byTooltip('إيقاف الاستماع'));
+      await pump(tester);
+      await unmount(tester);
+    },
+  );
+  testWidgets(
     'private compose closes on logout and cannot submit into guest scope',
     (tester) async {
       await mount(tester, CommunitySection.prayers);

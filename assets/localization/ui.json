@@ -13780,9 +13780,24 @@
     "tr": "Katkınız: {count}"
   },
   "community.goal": {
-    "ar": "هدف الحلقة {count} • هدف جماعي تنظيمي",
-    "en": "Circle goal: {count} · A shared organizational target",
-    "tr": "Çevre hedefi: {count} · Paylaşılan bir organizasyonel hedef"
+    "ar": "هدف الحلقة {count}",
+    "en": "Circle goal: {count}",
+    "tr": "Çevre hedefi: {count}"
+  },
+  "community.circleCountProgress": {
+    "ar": "{total} من {goal}",
+    "en": "{total} of {goal}",
+    "tr": "{total} / {goal}"
+  },
+  "community.voiceCounted": {
+    "ar": "تم العدّ",
+    "en": "Counted",
+    "tr": "Sayıldı"
+  },
+  "community.voiceMismatch": {
+    "ar": "الذكر غير مطابق",
+    "en": "Phrase didn’t match",
+    "tr": "Zikir eşleşmedi"
   },
   "community.participantCount.zero": {
     "ar": "{count} مشاركين",

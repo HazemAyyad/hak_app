@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -52,6 +54,16 @@ class HaqContinuousSpeech(
                     }
                 }
                 "stop" -> { stop(); result.success(null) }
+                "remind" -> {
+                    if (active) {
+                        try {
+                            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 40)
+                            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+                            main.postDelayed({ tone.release() }, 200)
+                        } catch (_: RuntimeException) {}
+                    }
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -93,14 +105,16 @@ class HaqContinuousSpeech(
             stop()
         }
         fun words(results: Bundle?): String = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim() ?: ""
-        fun publish(text: String) {
-            if (current()) sink?.success(mapOf("type" to "result", "text" to text))
+        fun publish(text: String, segmentEnded: Boolean = false) {
+            if (current()) sink?.success(mapOf("type" to "result", "text" to text, "segmentEnded" to segmentEnded))
         }
         engine.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 if (current()) sink?.success(mapOf("type" to "listening"))
             }
-            override fun onBeginningOfSpeech() {}
+            override fun onBeginningOfSpeech() {
+                if (current()) sink?.success(mapOf("type" to "speech"))
+            }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
@@ -115,7 +129,7 @@ class HaqContinuousSpeech(
                 if (segment.isNotBlank()) {
                     if (completed.isNotEmpty()) completed.append(' ')
                     completed.append(segment)
-                    publish(completed.toString())
+                    publish(completed.toString(), segmentEnded = true)
                 }
             }
             override fun onResults(results: Bundle?) {
