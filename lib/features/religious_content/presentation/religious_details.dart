@@ -129,7 +129,7 @@ class _ReligiousDetailsPageState extends State<_ReligiousDetailsPage> {
                           ?.interfaceTitle(context) ??
                       '',
             breadcrumb: quran
-                ? 'الأدعية والمحتوى الديني  ‹  ${item.categories.first == 'quran-duas' ? 'الأدعية القرآنية' : 'الرقية الشرعية'}'
+                ? 'المزيد  ‹  ${item.categories.first == 'quran-duas' ? 'الأدعية القرآنية' : 'الرقية الشرعية'}'
                 : item.categories.contains('nawawi')
                 ? 'الأربعون النووية  ‹  الحديث ${item.number}'
                 : null,

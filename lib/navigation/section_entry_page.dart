@@ -51,7 +51,7 @@ class FeaturePreparationPage extends StatelessWidget {
                       'خدمة تحديد اتجاه القبلة لم تتوفر بعد. لن نعرض اتجاهًا قبل تحديد موقعك والتحقق منه.',
                     )
                   : context.homeLabel(
-                      'نعمل على تجهيز هذه الخدمة. يمكنك الآن الاستفادة من القرآن والأدعية والمحتوى الديني.',
+                      'نعمل على تجهيز هذه الخدمة. يمكنك الآن الاستفادة من القرآن والأذكار والخدمات المتاحة في المزيد.',
                     ),
               textAlign: TextAlign.center,
               style: TextStyle(color: palette.muted, height: 1.8),
