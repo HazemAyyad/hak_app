@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../../core/device/haq_vibration.dart';
 import 'package:flutter/scheduler.dart';
 import '../../../app_appearance.dart';
 import '../../quran/data/quran_sync.dart' show operationId;

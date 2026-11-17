@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haq_app/core/device/haq_vibration.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/features/community/data/community_controller.dart';
@@ -519,6 +520,13 @@ void main() {
       final platform =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final feedback = <String>[];
+      platform.setMockMethodCallHandler(HaqVibration.channel, (call) async {
+        feedback.add('vibration.${call.method}');
+        return null;
+      });
+      addTearDown(
+        () => platform.setMockMethodCallHandler(HaqVibration.channel, null),
+      );
       platform.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method != 'SystemSound.play' ||
             call.arguments == SystemSoundType.alert.toString()) {
@@ -563,9 +571,10 @@ void main() {
       expect(padColor(), const Color(0xFF166534));
       expect(find.text('مساهمتك 1'), findsOneWidget);
       expect(
-        feedback.where((method) => method == 'HapticFeedback.vibrate'),
+        feedback.where((method) => method == 'vibration.pulse'),
         hasLength(1),
       );
+      expect(feedback, isNot(contains('HapticFeedback.vibrate')));
 
       await tester.pump(const Duration(minutes: 1));
       await pump(tester);

@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haq_app/core/device/haq_vibration.dart';
 import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
@@ -179,6 +180,71 @@ void main() {
       visualPath('build/sakinah-preview/$name.png'),
     );
   }
+
+  testWidgets(
+    'direct breathing vibration follows phases and stops on toggle, pause, background and exit',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(HaqVibration.channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(HaqVibration.channel, null),
+      );
+      await pump(tester);
+      await setup(tester, 'طمأنينة');
+      await start(tester);
+      final toggle = find.byKey(const ValueKey('breathing-haptic'));
+      await tapVisible(tester, toggle);
+      expect(calls, isEmpty); // Preparation has no breathing vibration.
+
+      now = const Duration(seconds: 3);
+      await settle(tester);
+      expect(calls.last.method, 'breathing');
+      expect(calls.last.arguments, {'phase': 'inhale', 'milliseconds': 4000});
+      final count = calls.length;
+      await settle(tester);
+      expect(calls, hasLength(count)); // Repaints do not restart the waveform.
+      now = const Duration(seconds: 7);
+      await settle(tester);
+      expect(calls.last.arguments, {'phase': 'hold', 'milliseconds': 7000});
+      now = const Duration(seconds: 14);
+      await settle(tester);
+      expect(calls.last.arguments, {'phase': 'exhale', 'milliseconds': 8000});
+
+      await tapVisible(tester, toggle);
+      expect(calls.last.method, 'cancel');
+      final disabledCount = calls.length;
+      now = const Duration(seconds: 16);
+      await settle(tester);
+      expect(calls, hasLength(disabledCount));
+      await tapVisible(tester, toggle);
+      expect(calls.last.arguments, {'phase': 'exhale', 'milliseconds': 6000});
+      final pause = find.byKey(const ValueKey('breathing-pause'));
+      await tapVisible(tester, pause);
+      expect(calls.last.method, 'cancel');
+      now += const Duration(seconds: 30);
+      await tapVisible(tester, pause);
+      expect(calls.last.arguments, {'phase': 'exhale', 'milliseconds': 6000});
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await settle(tester);
+      expect(calls.last.method, 'cancel');
+      final backgroundCount = calls.length;
+      now += const Duration(minutes: 2);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(calls, hasLength(backgroundCount));
+      await tapVisible(tester, pause);
+      expect(calls.last.method, 'breathing');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(calls.last.method, 'cancel');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final dark in [false, true]) {
     testWidgets(

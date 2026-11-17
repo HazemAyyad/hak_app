@@ -291,7 +291,7 @@ class _MoodReadingPageState extends State<_MoodReadingPage> {
         c.available &&
         c.remaining(item.id) < before &&
         c.settings.hapticEvery) {
-      unawaited(HapticFeedback.selectionClick());
+      unawaited(HaqVibration.light());
     }
   }
 

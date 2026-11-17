@@ -20,10 +20,13 @@ class MainActivity : AudioServiceActivity() {
     private var adhkarControls: MethodChannel? = null
     private var countWithVolumeKeys = false
     private var continuousSpeech: HaqContinuousSpeech? = null
+    private var vibration: HaqVibration? = null
     private var pendingImage: ByteArray? = null
     private var pendingImageResult: MethodChannel.Result? = null
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        vibration = HaqVibration(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
+            "com.haqfoundation.haq_app/vibration"))
         continuousSpeech = HaqContinuousSpeech(this,
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/continuous_speech"),
             EventChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/continuous_speech_events"))
@@ -110,11 +113,13 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onResume() {
         super.onResume()
+        vibration?.setForeground(true)
         NextPrayerStore.request(this, refreshStaleSchedule = true)
         WidgetStore.request(this, refreshStaleSchedule = true)
     }
 
     override fun onPause() {
+        vibration?.setForeground(false)
         prayerDevice?.stopHeading()
         countWithVolumeKeys = false
         super.onPause()
@@ -138,6 +143,7 @@ class MainActivity : AudioServiceActivity() {
         if (requestCode == HaqReminders.NOTIFICATION_PERMISSION) reminders?.notificationPermissionResult()
     }
     override fun onDestroy() {
+        vibration?.dispose()
         continuousSpeech?.dispose()
         reminders?.dispose()
         nextPrayer?.dispose()

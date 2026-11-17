@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haq_app/core/device/haq_vibration.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
@@ -433,6 +434,13 @@ void main() {
       final platform =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final sounds = <MethodCall>[];
+      platform.setMockMethodCallHandler(HaqVibration.channel, (call) async {
+        sounds.add(call);
+        return null;
+      });
+      addTearDown(
+        () => platform.setMockMethodCallHandler(HaqVibration.channel, null),
+      );
       platform.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'HapticFeedback.vibrate' ||
             call.arguments == SystemSoundType.alert.toString()) {
@@ -468,9 +476,10 @@ void main() {
       expect(phraseColor(), const Color(0xFF166534));
       expect([counter.total, counter.rounds, counter.current], [3, 1, 1]);
       expect(find.text('اكتملت الجولة 1'), findsOneWidget);
+      expect(sounds.where((call) => call.method == 'pulse'), hasLength(3));
       expect(
         sounds.where((call) => call.method == 'HapticFeedback.vibrate'),
-        hasLength(3),
+        isEmpty,
       );
 
       await tester.pump(const Duration(minutes: 1));

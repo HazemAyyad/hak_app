@@ -79,13 +79,31 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
     } else if (!_ticker.isActive) {
       _ticker.start();
     }
-    if (session.status == BreathingStatus.running &&
-        _foreground &&
-        _hapticEnabled &&
-        session.current.phase != _lastPhase) {
-      unawaited(HapticFeedback.selectionClick());
+    if (session.status != BreathingStatus.running ||
+        !_foreground ||
+        !_hapticEnabled) {
+      if (_lastPhase != null) unawaited(HaqVibration.cancel());
+      _lastPhase = null;
+    } else if (session.current.phase != _lastPhase) {
+      final current = session.current;
+      _lastPhase = current.phase;
+      final remaining = Duration(
+        milliseconds: math.min(
+          session.remaining.inMilliseconds,
+          (widget.pattern.seconds[current.phase.index] *
+                  1000 *
+                  (1 - current.fraction))
+              .round(),
+        ),
+      );
+      unawaited(
+        HaqVibration.breathing(switch (current.phase) {
+          BreathingPhase.inhale => HaqVibrationPhase.inhale,
+          BreathingPhase.exhale => HaqVibrationPhase.exhale,
+          _ => HaqVibrationPhase.hold,
+        }, remaining),
+      );
     }
-    _lastPhase = session.current.phase;
     if (session.finished) {
       _ticker.stop();
       if (!_saving && !_saved && _error == null) unawaited(_save());
@@ -168,6 +186,7 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
 
   @override
   void dispose() {
+    if (_lastPhase != null) unawaited(HaqVibration.cancel());
     _ticker.dispose();
     widget.routes.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
@@ -285,8 +304,10 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
                           ? context.sakinahLabel('إيقاف اهتزاز الجلسة')
                           : context.sakinahLabel('تشغيل اهتزاز الجلسة'),
                       isSelected: _hapticEnabled,
-                      onPressed: () =>
-                          setState(() => _hapticEnabled = !_hapticEnabled),
+                      onPressed: () {
+                        _hapticEnabled = !_hapticEnabled;
+                        _changed();
+                      },
                       icon: const Icon(Icons.vibration),
                       color: p.muted,
                       selectedIcon: Icon(Icons.vibration, color: p.tealHeading),

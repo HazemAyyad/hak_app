@@ -2,6 +2,7 @@ import '../../../app_loading.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/device/haq_vibration.dart';
 import '../../sharing/share_card.dart';
 import '../../../app_appearance.dart';
 import '../../../app_refresh.dart';
@@ -1127,7 +1128,7 @@ class _CircleReaderState extends State<_CircleReader>
         (amount) async {
           if (await _submitCount(amount) && mounted && _listening) {
             _showVoiceFeedback(true);
-            unawaited(HapticFeedback.mediumImpact());
+            unawaited(HaqVibration.medium());
           }
         },
         continuous: true,

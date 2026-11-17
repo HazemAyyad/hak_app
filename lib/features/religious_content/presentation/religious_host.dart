@@ -4,6 +4,7 @@ import '../../../core/localization/ui_text.dart';
 import 'religious_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/device/haq_vibration.dart';
 import '../../sharing/share_card.dart';
 import '../../../app_appearance.dart';
 import '../../../navigation/more_page.dart';

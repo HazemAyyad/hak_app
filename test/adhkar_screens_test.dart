@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haq_app/core/device/haq_vibration.dart';
 import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/app_loading.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
@@ -531,6 +532,15 @@ void main() {
   testWidgets(
     'text taps count immediately, long press selects, and tap advances after zero',
     (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final vibration = <MethodCall>[];
+      messenger.setMockMethodCallHandler(HaqVibration.channel, (call) async {
+        vibration.add(call);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(HaqVibration.channel, null),
+      );
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final id = await fixture();
@@ -556,6 +566,7 @@ void main() {
             .isNotEmpty,
       );
       await tester.longPress(text);
+      expect(vibration, isEmpty); // Per-press feedback is disabled by default.
       await tester.pumpAndSettle();
       expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
       expect(
@@ -589,6 +600,9 @@ void main() {
       );
       await tester.tap(text);
       await until(tester, () => find.text('ذكر ثان').evaluate().isNotEmpty);
+      expect(vibration, hasLength(1));
+      expect(vibration.single.method, 'pulse');
+      expect(vibration.single.arguments, {'strong': true});
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;

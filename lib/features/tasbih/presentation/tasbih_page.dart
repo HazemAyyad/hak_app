@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/device/haq_vibration.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/locale_formats.dart';
@@ -688,11 +689,7 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
     });
     if (fromVoice) _showVoiceFeedback(true);
     if (_settings.haptic) {
-      unawaited(
-        fromVoice
-            ? HapticFeedback.mediumImpact()
-            : HapticFeedback.selectionClick(),
-      );
+      unawaited(fromVoice ? HaqVibration.medium() : HaqVibration.light());
     }
     if (_settings.countSound || _settings.goalSound && completed) {
       unawaited(SystemSound.play(SystemSoundType.click));
