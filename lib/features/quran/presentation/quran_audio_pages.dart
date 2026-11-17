@@ -113,7 +113,6 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
                 child: QuranHeader(
                   title: context.quranLabel('القرآن المسموع'),
                   subtitle: context.quranLabel('استمع إلى تلاوات متنوعة وخشوع'),
-                  height: 145,
                   onBack: () => Navigator.pop(context),
                 ),
               ),

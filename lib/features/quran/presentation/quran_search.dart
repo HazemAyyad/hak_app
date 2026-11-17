@@ -385,8 +385,6 @@ class _QuranSearchPageState extends State<QuranSearchPage> {
           child: QuranHeader(
             title: 'البحث في القرآن الكريم',
             subtitle: 'ابحث في آيات القرآن الكريم',
-            dark: true,
-            height: 164,
             onBack: () => Navigator.pop(context),
           ),
         ),

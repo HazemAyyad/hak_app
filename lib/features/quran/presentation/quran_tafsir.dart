@@ -286,7 +286,6 @@ class _QuranExplanationState extends State<QuranExplanation> {
             repo.surah(verse.surah),
             verse.ayah,
           ),
-          height: 150,
           onBack: () => Navigator.pop(context),
           actions: [
             QCircleButton(

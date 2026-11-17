@@ -105,46 +105,79 @@ class QuranHeader extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
-    this.dark = false,
-    this.height = 150,
     this.onBack,
     this.actions = const [],
-    this.center = false,
-  });
+  }) : _illustrated = false;
+
+  const QuranHeader.home({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    this.actions = const [],
+  }) : onBack = null,
+       _illustrated = true;
+
   final String title, subtitle;
-  final bool dark, center;
-  final double height;
+  final bool _illustrated;
   final VoidCallback? onBack;
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height:
-        height +
-        (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 1) * 70,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        Image.asset(
-          'assets/quran/header_${center
-              ? 'home'
-              : dark
-              ? 'dark'
-              : 'light'}.png',
-          fit: BoxFit.cover,
-        ),
-        if (center)
-          Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color(0x00FFFFFF),
-                  Color(0x66FFFFFF),
-                  Color(0x00FFFFFF),
+  Widget build(BuildContext context) {
+    if (_illustrated) return _homeHeader(context);
+    final palette = AppPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        children: [
+          if (onBack != null)
+            IconButton(
+              tooltip: context.quranLabel('رجوع'),
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back),
+            ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 4, end: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.quranLabel(title),
+                    style: qText(context, size: 20, weight: FontWeight.w800),
+                  ),
+                  Text(
+                    context.quranLabel(subtitle),
+                    style: qText(context, size: 12, color: palette.muted),
+                  ),
                 ],
               ),
             ),
           ),
+          ...actions,
+        ],
+      ),
+    );
+  }
+
+  Widget _homeHeader(BuildContext context) => SizedBox(
+    height:
+        182 + (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 1) * 70,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset(
+          'assets/quran/header_home.png',
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0x00FFFFFF), Color(0x66FFFFFF), Color(0x00FFFFFF)],
+            ),
+          ),
+        ),
         Positioned(
           left: 18,
           right: 18,
@@ -155,46 +188,31 @@ class QuranHeader extends StatelessWidget {
                 TextDirection.rtl,
             child: Row(
               children: [
-                if (onBack != null)
-                  QCircleButton(
-                    icon: Icons.arrow_back_ios_new,
-                    label: 'رجوع',
-                    onTap: onBack,
-                  ),
                 const Spacer(),
-                ...actions.expand((w) => [w, const SizedBox(width: 8)]),
+                for (final action in actions) ...[
+                  action,
+                  const SizedBox(width: 8),
+                ],
               ],
             ),
           ),
         ),
         Positioned(
-          right: center ? 30 : 25,
-          left: center
-              ? 30
-              : title.length > 24
-              ? 90
-              : 135,
-          top: center ? 32 : null,
-          bottom: center ? null : 21,
+          left: 30,
+          right: 30,
+          top: 32,
           child: Column(
-            crossAxisAlignment: center
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
             children: [
               Text(
                 context.quranLabel(title),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                textAlign: center ? TextAlign.center : TextAlign.start,
+                textAlign: TextAlign.center,
                 style: qText(
                   context,
-                  size: center
-                      ? 24
-                      : title.length > 24
-                      ? 18
-                      : 20,
+                  size: 24,
                   weight: FontWeight.w800,
-                  color: dark ? Colors.white : qNavy,
+                  color: qNavy,
                 ),
               ),
               const SizedBox(height: 3),
@@ -202,12 +220,8 @@ class QuranHeader extends StatelessWidget {
                 context.quranLabel(subtitle),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                textAlign: center ? TextAlign.center : TextAlign.start,
-                style: qText(
-                  context,
-                  size: 12,
-                  color: dark ? Colors.white : const Color(0xFF607C91),
-                ),
+                textAlign: TextAlign.center,
+                style: qText(context, size: 12, color: const Color(0xFF607C91)),
               ),
             ],
           ),

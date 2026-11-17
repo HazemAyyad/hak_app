@@ -967,8 +967,6 @@ class QuranDownloadDetail extends StatelessWidget {
           subtitle: context.quranLabel(
             'تحميل تلاوات القراء للاستماع دون إنترنت',
           ),
-          height: 160,
-          dark: true,
           onBack: () => Navigator.pop(context),
         ),
         Padding(
@@ -1131,8 +1129,6 @@ class _QuranStoragePageState extends State<QuranStoragePage> {
               subtitle: context.quranLabel(
                 'إدارة التلاوات المحمّلة وتحرير المساحة عند الحاجة',
               ),
-              height: 164,
-              dark: true,
               onBack: () => Navigator.pop(context),
             ),
           ),

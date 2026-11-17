@@ -15,6 +15,7 @@ import 'package:haq_app/features/quran/data/quran_downloads.dart';
 import 'package:haq_app/features/quran/data/quran_page_downloads.dart';
 import 'package:haq_app/features/quran/data/quran_audio_models.dart';
 import 'package:haq_app/features/quran/presentation/quran_host.dart';
+import 'package:haq_app/features/quran/presentation/quran_search.dart';
 import 'package:haq_app/features/quran/presentation/quran_audio_pages.dart';
 import 'package:haq_app/features/quran/presentation/quran_download_pages.dart';
 import 'package:haq_app/features/quran/presentation/quran_tafsir.dart';
@@ -228,7 +229,29 @@ void main() {
     'daily Quran home card opens its displayed canonical verse in tafsir',
     (tester) async {
       await showApp(tester);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName ==
+                  'assets/quran/header_home.png',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(QuranHomePage),
+          matching: find.byType(QSearchField),
+        ),
+        findsNothing,
+      );
       await capture(tester, 'quran-home-merged');
+      await tester.tap(find.byTooltip('بحث القرآن'));
+      await tester.pumpAndSettle();
+      expect(find.byType(QuranSearchPage), findsOneWidget);
+      await tester.tap(find.byTooltip('رجوع'));
+      await tester.pumpAndSettle();
       final daily = find.byType(QuranDailyVerse);
       await tester.scrollUntilVisible(
         daily,

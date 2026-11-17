@@ -69,7 +69,6 @@ class _QuranSavedPageState extends State<QuranSavedPage> {
             child: QuranHeader(
               title: context.quranLabel('المفضلة والعلامات'),
               subtitle: context.quranLabel('احفظ الآيات والمواضع التي تهمك'),
-              height: 150,
               onBack: () => Navigator.pop(context),
             ),
           ),

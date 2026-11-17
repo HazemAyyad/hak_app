@@ -300,11 +300,9 @@ class QuranHomePage extends StatelessWidget {
         key: const PageStorageKey('quran-home'),
         slivers: [
           SliverToBoxAdapter(
-            child: QuranHeader(
+            child: QuranHeader.home(
               title: context.quranLabel('القرآن الكريم'),
               subtitle: context.quranLabel('نور وهداية لكل وقت'),
-              center: true,
-              height: 182,
               actions: [
                 QCircleButton(
                   icon: Icons.search,
@@ -315,15 +313,9 @@ class QuranHomePage extends StatelessWidget {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                QSearchField(
-                  hint: context.quranLabel('ابحث في السور أو الآيات ...'),
-                  readOnly: true,
-                  onTap: () => onSearch(),
-                ),
-                const SizedBox(height: 12),
                 Row(
                   children: [
                     _homeShortcut(
@@ -331,7 +323,7 @@ class QuranHomePage extends StatelessWidget {
                       context.quranLabel('السور'),
                       Icons.menu_book_outlined,
                       () => onIndex(),
-                      active: true,
+                      primary: true,
                     ),
                     const SizedBox(width: 8),
                     _homeShortcut(
@@ -339,6 +331,7 @@ class QuranHomePage extends StatelessWidget {
                       context.quranLabel('الأجزاء'),
                       Icons.layers_outlined,
                       () => onIndex(juz: true),
+                      primary: true,
                     ),
                     const SizedBox(width: 8),
                     _homeShortcut(
@@ -346,6 +339,7 @@ class QuranHomePage extends StatelessWidget {
                       context.quranLabel('المفضلة'),
                       Icons.favorite_border,
                       () => onSaved(),
+                      primary: true,
                     ),
                     const SizedBox(width: 8),
                     _homeShortcut(
@@ -353,6 +347,7 @@ class QuranHomePage extends StatelessWidget {
                       context.quranLabel('العلامات'),
                       Icons.bookmark_outline,
                       () => onSaved(bookmarks: true),
+                      primary: true,
                     ),
                   ],
                 ),
@@ -608,22 +603,26 @@ class QuranHomePage extends StatelessWidget {
     String label,
     IconData icon,
     VoidCallback onTap, {
-    bool active = false,
+    bool primary = false,
   }) => Expanded(
     child: QCard(
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 12),
-      color: active ? qAccentFill(context) : AppPalette.of(context).neutral,
+      color: primary ? qAccentFill(context) : AppPalette.of(context).neutral,
       onTap: onTap,
       child: Column(
         children: [
-          Icon(icon, size: 25, color: active ? Colors.white : qNavy),
+          Icon(
+            icon,
+            size: 25,
+            color: primary ? Colors.white : qAccent(context),
+          ),
           const SizedBox(height: 6),
           Text(
             label,
             style: qText(
               context,
               size: 12,
-              color: active ? Colors.white : null,
+              color: primary ? Colors.white : null,
             ),
           ),
         ],
@@ -749,8 +748,6 @@ class _QuranIndexPageState extends State<QuranIndexPage> {
               subtitle: widget.juz
                   ? context.quranLabel('تصفح القرآن الكريم حسب الأجزاء')
                   : context.quranLabel('اختر السورة لبدء القراءة'),
-              dark: widget.juz,
-              height: widget.juz ? 164 : 128,
               onBack: () => Navigator.pop(context),
               actions: [
                 QCircleButton(
@@ -1084,8 +1081,6 @@ class QuranJuzPage extends StatelessWidget {
         QuranHeader(
           title: quranJuzName(context, part.id),
           subtitle: range,
-          dark: true,
-          height: 164,
           onBack: () => Navigator.pop(context),
         ),
         Padding(
