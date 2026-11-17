@@ -387,7 +387,7 @@ void main() {
     },
   );
   testWidgets(
-    'microphone final result counts once and background cancellation blocks a late result',
+    'microphone renews an ended recognition and background cancellation blocks a late result',
     (tester) async {
       await pump(tester);
       final mic = find.byKey(const ValueKey('tasbih-mic'));
@@ -402,21 +402,87 @@ void main() {
       await tester.tap(mic);
       await settle(tester);
       expect(speech.starts, 1);
-      speech.result!(counter.definition.text, true);
+      final firstResult = speech.result!;
+      firstResult(counter.definition.text, true);
       await settle(tester);
       expect(counter.total, 1);
-      speech.result!(counter.definition.text, true);
+      firstResult(counter.definition.text, true);
       await settle(tester);
       expect(counter.total, 1);
-      await tester.tap(mic);
-      await settle(tester);
+      expect(speech.starts, 2);
       final stale = speech.result!;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await settle(tester);
+      expect(speech.owner, isNotNull);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await settle(tester);
       stale(counter.definition.text, true);
       await settle(tester);
       expect(counter.total, 1);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'fullscreen voice feedback counts across rounds and reminds once per silence',
+    (tester) async {
+      await tester.runAsync(() async {
+        await counter.style(TasbihStyle.fullscreen);
+        await counter.edit(text: counter.definition.text, benefit: '', goal: 2);
+      });
+      final platform =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final sounds = <MethodCall>[];
+      platform.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate' ||
+            call.arguments == SystemSoundType.alert.toString()) {
+          sounds.add(call);
+        }
+        return null;
+      });
+      addTearDown(
+        () => platform.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await pump(tester);
+      final mic = find.byKey(const ValueKey('tasbih-mic'));
+      await tester.tap(mic);
+      await settle(tester);
+      expect(find.byTooltip('إيقاف الاستماع'), findsOneWidget);
+
+      speech.segment!('كلام مختلف');
+      await tester.pump();
+      Color? phraseColor() =>
+          (tester
+                      .widget<Container>(
+                        find.byKey(const ValueKey('tasbih-reading-phrase')),
+                      )
+                      .decoration
+                  as BoxDecoration)
+              .color;
+      expect(phraseColor(), const Color(0xFFB42318));
+      expect(counter.total, 0);
+
+      final phrase = counter.definition.text;
+      speech.segment!('كلام مختلف $phrase $phrase $phrase');
+      await settle(tester);
+      expect(phraseColor(), const Color(0xFF166534));
+      expect([counter.total, counter.rounds, counter.current], [3, 1, 1]);
+      expect(find.text('اكتملت الجولة 1'), findsOneWidget);
+      expect(
+        sounds.where((call) => call.method == 'HapticFeedback.vibrate'),
+        hasLength(3),
+      );
+
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pump(const Duration(minutes: 1));
+      expect(
+        sounds.where((call) => call.method == 'SystemSound.play'),
+        hasLength(1),
+      );
+      await tester.tap(mic);
+      await settle(tester);
+      expect(speech.owner, isNull);
+      expect(find.byTooltip('العدّ بالصوت'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

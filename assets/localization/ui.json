@@ -7504,10 +7504,10 @@
     "en": "Voice counting",
     "tr": "Ses sayma"
   },
-  "tasbih.label.90cbd6b89b7b": {
-    "ar": "استماع قصير للذكر المختار. قد تعالج خدمة التعرف في جهازك الصوت عبر الإنترنت. لا نحفظ تسجيلًا أو نصًّا صوتيًا.",
-    "en": "Listen briefly for the selected remembrance. Your device's recognition service may process audio online. We do not save a recording or transcript.",
-    "tr": "Seçilen zikiryı kısaca dinleyin. Cihazınızın tanıma hizmeti, sesi çevrimiçi olarak işleyebilir. Bir kaydı veya transkripti kaydetmiyoruz."
+  "tasbih.voiceHint": {
+    "ar": "قد تعالج خدمة التعرّف في جهازك الصوت عبر الإنترنت. لا نحفظ تسجيلًا أو نصًّا صوتيًا.",
+    "en": "Your device’s speech service may process audio online. We do not save recordings or transcripts.",
+    "tr": "Cihazınızın tanıma hizmeti sesi çevrimiçi işleyebilir. Ses kaydı veya dökümü saklamıyoruz."
   },
   "tasbih.label.c44373bcb619": {
     "ar": "متابعة التسبيح",

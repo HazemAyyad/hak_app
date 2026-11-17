@@ -1134,12 +1134,7 @@ class _CircleReaderState extends State<_CircleReader>
         onMismatch: () => _showVoiceFeedback(false),
         onSilence: () {
           if (!mounted || !_foreground || !_sameAccount) return;
-          final speech = widget.speech ?? DeviceTasbihSpeech.shared;
-          unawaited(
-            speech is DeviceTasbihSpeech
-                ? speech.idleReminder()
-                : SystemSound.play(SystemSoundType.alert),
-          );
+          unawaited(_voice.playIdleReminder());
         },
       );
     } catch (_) {

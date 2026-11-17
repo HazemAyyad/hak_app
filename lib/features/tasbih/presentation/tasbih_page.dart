@@ -590,6 +590,11 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
   );
   late final _voice = TasbihVoice(widget.speech ?? DeviceTasbihSpeech.shared);
   Timer? _auto;
+  Timer? _voiceFeedbackTimer;
+  bool? _voiceFeedback;
+  bool _preparingVoice = false;
+  int _micAttempt = 0;
+  bool get _listening => _voice.active || _voice.starting || _voice.requested;
   bool _tickPending = false, _visible = true;
   int? _completedRound;
   ModalRoute<dynamic>? _route;
@@ -634,31 +639,68 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive) {
+      _stopAutoCount();
+      return;
+    }
     _visible =
         state == AppLifecycleState.resumed && (_route?.isCurrent ?? false);
     if (!_visible) _stop();
   }
 
   void _stop() {
+    _stopAutoCount();
+    _stopVoice();
+  }
+
+  void _stopAutoCount() {
     _auto?.cancel();
     _auto = null;
+  }
+
+  void _stopVoice() {
+    _micAttempt++;
+    _preparingVoice = false;
+    _voiceFeedbackTimer?.cancel();
+    _voiceFeedback = null;
     unawaited(_voice.stop());
   }
 
-  Future<void> _increment() async {
+  void _showVoiceFeedback(bool accepted) {
+    if (!mounted || !_visible || !_listening) return;
+    _voiceFeedbackTimer?.cancel();
+    setState(() => _voiceFeedback = accepted);
+    _voiceFeedbackTimer = Timer(const Duration(milliseconds: 950), () {
+      if (mounted) setState(() => _voiceFeedback = null);
+    });
+  }
+
+  Future<void> _increment({bool fromVoice = false}) async {
     if (!_visible || !c.available) return;
     final before = c.total, rounds = c.rounds;
     await c.increment();
     if (!mounted || !c.available || c.total == before) return;
-    setState(() => _completedRound = c.rounds > rounds ? c.rounds : null);
-    if (_settings.haptic) unawaited(HapticFeedback.selectionClick());
-    if (_settings.countSound || _settings.goalSound && c.rounds > rounds) {
+    final completed = c.rounds > rounds;
+    setState(() {
+      if (completed || !fromVoice) {
+        _completedRound = completed ? c.rounds : null;
+      }
+    });
+    if (fromVoice) _showVoiceFeedback(true);
+    if (_settings.haptic) {
+      unawaited(
+        fromVoice
+            ? HapticFeedback.mediumImpact()
+            : HapticFeedback.selectionClick(),
+      );
+    }
+    if (_settings.countSound || _settings.goalSound && completed) {
       unawaited(SystemSound.play(SystemSoundType.click));
     }
   }
 
   void _hold() {
-    unawaited(_voice.stop());
+    _stopVoice();
     if (!_settings.autoCount) {
       unawaited(c.undo());
       return;
@@ -888,23 +930,129 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
   }
 
   Future<void> _microphone() async {
-    _auto?.cancel();
-    if (_voice.active || _voice.starting) {
-      await _voice.stop();
+    _stopAutoCount();
+    if (_listening || _preparingVoice) {
+      _stopVoice();
       return;
     }
-    // Pause an existing owner through its own façade. Speech never resumes it.
-    final media = widget.controller?.quran.audio;
-    if (media?.playing == true) await media!.toggle();
-    final religiousMedia = widget.controller?.media;
-    if (religiousMedia?.playing == true) await religiousMedia!.toggle();
-    if (!mounted || !_visible || !c.available) return;
-    await _voice.start(c.definition.text, _increment);
+    final attempt = ++_micAttempt;
+    setState(() => _preparingVoice = true);
+    try {
+      final media = widget.controller?.quran.audio;
+      if (media?.playing == true) await media!.toggle();
+      final religiousMedia = widget.controller?.media;
+      if (religiousMedia?.playing == true) await religiousMedia!.toggle();
+      if (!mounted || !_visible || !c.available || attempt != _micAttempt) {
+        return;
+      }
+      await _voice.start(
+        c.definition.text,
+        () => _increment(fromVoice: true),
+        continuous: true,
+        onMismatch: () => _showVoiceFeedback(false),
+        onSilence: () {
+          if (mounted && _visible && c.available) {
+            unawaited(_voice.playIdleReminder());
+          }
+        },
+      );
+    } catch (_) {
+      if (mounted && attempt == _micAttempt) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tasbihLabel('التعرف الصوتي غير متاح؛ العدّ اليدوي متاح'),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted && attempt == _micAttempt) {
+        setState(() => _preparingVoice = false);
+      }
+    }
+  }
+
+  Widget _voiceButton(BuildContext context, {bool compact = false}) {
+    final listening = _listening || _preparingVoice;
+    final label = context.tasbihLabel(
+      listening ? 'إيقاف الاستماع' : 'العدّ بالصوت',
+    );
+    final icon = Icon(listening ? Icons.mic_off : Icons.mic_none);
+    const key = ValueKey('tasbih-mic');
+    if (compact) {
+      return IconButton(
+        key: key,
+        tooltip: label,
+        onPressed: _microphone,
+        icon: icon,
+      );
+    }
+    return OutlinedButton.icon(
+      key: key,
+      onPressed: _microphone,
+      icon: icon,
+      label: Text(label),
+    );
+  }
+
+  Widget _voiceStatus(BuildContext context) {
+    final message = _voice.message;
+    final feedback = _voiceFeedback;
+    final label = feedback != null
+        ? context.tr(
+            feedback ? 'community.voiceCounted' : 'community.voiceMismatch',
+          )
+        : message != null
+        ? context.tasbihLabel(message)
+        : null;
+    if (label == null) return const SizedBox.shrink();
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12, color: AppPalette.of(context).heading),
+      ),
+    );
+  }
+
+  Widget _readingPhrase(BuildContext context, {required bool compact}) {
+    final palette = AppPalette.of(context);
+    final color = switch (_voiceFeedback) {
+      true => const Color(0xFF166534),
+      false => const Color(0xFFB42318),
+      null => null,
+    };
+    final style = TextStyle(
+      color: color == null ? palette.tealHeading : Colors.white,
+      fontSize: compact ? 24 : 26,
+      height: compact ? 1.6 : 1.8,
+      fontWeight: FontWeight.w700,
+    );
+    return Container(
+      key: const ValueKey('tasbih-reading-phrase'),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 6 : 14),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: _listening || color != null
+          ? Text(
+              c.definition.text,
+              textAlign: TextAlign.center,
+              textDirection: contentTextDirection(c.definition.text),
+              style: style,
+            )
+          : _TasbihReadingText(c.definition, style: style),
+    );
   }
 
   @override
   void dispose() {
     _auto?.cancel();
+    _voiceFeedbackTimer?.cancel();
     widget.routes.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     _voice.removeListener(_voiceChanged);
@@ -956,6 +1104,7 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                       icon: const Icon(Icons.palette_outlined),
                       tooltip: context.tasbihLabel('الشكل'),
                     ),
+                    _voiceButton(context, compact: true),
                     IconButton(
                       onPressed: _settingsDialog,
                       icon: const Icon(Icons.settings_outlined),
@@ -966,13 +1115,11 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                 SizedBox(
                   height: 116,
                   child: SingleChildScrollView(
-                    child: _TasbihReadingText(
-                      c.definition,
-                      style: TextStyle(
-                        color: p.tealHeading,
-                        fontSize: 24,
-                        height: 1.7,
-                      ),
+                    child: Column(
+                      children: [
+                        _readingPhrase(context, compact: true),
+                        _voiceStatus(context),
+                      ],
                     ),
                   ),
                 ),
@@ -982,10 +1129,7 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                     increment: _increment,
                     undo: () => c.undo(),
                     onHold: _hold,
-                    onRelease: () {
-                      _auto?.cancel();
-                      _auto = null;
-                    },
+                    onRelease: _stopAutoCount,
                     onReset: () => _reset(false),
                   ),
                 ),
@@ -1063,36 +1207,16 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                _card(
-                  context,
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 24,
-                    ),
-                    child: Center(
-                      child: _TasbihReadingText(
-                        c.definition,
-                        style: TextStyle(
-                          color: p.tealHeading,
-                          fontSize: 26,
-                          height: 1.8,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                _card(context, _readingPhrase(context, compact: false)),
+                Center(child: _voiceButton(context)),
+                _voiceStatus(context),
                 const SizedBox(height: 16),
                 _CounterFace(
                   counter: c,
                   increment: _increment,
                   undo: () => c.undo(),
                   onHold: _hold,
-                  onRelease: () {
-                    _auto?.cancel();
-                    _auto = null;
-                  },
+                  onRelease: _stopAutoCount,
                   onReset: () => _reset(false),
                 ),
                 const SizedBox(height: 10),
@@ -1273,29 +1397,8 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       children: [
-                        OutlinedButton.icon(
-                          key: const ValueKey('tasbih-mic'),
-                          onPressed: _microphone,
-                          icon: Icon(
-                            _voice.active || _voice.starting
-                                ? Icons.mic_off
-                                : Icons.mic_none,
-                          ),
-                          label: Text(
-                            _voice.starting
-                                ? context.tasbihLabel('جارٍ تجهيز الميكروفون…')
-                                : _voice.active
-                                ? context.tasbihLabel('إيقاف الاستماع')
-                                : context.tasbihLabel('العدّ بالصوت'),
-                          ),
-                        ),
                         Text(
-                          (_voice.message == null
-                                  ? null
-                                  : context.tasbihLabel(_voice.message!)) ??
-                              context.tasbihLabel(
-                                'استماع قصير للذكر المختار. قد تعالج خدمة التعرف في جهازك الصوت عبر الإنترنت. لا نحفظ تسجيلًا أو نصًّا صوتيًا.',
-                              ),
+                          context.tr('tasbih.voiceHint'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12,
@@ -1344,13 +1447,14 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                 onPressed: () => setState(() => _completedRound = null),
                 child: Text(context.tasbihLabel('تم')),
               ),
-              TextButton(
-                onPressed: () {
-                  setState(() => _completedRound = null);
-                  unawaited(_increment());
-                },
-                child: Text(context.tasbihLabel('متابعة التسبيح')),
-              ),
+              if (!_listening)
+                TextButton(
+                  onPressed: () {
+                    setState(() => _completedRound = null);
+                    unawaited(_increment());
+                  },
+                  child: Text(context.tasbihLabel('متابعة التسبيح')),
+                ),
             ],
           ),
         ],

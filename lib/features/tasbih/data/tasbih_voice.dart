@@ -275,12 +275,30 @@ class TasbihVoice extends ChangeNotifier {
   bool get requested => _continuous && _lease != null;
   bool active = false, starting = false, _disposed = false;
   String? message;
-  Future<void> start(String phrase, Future<void> Function() increment) =>
-      _listen(phrase, (amount, current) async {
-        for (var i = 0; i < amount && current(); i++) {
-          await increment();
-        }
-      });
+  Future<void> start(
+    String phrase,
+    Future<void> Function() increment, {
+    bool continuous = false,
+    VoidCallback? onMismatch,
+    VoidCallback? onSilence,
+  }) => _listen(
+    phrase,
+    (amount, current) async {
+      for (var i = 0; i < amount && current(); i++) {
+        await increment();
+      }
+    },
+    continuous: continuous,
+    onMismatch: onMismatch,
+    onSilence: onSilence,
+  );
+
+  Future<void> playIdleReminder() {
+    final input = speech;
+    return input is DeviceTasbihSpeech
+        ? input.idleReminder()
+        : SystemSound.play(SystemSoundType.alert);
+  }
 
   Future<void> startBatch(
     String phrase,
