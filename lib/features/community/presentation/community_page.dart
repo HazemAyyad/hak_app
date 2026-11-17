@@ -554,7 +554,11 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
                           ),
                         for (final row in entries)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
+                            padding: EdgeInsets.only(
+                              bottom: widget.section == CommunitySection.circles
+                                  ? 10
+                                  : 14,
+                            ),
                             child: switch (widget.section) {
                               CommunitySection.circles => _CircleCard(
                                 row: row,
@@ -726,11 +730,13 @@ class _CommunityCard extends StatelessWidget {
     this.onTap,
     this.borderColor,
     this.background,
+    this.padding = const EdgeInsets.all(18),
   });
   final Widget child;
   final VoidCallback? onTap;
   final Color? borderColor;
   final Color? background;
+  final EdgeInsetsGeometry padding;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -747,7 +753,7 @@ class _CommunityCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: padding,
           child: DefaultTextStyle.merge(
             style: TextStyle(color: p.heading, height: 1.7),
             child: child,
@@ -797,17 +803,18 @@ class _CircleCard extends StatelessWidget {
     final online = row['online'];
     return _CommunityCard(
       onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
               color: p.paleTeal,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(Icons.eco_outlined, color: p.tealHeading, size: 30),
+            child: Icon(Icons.eco_outlined, color: p.tealHeading, size: 24),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -818,8 +825,9 @@ class _CircleCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.w700,
+                    height: 1.4,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -829,9 +837,9 @@ class _CircleCard extends StatelessWidget {
                       'community.online',
                       args: {'count': communityNumber(context, online)},
                     ),
-                    style: TextStyle(color: p.muted, fontSize: 12),
+                    style: TextStyle(color: p.muted, fontSize: 12, height: 1.4),
                   ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Wrap(
                   spacing: 12,
                   runSpacing: 4,
@@ -847,7 +855,11 @@ class _CircleCard extends StatelessWidget {
                           'goal': communityNumber(context, row['goal'] as num),
                         },
                       ),
-                      style: TextStyle(color: p.muted, fontSize: 12),
+                      style: TextStyle(
+                        color: p.muted,
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
                     ),
                     Text(
                       LocalizationScope.maybeOf(
@@ -858,12 +870,17 @@ class _CircleCard extends StatelessWidget {
                         color: p.tealHeading,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
+                        height: 1.4,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                LinearProgressIndicator(value: progress, color: p.tealHeading),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: progress,
+                  color: p.tealHeading,
+                  minHeight: 4,
+                ),
               ],
             ),
           ),
