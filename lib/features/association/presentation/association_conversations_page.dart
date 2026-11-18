@@ -1,0 +1,1235 @@
+import 'association_labels.dart';
+import 'dart:async';
+import 'package:dio/dio.dart';
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import '../../account/data/app_session.dart';
+import '../../admin/data/association_repository.dart';
+import '../../admin/data/association_store.dart';
+import '../../admin/presentation/admin_workspace_page.dart' show workspaceError;
+import '../../quran/data/quran_sync.dart' show operationId;
+import '../data/association_conversations_repository.dart';
+import 'association_guard.dart';
+import 'association_attachment_page.dart';
+
+class AssociationCommunicationPage extends StatefulWidget {
+  const AssociationCommunicationPage({
+    super.key,
+    required this.session,
+    required this.module,
+    this.administration,
+    this.threadId,
+    this.staff = false,
+  });
+  final AppSession session;
+  final String module;
+  final AssociationRepository? administration;
+  final int? threadId;
+  final bool staff;
+  @override
+  State<AssociationCommunicationPage> createState() =>
+      _AssociationCommunicationPageState();
+}
+
+class _AssociationCommunicationPageState
+    extends State<AssociationCommunicationPage> {
+  AssociationConversationsRepository? _repository;
+  AssociationRepository? _ownedAdmin;
+  String? _error;
+  late final owner = '${widget.session.profile?['id']}';
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_open());
+  }
+
+  Future<void> _open() async {
+    try {
+      final store =
+          widget.administration?.store ?? await AssociationStore.open(owner);
+      if (!mounted) {
+        if (widget.administration == null) await store.close();
+        return;
+      }
+      setState(() {
+        if (widget.staff && widget.administration == null) {
+          _ownedAdmin = AssociationRepository(widget.session, store);
+        }
+        _repository = AssociationConversationsRepository(
+          widget.session,
+          store,
+          administration: widget.administration ?? _ownedAdmin,
+        );
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    }
+  }
+
+  @override
+  void dispose() {
+    _ownedAdmin?.dispose();
+    if (widget.administration == null) unawaited(_repository?.store.close());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AssociationGuard(
+    session: widget.session,
+    account: owner,
+    admin: widget.administration != null || widget.staff,
+    requireAssociation: widget.module == 'chat',
+    child: _repository == null
+        ? Scaffold(
+            appBar: AppBar(title: const AssociationText('التواصل')),
+            body: Center(
+              child: _error == null
+                  ? const CircularProgressIndicator()
+                  : Text(_error!),
+            ),
+          )
+        : widget.threadId == null
+        ? AssociationConversationsList(
+            repository: _repository!,
+            module: widget.module,
+          )
+        : AssociationThreadPage(
+            repository: _repository!,
+            threadId: widget.threadId!,
+          ),
+  );
+}
+
+class AssociationConversationsList extends StatefulWidget {
+  const AssociationConversationsList({
+    super.key,
+    required this.repository,
+    required this.module,
+  });
+  final AssociationConversationsRepository repository;
+  final String module;
+  @override
+  State<AssociationConversationsList> createState() =>
+      _AssociationConversationsListState();
+}
+
+class _AssociationConversationsListState
+    extends State<AssociationConversationsList> {
+  Map<String, dynamic>? _data;
+  String? _error;
+  bool _busy = false, _loading = true, _archived = false;
+  int _page = 1;
+  Timer? _timer;
+  AssociationConversationsRepository get repo => widget.repository;
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(_load(quiet: true));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool quiet = false}) async {
+    if (!repo.current) return;
+    if (!quiet) setState(() => _loading = true);
+    try {
+      await repo.sync();
+      final data = await repo.read(
+        '${repo.admin ? 'records' : 'conversations'}/${widget.module}?page=$_page&archived=${_archived ? 1 : 0}',
+      );
+      if (mounted) {
+        setState(() {
+          _data = data;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted && !quiet) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _thread(int id) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => AssociationGuard(
+          session: repo.session,
+          account: repo.store.account,
+          admin: repo.admin,
+          requireAssociation: widget.module == 'chat',
+          child: AssociationThreadPage(repository: repo, threadId: id),
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<List<Map<String, dynamic>>?> _pick(
+    String endpoint, {
+    bool multiple = false,
+    List<int> selected = const [],
+  }) => showModalBottomSheet<List<Map<String, dynamic>>>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => AssociationConversationPicker(
+      repository: repo,
+      endpoint: endpoint,
+      multiple: multiple,
+      selected: selected,
+    ),
+  );
+
+  Future<void> _create() async {
+    try {
+      await _createImpl();
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    }
+  }
+
+  Future<void> _createImpl() async {
+    if (_busy) return;
+    Map<String, dynamic>? input;
+    String? path;
+    if (!repo.admin && widget.module == 'support') {
+      final data = await repo.read('support/categories', cache: false);
+      if (!mounted) return;
+      var category = (data['items'] as List).firstOrNull?['id'] as int?;
+      if (category == null) {
+        setState(() => _error = 'لا توجد فئة دعم متاحة حاليًا.');
+        return;
+      }
+      final subject = TextEditingController();
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, update) => AlertDialog(
+            title: const AssociationText('تذكرة دعم جديدة'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  initialValue: category,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    label: AssociationText("القسم المختص"),
+                  ),
+                  items: [
+                    for (final row in data['items'] as List)
+                      DropdownMenuItem(
+                        value: row['id'] as int,
+                        child: Text('${row['name']}'),
+                      ),
+                  ],
+                  onChanged: (value) => update(() => category = value),
+                ),
+                TextField(
+                  controller: subject,
+                  decoration: const InputDecoration(
+                    label: AssociationText("موضوع المشكلة *"),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const AssociationText('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (subject.text.trim().isNotEmpty) Navigator.pop(ctx, true);
+                },
+                child: const AssociationText('فتح التذكرة'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (accepted == true) {
+        input = {'category_id': category, 'subject': subject.text.trim()};
+        path = 'support/start';
+      }
+      subject.dispose();
+    } else if (!repo.admin) {
+      final rows = await _pick('chat/contacts');
+      if (rows?.isNotEmpty == true) {
+        input = {'staff_account_id': rows!.first['id']};
+        path = 'chat/start';
+      }
+    } else {
+      final kind = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const AssociationText('محادثة جديدة'),
+          children: [
+            for (final option in const {
+              'staff': 'مع موظف',
+              'beneficiary': 'مع مستفيد مفوض',
+              'group': 'مجموعة موظفين',
+            }.entries)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, option.key),
+                child: Text(option.value),
+              ),
+          ],
+        ),
+      );
+      if (kind == null || !mounted) return;
+      final rows = await _pick(
+        kind == 'beneficiary'
+            ? 'conversation-beneficiaries'
+            : 'conversation-peers?module=chat',
+        multiple: kind == 'group',
+      );
+      if (rows?.isEmpty != false || !mounted) return;
+      final subject = TextEditingController(
+        text: kind == 'group'
+            ? ''
+            : '${rows!.first['label'] ?? rows.first['name']}',
+      );
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(kind == 'group' ? 'اسم المجموعة' : 'عنوان المحادثة'),
+          content: TextField(controller: subject),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const AssociationText('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (subject.text.trim().isNotEmpty) Navigator.pop(ctx, true);
+              },
+              child: const AssociationText('إنشاء'),
+            ),
+          ],
+        ),
+      );
+      if (accepted == true) {
+        input = {
+          'subject': subject.text.trim(),
+          'kind': kind == 'group' ? 'group' : 'direct',
+          'members': [for (final row in rows!) row['id']],
+          if (kind == 'beneficiary') 'beneficiary_account_id': rows.first['id'],
+        };
+        path = 'chat/threads';
+      }
+      subject.dispose();
+    }
+    if (input == null || path == null || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await repo.submit(path, input);
+      if (!mounted) return;
+      if (result['queued'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: AssociationText(
+              'حُفظ طلب فتح المحادثة. تظهر بعد تأكيد المزامنة.',
+            ),
+          ),
+        );
+      } else {
+        await _thread(result['record']['id'] as int);
+      }
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _grant() async {
+    try {
+      await _grantImpl();
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    }
+  }
+
+  Future<void> _grantImpl() async {
+    final owner = await _pick('conversation-beneficiaries');
+    if (owner?.isNotEmpty != true || !mounted) return;
+    final staff = await _pick('conversation-peers?module=chat');
+    if (staff?.isNotEmpty != true || !mounted) return;
+    final reason = TextEditingController();
+    var active = true;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: const AssociationText('تفويض تواصل المستفيد'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${owner!.first['label']}'),
+              Text('الموظف: ${staff!.first['label']}'),
+              SwitchListTile(
+                title: const AssociationText('السماح بالتواصل'),
+                value: active,
+                onChanged: (value) => update(() => active = value),
+              ),
+              TextField(
+                controller: reason,
+                decoration: const InputDecoration(
+                  label: AssociationText("سبب التفويض أو الإيقاف *"),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const AssociationText('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (reason.text.trim().length >= 3) Navigator.pop(ctx, true);
+              },
+              child: const AssociationText('حفظ التفويض'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final explanation = reason.text.trim();
+    reason.dispose();
+    if (accepted != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await repo.submit('chat/grants', {
+        'beneficiary_account_id': owner!.first['id'],
+        'staff_account_id': staff!.first['id'],
+        'active': active,
+        'reason': explanation,
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: AssociationText('حُفظ إجراء التفويض.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.module == 'support' ? 'الدعم الفني' : 'المحادثات'),
+      actions: [
+        IconButton(
+          tooltip: _archived ? 'المحادثات النشطة' : 'الأرشيف',
+          onPressed: () {
+            setState(() {
+              _archived = !_archived;
+              _page = 1;
+            });
+            unawaited(_load());
+          },
+          icon: Icon(_archived ? Icons.forum_outlined : Icons.archive_outlined),
+        ),
+        if (repo.admin &&
+            widget.module == 'chat' &&
+            repo.session.can('association.chat.grant'))
+          IconButton(
+            tooltip: 'تفويض تواصل مستفيد',
+            onPressed: _busy ? null : _grant,
+            icon: const Icon(Icons.person_add_alt_1),
+          ),
+      ],
+    ),
+    floatingActionButton:
+        !repo.admin ||
+            widget.module == 'chat' &&
+                repo.session.can('association.chat.create')
+        ? FloatingActionButton.extended(
+            onPressed: _busy ? null : _create,
+            icon: const Icon(Icons.add_comment_outlined),
+            label: Text(
+              widget.module == 'support' ? 'تذكرة جديدة' : 'محادثة جديدة',
+            ),
+          )
+        : null,
+    body: RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+        children: [
+          if (_loading || _busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (_data?['_cached_at'] != null)
+            const AssociationText(
+              'نسخة محفوظة دون اتصال. الرسائل الجديدة تتزامن عند عودة الاتصال.',
+            ),
+          if (!_loading && (_data?['items'] as List? ?? []).isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: AssociationText('لا توجد محادثات هنا.'),
+            ),
+          for (final row in _data?['items'] as List? ?? [])
+            Card(
+              child: ListTile(
+                title: Text('${row['subject']}'),
+                subtitle: Text(
+                  '${row['status'] == 'open' ? 'مفتوحة' : 'مغلقة'} · ${row['updated_at']}',
+                ),
+                leading: Icon(
+                  row['kind'] == 'support'
+                      ? Icons.headset_mic_outlined
+                      : row['kind'] == 'group'
+                      ? Icons.groups_outlined
+                      : Icons.chat_bubble_outline,
+                ),
+                trailing: (row['unread'] as num? ?? 0) > 0
+                    ? Badge(label: Text('${row['unread']}'))
+                    : const Icon(Icons.chevron_left),
+                onTap: () => _thread(row['id'] as int),
+              ),
+            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: _page > 1
+                    ? () {
+                        _page--;
+                        unawaited(_load());
+                      }
+                    : null,
+                child: const AssociationText('السابق'),
+              ),
+              TextButton(
+                onPressed: _data?['has_more'] == true
+                    ? () {
+                        _page++;
+                        unawaited(_load());
+                      }
+                    : null,
+                child: const AssociationText('التالي'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class AssociationThreadPage extends StatefulWidget {
+  const AssociationThreadPage({
+    super.key,
+    required this.repository,
+    required this.threadId,
+  });
+  final AssociationConversationsRepository repository;
+  final int threadId;
+  @override
+  State<AssociationThreadPage> createState() => _AssociationThreadPageState();
+}
+
+class _AssociationThreadPageState extends State<AssociationThreadPage>
+    with WidgetsBindingObserver {
+  final _text = TextEditingController();
+  final _scroll = ScrollController();
+  Map<String, dynamic>? _thread;
+  final _messages = <int, Map<String, dynamic>>{};
+  final _files = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _pending = [];
+  String? _error;
+  bool _busy = false, _loading = true, _polling = false, _more = false;
+  Timer? _timer, _draftTimer, _typing;
+  Future<void> _drafts = Future.value();
+  String? _clientId;
+  AssociationConversationsRepository get repo => widget.repository;
+  String get path => 'threads/${widget.threadId}';
+  String get draft =>
+      'thread:draft:${repo.admin ? 'admin' : 'portal'}:${widget.threadId}';
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadDraft());
+    unawaited(_load());
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(_load(quiet: true));
+      }
+    });
+  }
+
+  Future<void> _loadDraft() async {
+    try {
+      final saved = await repo.store.cached(draft);
+      if (mounted && saved != null) {
+        setState(() {
+          _text.text = saved['body'] as String? ?? '';
+          _files.addAll([
+            for (final raw in saved['files'] as List? ?? [])
+              Map<String, dynamic>.from(raw as Map),
+          ]);
+          _clientId = saved['client_id'] as String?;
+        });
+      }
+    } catch (_) {
+      /* Preserve a live draft if it cannot be restored. */
+    }
+  }
+
+  Future<void> _saveDraft() {
+    final input = {
+      'body': _text.text,
+      'files': [..._files],
+      'client_id': _clientId,
+    };
+    return _drafts = _drafts
+        .catchError((Object _) {})
+        .then((_) => repo.store.cache(draft, input));
+  }
+
+  Future<void> _load({bool quiet = false, bool older = false}) async {
+    if (_polling || !repo.current) return;
+    _polling = true;
+    try {
+      if (!older) await repo.sync();
+      final first = _messages.keys.isEmpty
+          ? null
+          : _messages.keys.reduce((a, b) => a < b ? a : b);
+      final data = await repo.read(
+        '$path${older && first != null ? '?before=$first' : ''}',
+      );
+      final pending = await repo.pending(widget.threadId);
+      if (!mounted || !repo.current) return;
+      final nearBottom =
+          !_scroll.hasClients ||
+          _scroll.position.maxScrollExtent - _scroll.position.pixels < 120;
+      setState(() {
+        _thread = Map<String, dynamic>.from(data['record'] as Map);
+        for (final raw in data['messages'] as List) {
+          final row = Map<String, dynamic>.from(raw as Map);
+          _messages[row['id'] as int] = row;
+        }
+        _pending = pending;
+        if (older || first == null) _more = data['has_more'] == true;
+        _loading = false;
+        _error = null;
+      });
+      if (!older && nearBottom) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _scroll.hasClients) {
+            _scroll.jumpTo(_scroll.position.maxScrollExtent);
+          }
+        });
+      }
+      if (data['_cached_at'] == null && _messages.isNotEmpty) {
+        final last = _messages.keys.reduce((a, b) => a > b ? a : b);
+        await repo.transient('$path/presence', {
+          'read_through': last,
+          'delivered_through': last,
+          'typing': false,
+        });
+      }
+    } catch (error) {
+      if (error is DioException &&
+          [401, 403, 404].contains(error.response?.statusCode) &&
+          mounted) {
+        setState(() {
+          _thread = null;
+          _messages.clear();
+          _pending = [];
+          _error = 'لم تعد هذه المحادثة متاحة ضمن صلاحياتك.';
+          _loading = false;
+        });
+      } else if (mounted && !quiet)
+        setState(() {
+          _error = workspaceError(error);
+          _loading = false;
+        });
+    } finally {
+      _polling = false;
+    }
+  }
+
+  void _changed() {
+    _clientId = null;
+    _draftTimer?.cancel();
+    _draftTimer = Timer(
+      const Duration(milliseconds: 300),
+      () => unawaited(_saveDraft()),
+    );
+    if (_typing?.isActive != true) {
+      _typing = Timer(const Duration(seconds: 5), () {});
+      unawaited(
+        repo
+            .transient('$path/presence', {'typing': _text.text.isNotEmpty})
+            .catchError((Object _) => <String, dynamic>{}),
+      );
+    }
+  }
+
+  Future<void> _send() async {
+    if (_busy ||
+        _thread?['can_send'] != true ||
+        _text.text.trim().isEmpty && _files.isEmpty) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _clientId ??= operationId();
+    try {
+      await _saveDraft();
+      await repo.submit('$path/messages', {
+        'client_id': _clientId,
+        'body': _text.text.trim().isEmpty ? null : _text.text.trim(),
+        'attachments': [for (final file in _files) file['url']],
+      });
+      if (!mounted) return;
+      _draftTimer?.cancel();
+      setState(() {
+        _text.clear();
+        _files.clear();
+        _clientId = null;
+      });
+      await _saveDraft();
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _file() async {
+    final file = await openFile();
+    if (file == null || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final upload = await repo.upload(
+        file,
+        widget.threadId,
+        _thread!['kind'] == 'support' ? 'support' : 'chat',
+      );
+      if (mounted) setState(() => _files.add(upload));
+      await _saveDraft();
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error =
+              '${workspaceError(error)} الرسائل الصوتية غير متاحة. يمكنك اختيار الملف نفسه لاستكمال الرفع.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _action(String action, {int? messageId}) async {
+    List<Map<String, dynamic>>? picked;
+    if (['assign', 'transfer', 'members'].contains(action)) {
+      picked = await showModalBottomSheet<List<Map<String, dynamic>>>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => AssociationConversationPicker(
+          repository: repo,
+          endpoint:
+              'conversation-peers?module=${_thread!['kind'] == 'support' ? 'support' : 'chat'}',
+          multiple: action == 'members',
+          selected: action == 'members'
+              ? [
+                  for (final row in _thread!['members'] as List)
+                    row['account_id'] as int,
+                ]
+              : [],
+        ),
+      );
+      if (picked?.isNotEmpty != true || !mounted) return;
+    }
+    final reason = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_actionLabel(action)),
+        content: TextField(
+          controller: reason,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            label: AssociationText("سبب الإجراء *"),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const AssociationText('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (reason.text.trim().length >= 3) Navigator.pop(ctx, true);
+            },
+            child: const AssociationText('تأكيد'),
+          ),
+        ],
+      ),
+    );
+    final explanation = reason.text.trim();
+    reason.dispose();
+    if (accepted != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await repo.submit('$path/action', {
+        'action': action,
+        'reason': explanation,
+        'expected_revision': _thread!['_revision'],
+        'message_id': ?messageId,
+        if (picked != null && action == 'members')
+          'members': [for (final row in picked) row['id']],
+        if (picked != null && action != 'members')
+          'staff_account_id': picked.first['id'],
+      });
+      if (!mounted) return;
+      if (['assign', 'transfer'].contains(action)) {
+        Navigator.pop(context);
+      } else {
+        await _load();
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _actionLabel(String action) =>
+      const {
+        'close': 'إغلاق المحادثة',
+        'reopen': 'إعادة فتح المحادثة',
+        'transfer': 'تحويل إلى موظف',
+        'assign': 'إسناد التذكرة',
+        'archive': 'أرشفة المحادثة',
+        'delete': 'حذف الرسالة',
+        'members': 'أعضاء المجموعة',
+      }[action] ??
+      action;
+  String _receipt(int message) {
+    final peers = [
+      for (final row in _thread?['members'] as List? ?? [])
+        if ('${row['account_id']}' != repo.store.account) row as Map,
+    ];
+    if (peers.isEmpty) return 'أُرسلت';
+    final reads = peers
+        .where((row) => (row['read_through'] as num) >= message)
+        .length;
+    if (reads == peers.length) return 'قرأها الجميع';
+    if (reads > 0) return 'قرأها $reads';
+    if (peers.any((row) => (row['delivered_through'] as num) >= message)) {
+      return 'وصلت';
+    }
+    return 'أُرسلت';
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_load(quiet: true));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    _draftTimer?.cancel();
+    _typing?.cancel();
+    unawaited(_saveDraft());
+    _text.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _messages.values.toList()
+      ..sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
+    final actions = List<String>.from(_thread?['actions'] as List? ?? []);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('${_thread?['subject'] ?? 'المحادثة'}'),
+        actions: [
+          if (repo.admin && actions.isNotEmpty)
+            PopupMenuButton<String>(
+              onSelected: (action) => _action(action),
+              itemBuilder: (_) => [
+                for (final action in [
+                  'close',
+                  'reopen',
+                  'transfer',
+                  'assign',
+                  'archive',
+                  if (_thread?['kind'] == 'group') 'members',
+                ])
+                  if (actions.contains(action) ||
+                      action == 'reopen' && actions.contains('close') ||
+                      action == 'members' && actions.contains('transfer'))
+                    PopupMenuItem(
+                      value: action,
+                      child: Text(_actionLabel(action)),
+                    ),
+              ],
+            ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (_loading || _busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          if (_thread != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                (_thread!['members'] as List)
+                    .where(
+                      (raw) => '${raw['account_id']}' != repo.store.account,
+                    )
+                    .map(
+                      (raw) =>
+                          '${raw['name'] ?? ''}${raw['typing'] == true
+                              ? ' يكتب…'
+                              : raw['online'] == true
+                              ? ' · متصل الآن'
+                              : raw['last_seen_at'] != null
+                              ? ' · آخر ظهور ${raw['last_seen_at']}'
+                              : ''}',
+                    )
+                    .join('، '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          Expanded(
+            child: ListView(
+              controller: _scroll,
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (_more)
+                  TextButton(
+                    onPressed: () => _load(older: true),
+                    child: const AssociationText('رسائل أقدم'),
+                  ),
+                for (final row in rows)
+                  Align(
+                    alignment: '${row['account_id']}' == repo.store.account
+                        ? AlignmentDirectional.centerEnd
+                        : AlignmentDirectional.centerStart,
+                    child: GestureDetector(
+                      onLongPress:
+                          repo.admin &&
+                              actions.contains('delete') &&
+                              row['deleted'] != true
+                          ? () => _action('delete', messageId: row['id'] as int)
+                          : null,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(
+                          color: '${row['account_id']}' == repo.store.account
+                              ? Theme.of(context).colorScheme.primaryContainer
+                              : Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_thread?['kind'] == 'group')
+                              Text(
+                                '${(_thread!['members'] as List).where((peer) => peer['account_id'] == row['account_id']).firstOrNull?['name'] ?? 'عضو سابق'}',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            Text(
+                              row['deleted'] == true
+                                  ? 'حُذفت هذه الرسالة بواسطة الإدارة.'
+                                  : '${row['body'] ?? ''}',
+                            ),
+                            for (final file
+                                in row['attachments'] as List? ?? [])
+                              TextButton.icon(
+                                onPressed: () => openAssociationAttachment(
+                                  context,
+                                  repo.session,
+                                  '${file['url']}',
+                                  administration: repo.admin,
+                                ),
+                                icon: const Icon(Icons.attach_file),
+                                label: Text('${file['name']}'),
+                              ),
+                            Text(
+                              '${row['created_at']}${'${row['account_id']}' == repo.store.account ? ' · ${_receipt(row['id'] as int)}' : ''}',
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                for (final row in _pending)
+                  Card(
+                    child: ListTile(
+                      title: Text('${row['input']['body'] ?? 'مرفق'}'),
+                      subtitle: Text(
+                        row['state'] == 'conflict'
+                            ? 'تحتاج مراجعة — الرسالة محفوظة على الجهاز'
+                            : 'بانتظار المزامنة',
+                      ),
+                      leading: const Icon(Icons.schedule),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (_files.isNotEmpty)
+            Wrap(
+              children: [
+                for (final file in _files)
+                  InputChip(
+                    label: Text('${file['name']}'),
+                    onDeleted: _busy
+                        ? null
+                        : () {
+                            setState(() => _files.remove(file));
+                            unawaited(_saveDraft());
+                          },
+                  ),
+              ],
+            ),
+          if (_thread?['can_send'] == true)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      tooltip: 'إرفاق صورة أو ملف',
+                      onPressed: _busy ? null : _file,
+                      icon: const Icon(Icons.attach_file),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _text,
+                        enabled: !_busy,
+                        minLines: 1,
+                        maxLines: 5,
+                        decoration: const InputDecoration(
+                          hintText: 'اكتب رسالة…',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (_) => _changed(),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'إرسال',
+                      onPressed: _busy ? null : _send,
+                      icon: const Icon(Icons.send),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (_thread != null)
+            const SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: AssociationText(
+                  'الإرسال غير متاح حاليًا لهذه المحادثة. يبقى السجل محفوظًا.',
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class AssociationConversationPicker extends StatefulWidget {
+  const AssociationConversationPicker({
+    super.key,
+    required this.repository,
+    required this.endpoint,
+    this.multiple = false,
+    this.selected = const [],
+  });
+  final AssociationConversationsRepository repository;
+  final String endpoint;
+  final bool multiple;
+  final List<int> selected;
+  @override
+  State<AssociationConversationPicker> createState() =>
+      _AssociationConversationPickerState();
+}
+
+class _AssociationConversationPickerState
+    extends State<AssociationConversationPicker> {
+  final _selected = <int, Map<String, dynamic>>{};
+  List<Map<String, dynamic>> _rows = [];
+  int _page = 1, _generation = 0;
+  String _query = '';
+  String? _error;
+  bool _more = false;
+  Timer? _timer;
+  @override
+  void initState() {
+    super.initState();
+    for (final id in widget.selected) {
+      _selected[id] = {'id': id, 'label': 'حساب رقم $id'};
+    }
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    try {
+      final endpoint =
+          '${widget.endpoint}${widget.endpoint.contains('?') ? '&' : '?'}q=${Uri.encodeQueryComponent(_query)}&page=$_page';
+      final data = await widget.repository.read(endpoint);
+      if (mounted && generation == _generation) {
+        setState(() {
+          _rows = [
+            for (final row in data['items'] as List)
+              Map<String, dynamic>.from(row as Map),
+          ];
+          _more = data['has_more'] == true;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() => _error = workspaceError(error));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .8,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              decoration: const InputDecoration(
+                label: AssociationText("بحث واختيار"),
+              ),
+              onChanged: (value) {
+                _query = value;
+                _page = 1;
+                _timer?.cancel();
+                _timer = Timer(const Duration(milliseconds: 400), _load);
+              },
+            ),
+          ),
+          if (_error != null) Text(_error!),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final row in _rows)
+                  CheckboxListTile(
+                    title: Text('${row['label'] ?? row['name']}'),
+                    value: _selected.containsKey(row['id']),
+                    onChanged: (checked) {
+                      if (!widget.multiple) {
+                        Navigator.pop(context, [row]);
+                        return;
+                      }
+                      setState(() {
+                        checked == true
+                            ? _selected[row['id'] as int] = row
+                            : _selected.remove(row['id']);
+                      });
+                    },
+                  ),
+              ],
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: _page > 1
+                    ? () {
+                        _page--;
+                        unawaited(_load());
+                      }
+                    : null,
+                child: const AssociationText('السابق'),
+              ),
+              if (widget.multiple)
+                FilledButton(
+                  onPressed: () =>
+                      Navigator.pop(context, _selected.values.toList()),
+                  child: Text('اختيار (${_selected.length})'),
+                ),
+              TextButton(
+                onPressed: _more
+                    ? () {
+                        _page++;
+                        unawaited(_load());
+                      }
+                    : null,
+                child: const AssociationText('التالي'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}

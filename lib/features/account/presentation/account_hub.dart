@@ -5,6 +5,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import '../../association/presentation/association_portal_page.dart';
+import '../../association/presentation/association_inbox_page.dart';
+import '../../association/data/account_push.dart';
+import '../../association/presentation/association_conversations_page.dart';
+import '../../association/presentation/association_profile_page.dart';
+import '../../association/presentation/association_pending_page.dart';
+import '../../association/presentation/association_invitations_page.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../sharing/share_card.dart';
 import '../../quran/presentation/quran_account.dart';
@@ -28,9 +35,11 @@ class AccountHubPage extends StatelessWidget {
     this.beforeBackup,
     this.onRestored,
     this.appSession,
+    this.accountPush,
   });
   final ReligiousController controller;
   final AppSession? appSession;
+  final AccountPushController? accountPush;
   final Future<void> Function()? beforeBackup, onRestored;
   @override
   Widget build(BuildContext context) => Theme(
@@ -52,7 +61,8 @@ class AccountHubPage extends StatelessWidget {
         controller: controller.quran,
         details: Column(
           children: [
-            if (appSession != null) _AppAccessPanel(session: appSession!),
+            if (appSession != null)
+              _AppAccessPanel(session: appSession!, accountPush: accountPush),
             FutureBuilder<ReligiousActivityController>(
               future: controller.activity,
               builder: (context, result) {
@@ -86,8 +96,9 @@ class AccountHubPage extends StatelessWidget {
 }
 
 class _AppAccessPanel extends StatelessWidget {
-  const _AppAccessPanel({required this.session});
+  const _AppAccessPanel({required this.session, this.accountPush});
   final AppSession session;
+  final AccountPushController? accountPush;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
@@ -109,6 +120,128 @@ class _AppAccessPanel extends StatelessWidget {
                 label: Text(context.tr('account.login')),
               ),
             if (session.profile != null) ...[
+              if (session.areas.contains('association')) ...[
+                OutlinedButton.icon(
+                  onPressed: session.verified
+                      ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                AssociationProfilePage(session: session),
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.badge_outlined),
+                  label: const Text('ملفي لدى الجمعية ورمزي'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: session.verified
+                      ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                AssociationInvitationsPage(session: session),
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.event_available_outlined),
+                  label: const Text('دعواتي واستفادتي'),
+                ),
+              ],
+              OutlinedButton.icon(
+                onPressed: session.verified
+                    ? () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => AssociationCommunicationPage(
+                            session: session,
+                            module: 'support',
+                          ),
+                        ),
+                      )
+                    : null,
+                icon: const Icon(Icons.headset_mic_outlined),
+                label: const Text('الدعم الفني'),
+              ),
+              if (session.areas.contains('association'))
+                OutlinedButton.icon(
+                  onPressed: session.verified
+                      ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => AssociationCommunicationPage(
+                              session: session,
+                              module: 'chat',
+                            ),
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.forum_outlined),
+                  label: const Text('التواصل مع الجمعية'),
+                ),
+              OutlinedButton.icon(
+                onPressed: session.verified
+                    ? () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              AssociationPendingPage(session: session),
+                        ),
+                      )
+                    : null,
+                icon: const Icon(Icons.sync),
+                label: const Text('عملياتي المعلقة'),
+              ),
+              if (accountPush != null)
+                ListenableBuilder(
+                  listenable: accountPush!,
+                  builder: (context, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('إشعارات حسابي على الهاتف'),
+                        subtitle: Text(
+                          accountPush!.active
+                              ? 'مفعّلة لهذا الحساب'
+                              : accountPush!.available
+                              ? 'يمكن تفعيلها بإذن إشعارات الهاتف'
+                              : 'الإشعارات محفوظة داخل حسابك',
+                        ),
+                        value: accountPush!.wanted,
+                        onChanged: accountPush!.busy || !session.verified
+                            ? null
+                            : accountPush!.setEnabled,
+                      ),
+                      if (accountPush!.wanted &&
+                          !accountPush!.active &&
+                          accountPush!.available)
+                        TextButton(
+                          onPressed: accountPush!.busy
+                              ? null
+                              : () => accountPush!.reconcile(
+                                  requestPermission: true,
+                                  force: true,
+                                ),
+                          child: const Text('تفعيل إشعارات الهاتف'),
+                        ),
+                      if (accountPush!.error != null) Text(accountPush!.error!),
+                    ],
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: session.verified
+                    ? () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              AssociationInboxPage(session: session),
+                        ),
+                      )
+                    : null,
+                icon: const Icon(Icons.notifications_outlined),
+                label: const Text('إشعارات حسابي'),
+              ),
               Text(
                 session.profile?['name'] as String? ??
                     context.tr('account.title'),
@@ -123,9 +256,18 @@ class _AppAccessPanel extends StatelessWidget {
                 ),
               ),
               if (session.areas.contains('association'))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(context.tr('account.associationPending')),
+                OutlinedButton.icon(
+                  onPressed: session.verified
+                      ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                AssociationPortalPage(session: session),
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.volunteer_activism_outlined),
+                  label: const Text('خدمات الجمعية وطلباتي'),
                 ),
               if (session.admin)
                 FilledButton.icon(

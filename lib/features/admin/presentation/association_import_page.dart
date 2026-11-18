@@ -1,0 +1,320 @@
+import '../../association/presentation/association_labels.dart';
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import '../data/association_repository.dart';
+import 'admin_workspace_page.dart' show workspaceError, workspaceConfirm;
+import 'association_records_page.dart' show AssociationLookupSheet;
+
+class AssociationImportPage extends StatefulWidget {
+  const AssociationImportPage({
+    super.key,
+    required this.repository,
+    required this.module,
+    required this.metadata,
+  });
+  final AssociationRepository repository;
+  final String module;
+  final Map<String, dynamic> metadata;
+  @override
+  State<AssociationImportPage> createState() => _AssociationImportPageState();
+}
+
+class _AssociationImportPageState extends State<AssociationImportPage> {
+  XFile? _file;
+  Map<String, dynamic>? _preview;
+  String _mode = 'create';
+  List<Map<String, dynamic>> _categories = [];
+  bool _busy = false;
+  String? _error, _progress;
+
+  Future<void> _pickFile() async {
+    try {
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'CSV / Excel', extensions: ['csv', 'xlsx', 'xls']),
+        ],
+      );
+      if (file != null && mounted) {
+        setState(() {
+          _file = file;
+          _preview = null;
+          _error = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    }
+  }
+
+  Future<void> _pickCategories() async {
+    final rows = await showModalBottomSheet<List<Map<String, dynamic>>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => AssociationLookupSheet(
+        repository: widget.repository,
+        module: 'categories',
+        forModule: widget.module,
+        multiple: true,
+        selected: [for (final row in _categories) row['id'] as int],
+      ),
+    );
+    if (rows != null && mounted) {
+      setState(() {
+        _categories = rows;
+        _preview = null;
+      });
+    }
+  }
+
+  Future<void> _inspect() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _preview = null;
+      _progress = 'جارٍ رفع الكشف…';
+    });
+    try {
+      var transfer = await widget.repository.upload(
+        _file!,
+        widget.module,
+        '_import',
+        onProgress: (done, total) {
+          if (mounted) {
+            setState(
+              () => _progress =
+                  'رفع الكشف: ${total > 0 ? (done * 100 / total).floor() : 0}%',
+            );
+          }
+        },
+      );
+      for (
+        var attempt = 0;
+        transfer['status'] != 'complete' && attempt < 120;
+        attempt++
+      ) {
+        if (transfer['status'] == 'failed') {
+          throw StateError('تعذّر تجميع الملف. أعد المحاولة.');
+        }
+        if (!mounted || !widget.repository.current) return;
+        setState(() => _progress = 'جارٍ تجهيز الملف للمعاينة…');
+        await Future<void>.delayed(const Duration(seconds: 3));
+        transfer = await widget.repository.read(
+          'transfers/${transfer['id']}',
+          cache: false,
+        );
+      }
+      if (transfer['status'] != 'complete') {
+        throw StateError(
+          'ما زال الملف قيد التجهيز. أعد المعاينة لاحقًا لاستئناف العملية.',
+        );
+      }
+      if (!mounted || !widget.repository.current) return;
+      setState(() => _progress = 'جارٍ فحص الصفوف والصلاحيات…');
+      final result = await widget.repository.session.adminRequest(
+        'POST',
+        'association/imports/${widget.module}/preview',
+        data: {
+          'upload_id': (transfer['upload'] as Map)['id'],
+          'mode': _mode,
+          'category_ids': [for (final row in _categories) row['id']],
+        },
+      );
+      if (mounted) setState(() => _preview = result);
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _progress = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _apply() async {
+    if (!await workspaceConfirm(
+      context,
+      'تأكيد استيراد الكشف',
+      'سيُضاف ${_preview!['creates']} سجل ويُحدّث ${_preview!['updates']} سجل. إذا تغيّر سجل منذ المعاينة، يتوقف الكشف كاملًا للمراجعة.',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.repository.submit(
+        'POST',
+        'imports/${widget.module}/apply',
+        {'preview_id': _preview!['preview_id']},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result['queued'] == true
+                ? 'حُفظ تأكيد الاستيراد في طابور المزامنة. تابع نتيجته هناك.'
+                : 'تم استيراد ${result['imported']} سجل.',
+          ),
+        ),
+      );
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = workspaceError(error);
+          _preview = null;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fields = [
+      for (final raw in widget.metadata['fields'] as List? ?? [])
+        if ((raw as Map)['readonly'] != true &&
+            !['file', 'password'].contains(raw['type']))
+          Map<String, dynamic>.from(raw),
+    ];
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('استيراد ${widget.metadata['title'] ?? ''}'),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const AssociationText(
+              'اختر كشف CSV أو Excel. الصف الأول أسماء الأعمدة، والبيانات في الورقة الأولى. افحص المعاينة قبل التأكيد.',
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _pickFile,
+              icon: const Icon(Icons.upload_file),
+              label: Text(_file?.name ?? 'اختيار الكشف'),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: _mode,
+              decoration: const InputDecoration(
+                label: AssociationText("طريقة الاستيراد"),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'create',
+                  child: AssociationText('إضافة سجلات جديدة'),
+                ),
+                DropdownMenuItem(
+                  value: 'upsert',
+                  child: AssociationText('تحديث حسب الهوية وإضافة الجديد'),
+                ),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() {
+                      _mode = value!;
+                      _preview = null;
+                    }),
+            ),
+            if (widget.module == 'beneficiaries')
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const AssociationText('فئات السجلات الجديدة'),
+                subtitle: Text(
+                  _categories.isEmpty
+                      ? 'اختيار الفئات'
+                      : _categories.map((row) => '${row['label']}').join('، '),
+                ),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: _busy ? null : _pickCategories,
+              ),
+            ExpansionTile(
+              title: const AssociationText('أسماء الأعمدة المقبولة'),
+              children: [
+                for (final field in fields)
+                  ListTile(
+                    dense: true,
+                    title: Text('${field['label']}'),
+                    subtitle: Text('${field['key']}'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _busy || _file == null ? null : _inspect,
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const AssociationText('فحص ومعاينة'),
+            ),
+            if (_busy) ...[
+              const LinearProgressIndicator(),
+              if (_progress != null) Text(_progress!),
+            ],
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            if (_preview != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                'إجمالي الصفوف: ${_preview!['total_rows']} · صالح: ${_preview!['valid_rows']}',
+              ),
+              Text(
+                'إضافة: ${_preview!['creates']} · تحديث: ${_preview!['updates']}',
+              ),
+              for (final raw in (_preview!['errors'] as List? ?? []).take(100))
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.error_outline),
+                    title: Text('الصف ${(raw as Map)['row']}'),
+                    subtitle: Text(
+                      ((raw['errors'] as Map).values)
+                          .map(
+                            (value) =>
+                                value is List ? value.join('، ') : '$value',
+                          )
+                          .join('\n'),
+                    ),
+                  ),
+                ),
+              if ((_preview!['errors'] as List? ?? []).length > 100)
+                const AssociationText(
+                  'تظهر أول 100 مشكلة. صحح الكشف ثم أعد فحصه.',
+                ),
+              if ((_preview!['sample'] as List? ?? []).isNotEmpty)
+                const AssociationText('عينة من الصفوف الصالحة:'),
+              for (final raw in _preview!['sample'] as List? ?? [])
+                Card(
+                  child: ListTile(
+                    title: Text(
+                      'الصف ${(raw as Map)['row']} · ${raw['id'] == null ? 'إضافة' : 'تحديث'}',
+                    ),
+                    subtitle: Text(
+                      (raw['record'] as Map).entries
+                          .map((entry) => '${entry.key}: ${entry.value}')
+                          .join('\n'),
+                    ),
+                  ),
+                ),
+              FilledButton(
+                onPressed: _busy || _preview!['can_apply'] != true
+                    ? null
+                    : _apply,
+                child: const AssociationText('تأكيد الاستيراد'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

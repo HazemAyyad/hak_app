@@ -383,7 +383,7 @@ void main() {
       await tester.pumpWidget(
         LocalizationScope(
           controller: localization,
-          child: MaterialApp(home: AdminPage(session: session)),
+          child: MaterialApp(home: AdminLanguagesPage(session: session)),
         ),
       );
       await tester.pumpAndSettle();

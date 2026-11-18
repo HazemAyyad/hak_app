@@ -3,13 +3,16 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
-import '../../../app_appearance.dart';
 import '../../../core/localization/locale_formats.dart';
 import '../../../core/localization/time_picker_12h.dart';
 import '../../account/data/app_session.dart';
 import 'admin_page.dart';
 import 'admin_media_preview.dart';
 import 'admin_audio_import_page.dart';
+import 'admin_workspace_home.dart';
+import 'association_workspace.dart';
+import 'admin_quran_reference_page.dart';
+import '../../association/presentation/association_labels.dart';
 
 const workspaceSections = <String, (String, IconData, String)>{
   'messages': ('رسائل حق', Icons.mail_outline, 'publications.manage'),
@@ -122,17 +125,27 @@ Future<bool> workspaceConfirm(
 class AdminWorkspacePage extends StatelessWidget {
   const AdminWorkspacePage({super.key, required this.session});
   final AppSession session;
-  void _open(BuildContext context, String section, {bool create = false}) {
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => AdminWorkspaceSection(
+
+  void _push(BuildContext context, Widget page) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+
+  void _open(BuildContext context, String section, {bool create = false}) =>
+      _push(
+        context,
+        AdminWorkspaceSection(
           session: session,
           section: section,
           createOnOpen: create,
         ),
-      ),
-    );
+      );
+
+  bool _allowed(String key) {
+    final permission = workspaceSections[key]!.$3;
+    return (session.profile?['locales'] as List? ?? []).isEmpty &&
+        (session.can(permission) ||
+            permission == 'catalogs.manage' &&
+                (session.can('catalogs.review') ||
+                    session.can('catalogs.publish')));
   }
 
   @override
@@ -141,182 +154,193 @@ class AdminWorkspacePage extends StatelessWidget {
     child: ListenableBuilder(
       listenable: session,
       builder: (context, _) {
-        final palette = AppPalette.of(context);
-        Widget group(String title, String subtitle, List<String> keys) {
-          final allowed = keys
-              .where(
-                (key) =>
-                    (session.can(workspaceSections[key]!.$3) ||
-                        workspaceSections[key]!.$3 == 'catalogs.manage' &&
-                            (session.can('catalogs.review') ||
-                                session.can('catalogs.publish'))) &&
-                    (session.profile?['locales'] as List? ?? []).isEmpty,
-              )
-              .toList();
-          if (allowed.isEmpty) return const SizedBox.shrink();
-          return Card(
-            margin: const EdgeInsets.only(bottom: 14),
-            child: ExpansionTile(
-              key: PageStorageKey('admin-group-$title'),
-              title: Text(title),
-              subtitle: Text(subtitle),
-              leading: Icon(
-                workspaceSections[allowed.first]!.$2,
-                color: palette.tealHeading,
+        final links = <AdminWorkspaceLink>[];
+        const descriptions = {
+          'messages': 'الرسائل والمسودات وحالة النشر',
+          'stories': 'القصص والوسائط ومواعيد عرضها',
+          'schedule': 'المنشورات القادمة ومواعيد نشرها',
+          'daily': 'اختيار آية اليوم ومحتوى الرئيسية',
+          'library': 'المواد الأصلية والنصوص والمراجع',
+          'categories': 'تصنيف مواد المكتبة وترتيب عرضها',
+          'adhkar-items': 'نصوص الأذكار والتكرار والمصادر',
+          'adhkar-groups': 'تنظيم الأذكار داخل مجموعاتها',
+          'sakinah': 'مسارات السكينة والأذكار المرتبطة بها',
+          'moods': 'المواد المقترحة لكل حالة شعورية',
+          'ramadan': 'المواد المرتبطة بأيام رمضان',
+          'audio': 'القراء والتلاوات وأصوات الأذان والتذكير',
+          'tafsirs': 'إتاحة مصادر التفسير وأسماؤها',
+          'circles': 'الحلقات والأهداف ومساهمات المشاركين',
+          'entries': 'مراجعة المشاركات والتعليقات',
+          'reports': 'متابعة البلاغات واتخاذ الإجراء المناسب',
+          'assistant': 'الاستهلاك الشهري ومتابعة الميزانية',
+          'service-settings': 'حصص الاستخدام وسقف الميزانية',
+          'subscriptions': 'حالة الاشتراكات وتواريخ انتهائها',
+          'health': 'جاهزية خدمات التطبيق',
+          'push': 'حالات الإرسال ومحاولات التنفيذ',
+          'accounts': 'الحسابات وحالة الوصول للمجتمع',
+        };
+        void group(
+          AdminWorkspaceArea area,
+          String title,
+          String subtitle,
+          List<String> keys,
+        ) {
+          for (final key in keys.where(_allowed)) {
+            final section = workspaceSections[key]!;
+            final createLabel = switch (key) {
+              'messages' => 'رسالة جديدة',
+              'stories' => 'قصة جديدة',
+              _ => null,
+            };
+            links.add(
+              AdminWorkspaceLink(
+                id: key,
+                title: section.$1,
+                subtitle: descriptions[key] ?? subtitle,
+                group: title,
+                icon: section.$2,
+                area: area,
+                onTap: () => _open(context, key),
+                onCreate: createLabel == null
+                    ? null
+                    : () => _open(context, key, create: true),
+                createLabel: createLabel,
               ),
-              initiallyExpanded: allowed.contains('messages'),
-              children: [
-                for (final key in allowed)
-                  ListTile(
-                    leading: Icon(
-                      workspaceSections[key]!.$2,
-                      color: palette.tealHeading,
-                    ),
-                    title: Text(workspaceSections[key]!.$1),
-                    trailing: const Icon(Icons.chevron_left),
-                    onTap: () => _open(context, key),
-                  ),
-              ],
+            );
+          }
+        }
+
+        group(
+          AdminWorkspaceArea.content,
+          'رسائل وقصص حق',
+          'المنشورات والجدولة ومحتوى الرئيسية',
+          ['messages', 'stories', 'schedule', 'daily'],
+        );
+        group(
+          AdminWorkspaceArea.content,
+          'المكتبة الدينية',
+          'النصوص والمصادر والأذكار وسكينة والصوتيات',
+          [
+            'library',
+            'categories',
+            'adhkar-items',
+            'adhkar-groups',
+            'sakinah',
+            'moods',
+            'ramadan',
+            'audio',
+            'tafsirs',
+          ],
+        );
+        links.add(
+          AdminWorkspaceLink(
+            id: 'quran-reference',
+            title: 'السور والآيات',
+            subtitle: 'تصفح مرجع القرآن والبحث في ١١٤ سورة و٦٢٣٦ آية',
+            group: 'القرآن الكريم',
+            icon: Icons.menu_book_outlined,
+            area: AdminWorkspaceArea.content,
+            space: 'application',
+            homeModule: 'quran',
+            onTap: () => _push(context, const AdminQuranReferencePage()),
+          ),
+        );
+        if (_allowed('tafsirs')) {
+          links.add(
+            AdminWorkspaceLink(
+              id: 'quran-tafsirs',
+              title: 'مصادر التفسير',
+              subtitle: 'أسماء المصادر وإتاحتها',
+              group: 'القرآن الكريم',
+              icon: Icons.auto_stories_outlined,
+              area: AdminWorkspaceArea.content,
+              space: 'application',
+              homeModule: 'quran',
+              onTap: () => _open(context, 'tafsirs'),
             ),
           );
         }
-
-        return Scaffold(
-          backgroundColor: palette.background,
-          appBar: AppBar(
-            title: const Text('إدارة تطبيق حق'),
-            actions: [
-              IconButton(
-                tooltip: 'معاينة التطبيق',
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.visibility_outlined),
-              ),
-            ],
-          ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                'كل شغل التطبيق من هون',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 6),
-              const Text('المحتوى والمجتمع والخدمات، من الإعداد إلى النشر.'),
-              if (session.can('publications.manage'))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: () =>
-                            _open(context, 'messages', create: true),
-                        icon: const Icon(Icons.add),
-                        label: const Text('رسالة جديدة'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () =>
-                            _open(context, 'stories', create: true),
-                        icon: const Icon(Icons.add),
-                        label: const Text('قصة جديدة'),
-                      ),
-                    ],
-                  ),
-                ),
-              group(
-                'رسائل وقصص حق',
-                'المنشورات والجدولة ومحتوى الرئيسية والإشعارات',
-                ['messages', 'stories', 'schedule', 'daily', 'push'],
-              ),
-              group(
-                'مجتمع حق',
-                'الحلقات ومراجعة المشاركات والتعليقات والبلاغات',
-                ['circles', 'entries', 'reports'],
-              ),
-              group(
-                'مكتبة المحتوى',
-                'النصوص الأصلية والمصادر والأذكار وسكينة والصوتيات',
-                [
-                  'library',
-                  'categories',
-                  'adhkar-items',
-                  'adhkar-groups',
-                  'sakinah',
-                  'moods',
-                  'ramadan',
-                  'audio',
-                  'tafsirs',
-                ],
-              ),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.translate),
-                  title: const Text('اللغات والترجمات ومصادر القرآن والأحاديث'),
-                  subtitle: const Text('مراجعة ونشر إصدارات اللغة والمصادر'),
-                  trailing: const Icon(Icons.chevron_left),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => AdminLanguagesPage(session: session),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              group('خدمات التطبيق', 'الاستخدام والاشتراكات وجاهزية الخدمات', [
-                'assistant',
-                'service-settings',
-                'subscriptions',
-                'health',
-              ]),
-              group('حسابات التطبيق', 'حالة الحساب ووصوله للمجتمع', [
-                'accounts',
-              ]),
-              if (session.can('team.manage'))
-                Card(
-                  child: Column(
-                    children: [
-                      ListTile(
-                        leading: const Icon(
-                          Icons.admin_panel_settings_outlined,
-                        ),
-                        title: const Text('فريق الإدارة والصلاحيات'),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => AdminTeamPage(session: session),
-                          ),
-                        ),
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.history),
-                        title: const Text('سجل العمليات'),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                AdminTeamPage(session: session, audit: true),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (session.can('languages.manage'))
-                ListTile(
-                  leading: const Icon(Icons.settings_outlined),
-                  title: const Text('الإعدادات العامة'),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => AdminAppSettingsPage(session: session),
-                    ),
-                  ),
-                ),
-            ],
+        if (_allowed('audio')) {
+          links.add(
+            AdminWorkspaceLink(
+              id: 'quran-reciters',
+              title: 'القراء والتلاوات',
+              subtitle: 'فهرس التسجيلات والسور المتاحة',
+              group: 'القرآن الكريم',
+              icon: Icons.headphones_outlined,
+              area: AdminWorkspaceArea.content,
+              space: 'application',
+              homeModule: 'quran',
+              onTap: () => _open(context, 'audio'),
+            ),
+          );
+        }
+        links.add(
+          AdminWorkspaceLink(
+            id: 'languages',
+            title: 'اللغات والترجمات ومصادر القرآن والأحاديث',
+            subtitle: 'مراجعة ونشر إصدارات اللغة والمصادر',
+            group: 'اللغات ومصادر المحتوى',
+            icon: Icons.translate,
+            area: AdminWorkspaceArea.content,
+            onTap: () => _push(context, AdminLanguagesPage(session: session)),
           ),
         );
+        group(
+          AdminWorkspaceArea.community,
+          'مجتمع حق',
+          'الحلقات ومراجعة المشاركات والتعليقات والبلاغات',
+          ['circles', 'entries', 'reports'],
+        );
+        group(
+          AdminWorkspaceArea.management,
+          'خدمات التطبيق',
+          'الاستخدام والاشتراكات وجاهزية الخدمات',
+          ['assistant', 'service-settings', 'subscriptions', 'health', 'push'],
+        );
+        group(
+          AdminWorkspaceArea.management,
+          'حسابات التطبيق',
+          'حالة الحساب ووصوله للمجتمع',
+          ['accounts'],
+        );
+        if (session.can('team.manage')) {
+          for (final audit in [false, true]) {
+            links.add(
+              AdminWorkspaceLink(
+                id: audit ? 'audit' : 'team',
+                title: audit ? 'سجل العمليات' : 'فريق الإدارة والصلاحيات',
+                subtitle: audit
+                    ? 'متابعة إجراءات فريق الإدارة'
+                    : 'الأعضاء ونطاق الوصول',
+                group: 'الفريق والصلاحيات',
+                icon: audit
+                    ? Icons.history
+                    : Icons.admin_panel_settings_outlined,
+                area: AdminWorkspaceArea.management,
+                onTap: () => _push(
+                  context,
+                  AdminTeamPage(session: session, audit: audit),
+                ),
+              ),
+            );
+          }
+        }
+        if (session.can('languages.manage')) {
+          links.add(
+            AdminWorkspaceLink(
+              id: 'settings',
+              title: 'الإعدادات العامة',
+              subtitle: 'إعدادات عرض المصادر والحواشي',
+              group: 'إعدادات التطبيق',
+              icon: Icons.settings_outlined,
+              area: AdminWorkspaceArea.management,
+              onTap: () =>
+                  _push(context, AdminAppSettingsPage(session: session)),
+            ),
+          );
+        }
+        return AssociationWorkspace(session: session, links: links);
       },
     ),
   );
@@ -434,6 +458,10 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
               ? 'سيُنشر الإصدار المراجَع للأذكار وسكينة وبطاقات الرئيسية والتسجيلات معًا. يصل بعد تحديث محتوى التطبيق.'
               : action == 'review'
               ? 'راجع جميع مسودات الأذكار وسكينة وبطاقات الرئيسية والتسجيلات؛ الاعتماد يشمل الإصدار كاملًا.'
+              : action == 'publish_record'
+              ? 'ستُنشر هذه المادة وحدها بعد مراجعتها، وتبقى مسودات المواد الأخرى محفوظة.'
+              : action == 'review_record'
+              ? 'اعتماد النص والمصدر والإعدادات الحالية لهذه المادة وحدها بعد مراجعتها؟'
               : 'تأكيد الإجراء على السجل المختار؟',
         )) {
       return;
@@ -591,7 +619,7 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
     session: widget.session,
     child: Scaffold(
       appBar: AppBar(
-        title: Text(workspaceSections[section]!.$1),
+        title: AssociationText(workspaceSections[section]!.$1),
         actions: [
           IconButton(
             tooltip: 'تحديث',
@@ -735,17 +763,67 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
                   ),
                 for (final raw in _data?['items'] as List? ?? [])
                   Card(
-                    child: ListTile(
-                      title: Text(
-                        _label(Map<String, dynamic>.from(raw as Map)),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(_summary(raw)),
-                      trailing: const Icon(Icons.chevron_left),
-                      onTap: _busy
-                          ? null
-                          : () => _detail(Map<String, dynamic>.from(raw)),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          title: Text(
+                            _label(Map<String, dynamic>.from(raw as Map)),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(_summary(raw)),
+                          trailing: const Icon(Icons.chevron_left),
+                          onTap: _busy
+                              ? null
+                              : () => _detail(Map<String, dynamic>.from(raw)),
+                        ),
+                        if (_data?['managed'] == true)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  raw['_has_unpublished_changes'] == false
+                                      ? 'مطابقة للنسخة المنشورة'
+                                      : 'تعديلات لم تُنشر بعد',
+                                ),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    if (widget.session.can('catalogs.review'))
+                                      TextButton(
+                                        onPressed:
+                                            _busy || raw['_reviewed'] == true
+                                            ? null
+                                            : () => _action(
+                                                raw,
+                                                'review_record',
+                                                'اعتماد هذه المادة',
+                                              ),
+                                        child: const Text('اعتماد المادة'),
+                                      ),
+                                    if (widget.session.can('catalogs.publish'))
+                                      TextButton(
+                                        onPressed:
+                                            _busy ||
+                                                raw['_reviewed'] != true ||
+                                                raw['_has_unpublished_changes'] ==
+                                                    false
+                                            ? null
+                                            : () => _action(
+                                                raw,
+                                                'publish_record',
+                                                'نشر هذه المادة',
+                                              ),
+                                        child: const Text('نشر المادة وحدها'),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 if (_page > 1 || _data?['has_more'] == true)
@@ -927,7 +1005,7 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
                         ),
                       ))
                         CheckboxListTile(
-                          title: Text('${option['label']}'),
+                          title: Text(associationFieldLabel(context, option)),
                           subtitle: selected.contains(option['value'])
                               ? Text(
                                   'الترتيب: ${selected.indexOf(option['value'] as String) + 1}',
@@ -976,7 +1054,7 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
   }) {
     final key = field['key'] as String,
         type = field['type'] as String,
-        label = field['label'] as String;
+        label = associationFieldLabel(context, field);
     final controllerKey = '$prefix$key';
     final publication = ['messages', 'stories'].contains(widget.section);
     final religious = [
@@ -1141,7 +1219,7 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
             DropdownMenuItem(
               value: '${option['value']}',
               child: Text(
-                '${option['label']}',
+                associationFieldLabel(context, option),
                 overflow: TextOverflow.ellipsis,
               ),
             ),

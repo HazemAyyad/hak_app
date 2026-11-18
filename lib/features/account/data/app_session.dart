@@ -36,6 +36,7 @@ class AppSession extends ChangeNotifier {
   String? error;
   Future<void> _writes = Future.value();
   Future<void>? _openingAdmin;
+  Future<Map<String, dynamic>>? _deviceInfo;
   final permissions = <String>{};
   bool get admin =>
       verified &&
@@ -43,6 +44,49 @@ class AppSession extends ChangeNotifier {
       permissions.contains('admin.enter');
   List<String> get areas => List<String>.from(profile?['areas'] as List? ?? []);
   bool can(String permission) => admin && permissions.contains(permission);
+
+  Future<Map<String, dynamic>> deviceInfo() => _deviceInfo ??=
+      (() async {
+        const key = 'haq.app.installation.v1';
+        var id = await storage.read(key: key);
+        if (id == null) {
+          id = operationId();
+          await storage.write(key: key, value: id);
+        }
+        final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
+        return <String, dynamic>{
+          'installation_id': id,
+          'platform': platform,
+          'label': 'Haq $platform',
+        };
+      })().catchError((Object error) {
+        _deviceInfo = null;
+        throw error;
+      });
+
+  Future<Map<String, dynamic>> registerDevice({
+    String? fcmToken,
+    bool clearPush = false,
+  }) async {
+    if (!verified || _token == null) throw StateError('Session changed');
+    return associationRequest(
+      'POST',
+      'devices',
+      data: {
+        ...await deviceInfo(),
+        if (clearPush || fcmToken != null) 'fcm_token': fcmToken,
+      },
+    );
+  }
+
+  Future<void> heartbeat() async {
+    if (!verified || _token == null) return;
+    try {
+      await associationRequest('POST', 'heartbeat');
+    } catch (_) {
+      /* Retried while the app is active. */
+    }
+  }
 
   Future<void> _store(String? value) {
     final next = _writes
@@ -99,6 +143,7 @@ class AppSession extends ChangeNotifier {
         'POST',
         '/account/exchange',
         token: religiousToken,
+        data: {'device': await deviceInfo()},
       );
       if (_disposed ||
           generation != _generation ||
@@ -168,6 +213,7 @@ class AppSession extends ChangeNotifier {
           'provider': provider,
           'email': email.trim(),
           'password': password,
+          'device': await deviceInfo(),
         },
       );
       if (_disposed || generation != _generation) return false;
@@ -245,6 +291,7 @@ class AppSession extends ChangeNotifier {
           'password': password,
           'current_password': currentPassword,
           'current_id_token': ?currentGoogleToken,
+          'device': await deviceInfo(),
         },
       );
       if (_disposed || generation != _generation) return false;
@@ -271,6 +318,127 @@ class AppSession extends ChangeNotifier {
       busy = false;
       _emit();
     }
+  }
+
+  Future<Map<String, dynamic>> associationRequest(
+    String method,
+    String path, {
+    Object? data,
+    Duration? timeout,
+  }) async {
+    final common =
+        path == 'devices' ||
+        path == 'heartbeat' ||
+        path.startsWith('inbox') ||
+        path.startsWith('media/') ||
+        path.startsWith('conversations/') ||
+        path.startsWith('threads/') ||
+        path.startsWith('support/') ||
+        path.startsWith('transfers/');
+    if (!verified ||
+        _token == null ||
+        !common && !areas.contains('association')) {
+      throw StateError('No verified association session');
+    }
+    final generation = _generation, token = _token;
+    try {
+      final result = await _request(
+        method,
+        '/association/$path',
+        token: token,
+        data: data,
+        timeout: timeout,
+      );
+      if (_disposed || generation != _generation || token != _token)
+        throw StateError('Session changed');
+      return result;
+    } on DioException catch (error) {
+      if ([401, 403].contains(error.response?.statusCode) &&
+          generation == _generation) {
+        _adminToken = null;
+        verified = false;
+        permissions.clear();
+        this.error = 'admin.denied';
+        _emit();
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> downloadAssociationMedia(
+    String id,
+    String destination, {
+    bool administration = false,
+    ProgressCallback? onProgress,
+  }) async {
+    if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(id))
+      throw const FormatException('Invalid attachment');
+    return downloadAssociationAttachment(
+      'media/$id',
+      destination,
+      administration: administration,
+      onProgress: onProgress,
+    );
+  }
+
+  Future<Map<String, dynamic>> downloadAssociationAttachment(
+    String path,
+    String destination, {
+    bool administration = false,
+    ProgressCallback? onProgress,
+  }) async {
+    if (!RegExp(
+          r'^(media/[0-9a-fA-F-]{36}|legacy-media/[a-z0-9-]+/[1-9][0-9]*/[a-z0-9_]+(?:\?index=[0-9]+)?)$',
+        ).hasMatch(path) ||
+        !administration && !path.startsWith('media/'))
+      throw const FormatException('Invalid attachment route');
+    final metadataPath = '$path${path.contains('?') ? '&' : '?'}metadata=1';
+    final metadata = administration
+        ? await adminRequest('GET', 'association/$metadataPath')
+        : await associationRequest('GET', metadataPath);
+    final generation = _generation,
+        token = administration ? _adminToken : _token;
+    await dio.download(
+      '${administration ? '/admin' : ''}/association/$path',
+      destination,
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+      onReceiveProgress: onProgress,
+    );
+    if (_disposed ||
+        generation != _generation ||
+        token != (administration ? _adminToken : _token))
+      throw StateError('Session changed');
+    return metadata;
+  }
+
+  Future<Map<String, dynamic>> downloadAssociationExport(
+    String module,
+    String destination, {
+    Map<String, String> filter = const {},
+    ProgressCallback? onProgress,
+  }) async {
+    if (!RegExp(r'^[a-z0-9-]+$').hasMatch(module)) {
+      throw const FormatException('Invalid export module');
+    }
+    final metadataQuery = Uri(
+      queryParameters: {...filter, 'metadata': '1'},
+    ).query;
+    final metadata = await adminRequest(
+      'GET',
+      'association/exports/$module?$metadataQuery',
+    );
+    final generation = _generation, token = _adminToken;
+    final query = Uri(queryParameters: filter).query;
+    await dio.download(
+      '/admin/association/exports/$module${query.isEmpty ? '' : '?$query'}',
+      destination,
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+      onReceiveProgress: onProgress,
+    );
+    if (_disposed || generation != _generation || token != _adminToken) {
+      throw StateError('Session changed');
+    }
+    return metadata;
   }
 
   Future<Map<String, dynamic>> adminRequest(

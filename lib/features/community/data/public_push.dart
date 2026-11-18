@@ -69,7 +69,6 @@ class FirebasePublicPushDevice implements PublicPushDevice {
   @override
   Future<void> unsubscribe() async {
     await _messaging!.unsubscribeFromTopic(publicMessagesTopic);
-    await _messaging!.setAutoInitEnabled(false);
   }
 
   Map<String, dynamic> _data(RemoteMessage message) => {
@@ -98,6 +97,7 @@ class PublicPushController extends ChangeNotifier {
     PublicPushDevice? device,
     Dio? dio,
     this.onOpen,
+    this.onOtherOpen,
     this.configured = const bool.fromEnvironment('HAQ_PUBLIC_PUSH_ENABLED'),
   }) : device = device ?? FirebasePublicPushDevice(),
        dio =
@@ -119,6 +119,7 @@ class PublicPushController extends ChangeNotifier {
   final Dio dio;
   final bool configured;
   final VoidCallback? onOpen;
+  final Future<void> Function(Map<String, dynamic> data)? onOtherOpen;
   late bool wanted;
   bool active = false,
       busy = false,
@@ -226,6 +227,10 @@ class PublicPushController extends ChangeNotifier {
   }
 
   Future<void> open(Map<String, dynamic> data) async {
+    if (!_disposed && data['kind'] != 'haq.publication.v1') {
+      await onOtherOpen?.call(data);
+      return;
+    }
     if (_disposed ||
         !wanted ||
         !available ||

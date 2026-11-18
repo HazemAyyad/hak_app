@@ -85,6 +85,7 @@ void main() {
     Size size = const Size(390, 844),
     double scale = 1,
   }) async {
+    await tester.pumpWidget(const SizedBox());
     await tester.binding.setSurfaceSize(size);
     await tester.pumpWidget(
       MaterialApp(
@@ -136,12 +137,167 @@ void main() {
       final session = WorkspaceSession({'admin.enter', 'publications.manage'});
       await host(tester, AdminWorkspacePage(session: session));
       expect(find.text('رسالة جديدة'), findsOneWidget);
-      expect(find.text('قصة جديدة'), findsOneWidget);
+      expect(find.text('قصة جديدة'), findsNothing);
       expect(find.text('حلقات الذكر'), findsNothing);
       await tester.tap(find.text('رسالة جديدة'));
       await tester.pumpAndSettle();
       expect(session.calls.first.$2, startsWith('workspace/messages?'));
       expect(find.textContaining('إضافة: رسائل حق'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'all existing workspace sections remain reachable through search',
+    (tester) async {
+      final session = WorkspaceSession();
+      await host(tester, AdminWorkspacePage(session: session));
+      await tester.tap(find.byTooltip('البحث في الإدارة'));
+      await tester.pumpAndSettle();
+      for (final entry in workspaceSections.entries) {
+        await tester.enterText(find.byType(TextField), entry.value.$1);
+        await tester.pumpAndSettle();
+        final link = find.byKey(ValueKey('admin-link-${entry.key}'));
+        await tester.scrollUntilVisible(
+          link,
+          180,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView).first,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.tap(link);
+        await tester.pumpAndSettle();
+        expect(session.calls.last.$1, 'GET');
+        expect(session.calls.last.$2, startsWith('workspace/${entry.key}?'));
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: entry.key);
+      }
+      expect(session.calls.length, workspaceSections.length);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'workspace search opens the existing library API without changing records',
+    (tester) async {
+      final session = WorkspaceSession();
+      await host(tester, AdminWorkspacePage(session: session));
+      await tester.tap(find.byTooltip('البحث في الإدارة'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'اذكار المسلم');
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('أذكار المسلم'), findsOneWidget);
+      expect(find.text('حلقات الذكر'), findsNothing);
+      await tester.tap(find.text('أذكار المسلم'));
+      await tester.pumpAndSettle();
+      expect(session.calls.single.$1, 'GET');
+      expect(session.calls.single.$2, startsWith('workspace/adhkar-items?'));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'restricted language editors retain sources without global workspace access',
+    (tester) async {
+      final session = WorkspaceSession();
+      session.profile = {
+        'id': 1,
+        'locales': ['en'],
+      };
+      await host(tester, AdminWorkspacePage(session: session));
+      expect(find.text('رسالة جديدة'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('admin-module-community')),
+        findsNothing,
+      );
+      await tester.tap(find.byTooltip('البحث في الإدارة'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'مصادر القرآن');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('اللغات والترجمات ومصادر القرآن والأحاديث'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'أذكار المسلم');
+      await tester.pumpAndSettle();
+      expect(find.text('ما في أقسام مطابقة للبحث'), findsOneWidget);
+      expect(session.calls, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'revoking permissions removes the selected area and its shortcuts',
+    (tester) async {
+      final session = WorkspaceSession();
+      await host(tester, AdminWorkspacePage(session: session));
+      await tester.tap(find.byKey(const ValueKey('admin-space-application')));
+      await tester.pumpAndSettle();
+      final community = find.byKey(const ValueKey('admin-module-community'));
+      await tester.scrollUntilVisible(
+        community,
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.drag(find.byType(ListView), const Offset(0, -180));
+      await tester.pumpAndSettle();
+      await tester.tap(community);
+      await tester.pumpAndSettle();
+      expect(find.text('حلقات الذكر'), findsOneWidget);
+      session.permissions.removeAll({'community.manage', 'community.moderate'});
+      session.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('admin-module-community')),
+        findsNothing,
+      );
+      expect(find.text('حلقات الذكر'), findsNothing);
+      expect(find.text('مساحة التطبيق'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('admin-space-association')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('admin-module-beneficiaries')),
+      );
+      await tester.pumpAndSettle();
+      session.permissions.remove('team.manage');
+      session.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('admin-space-association')),
+        findsNothing,
+      );
+      expect(find.text('نظرة عامة'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'catalog reviewers can browse managed content with no creation shortcuts',
+    (tester) async {
+      final session = WorkspaceSession({'admin.enter', 'catalogs.review'});
+      await host(tester, AdminWorkspacePage(session: session));
+      expect(find.text('رسالة جديدة'), findsNothing);
+      await tester.tap(find.byTooltip('البحث في الإدارة'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'سكينة');
+      await tester.pumpAndSettle();
+      expect(find.text('محتوى سكينة'), findsOneWidget);
+      await tester.tap(find.text('محتوى سكينة'));
+      await tester.pumpAndSettle();
+      expect(session.calls.single.$2, startsWith('workspace/sakinah?'));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -248,6 +404,16 @@ void main() {
           scale: 1.3,
         );
         expect(tester.takeException(), isNull);
+        for (final area in [
+          'application',
+          'association',
+          'communication',
+          'administration',
+        ]) {
+          await tester.tap(find.byKey(ValueKey('admin-space-$area')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: area);
+        }
         await host(
           tester,
           AdminWorkspacePage(session: WorkspaceSession()),
@@ -265,6 +431,28 @@ void main() {
           file.parent.createSync(recursive: true);
           file.writeAsBytesSync(bytes);
         });
+        for (final area in [
+          'application',
+          'association',
+          'communication',
+          'administration',
+        ]) {
+          await tester.tap(find.byKey(ValueKey('admin-space-$area')));
+          await tester.pumpAndSettle();
+          final areaBoundary =
+              capture.currentContext!.findRenderObject()
+                  as RenderRepaintBoundary;
+          await tester.runAsync(() async {
+            final image = await areaBoundary.toImage(pixelRatio: 1.5);
+            final bytes = (await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            ))!.buffer.asUint8List();
+            image.dispose();
+            File(
+              'build/admin-preview/$area-${brightness.name}.png',
+            ).writeAsBytesSync(bytes);
+          });
+        }
       }
       await tester.binding.setSurfaceSize(null);
       await tester.pumpWidget(const SizedBox());

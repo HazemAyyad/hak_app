@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'features/sharing/share_card.dart';
+import 'features/association/data/account_push.dart';
+import 'features/association/presentation/association_inbox_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_appearance.dart';
@@ -343,6 +345,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   AppExperienceController? _experience;
   late final AssistantController _assistant;
   PublicPushController? _publicPush;
+  AccountPushController? _accountPush;
   late final AppSession _appSession;
   int _adminRedirectedRevision = -1;
   Timer? _dailyCardTimer;
@@ -471,9 +474,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _preparePublicPush() {
-    if (_publicPush != null || _quran.preferences == null) return;
+    if (_quran.preferences == null) return;
+    if (_accountPush == null) {
+      final private = AccountPushController(
+        _appSession,
+        _quran.preferences!,
+        onOpen: _openAccountNotification,
+        onForeground: (id, owner) {
+          if (mounted && '${_appSession.profile?['id']}' == owner)
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const Text('وصل إشعار جديد إلى حسابك'),
+                action: SnackBarAction(
+                  label: 'عرض',
+                  onPressed: () => _openAccountNotification(id, owner),
+                ),
+              ),
+            );
+        },
+      );
+      _accountPush = private;
+      unawaited(private.initialize());
+    }
+    if (_publicPush != null) return;
     final controller = PublicPushController(
       _quran.preferences!,
+      onOtherOpen: (data) =>
+          _accountPush?.openData(data) ?? Future<void>.value(),
       onOpen: () {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _openFeature(AppFeature.messages);
@@ -482,6 +509,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     _publicPush = controller;
     unawaited(controller.initialize());
+  }
+
+  void _openAccountNotification(int id, String owner) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_appSession.verified ||
+          '${_appSession.profile?['id']}' != owner)
+        return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              AssociationInboxPage(session: _appSession, notificationId: id),
+        ),
+      );
+    });
   }
 
   Future<ReminderController?> _loadReminders() async {
@@ -672,6 +714,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     WidgetsBinding.instance.removeObserver(this);
     _appSession.removeListener(_accountSessionChanged);
+    _accountPush?.dispose();
     _appSession.dispose();
     _assistant.dispose();
     _publicPush?.dispose();
@@ -1014,6 +1057,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _accountHub() => AccountHubPage(
     controller: _religious,
     appSession: _appSession,
+    accountPush: _accountPush,
     beforeBackup: () async {
       await _reminders?.settings.flush();
       await _prayer?.flush();
