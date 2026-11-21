@@ -357,11 +357,7 @@ void main() {
         await quran.load();
         final session = AppSession(quran.account, dio: dio);
         await session.initialize();
-        if (!await session.login(
-          'association',
-          'reviewer@example.test',
-          'fictional-value',
-        )) {
+        if (!await session.login('reviewer@example.test', 'fictional-value')) {
           throw StateError(session.error ?? 'Fixture login failed');
         }
         await session.adminRequest('GET', 'languages/en/hadith-sources/9');

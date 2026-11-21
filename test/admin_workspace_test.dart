@@ -139,6 +139,15 @@ void main() {
       expect(find.text('رسالة جديدة'), findsOneWidget);
       expect(find.text('قصة جديدة'), findsNothing);
       expect(find.text('حلقات الذكر'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('admin-space-application')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('admin-module-quran')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('admin-module-languages')),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('admin-space-home')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('رسالة جديدة'));
       await tester.pumpAndSettle();
       expect(session.calls.first.$2, startsWith('workspace/messages?'));
@@ -206,7 +215,7 @@ void main() {
   testWidgets(
     'restricted language editors retain sources without global workspace access',
     (tester) async {
-      final session = WorkspaceSession();
+      final session = WorkspaceSession()..permissions.add('languages.manage');
       session.profile = {
         'id': 1,
         'locales': ['en'],
@@ -228,6 +237,9 @@ void main() {
       await tester.enterText(find.byType(TextField), 'أذكار المسلم');
       await tester.pumpAndSettle();
       expect(find.text('ما في أقسام مطابقة للبحث'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'الإعدادات العامة');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('admin-link-settings')), findsNothing);
       expect(session.calls, isEmpty);
       await tester.pumpWidget(const SizedBox());
     },
@@ -265,20 +277,11 @@ void main() {
       );
       expect(find.text('حلقات الذكر'), findsNothing);
       expect(find.text('مساحة التطبيق'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('admin-space-association')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('admin-module-beneficiaries')),
-      );
-      await tester.pumpAndSettle();
-      session.permissions.remove('team.manage');
-      session.notifyListeners();
-      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('admin-space-association')),
         findsNothing,
       );
-      expect(find.text('نظرة عامة'), findsOneWidget);
+      expect(find.text('قيد التجهيز'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -404,12 +407,7 @@ void main() {
           scale: 1.3,
         );
         expect(tester.takeException(), isNull);
-        for (final area in [
-          'application',
-          'association',
-          'communication',
-          'administration',
-        ]) {
+        for (final area in ['application', 'communication', 'administration']) {
           await tester.tap(find.byKey(ValueKey('admin-space-$area')));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: area);
@@ -431,12 +429,7 @@ void main() {
           file.parent.createSync(recursive: true);
           file.writeAsBytesSync(bytes);
         });
-        for (final area in [
-          'application',
-          'association',
-          'communication',
-          'administration',
-        ]) {
+        for (final area in ['application', 'communication', 'administration']) {
           await tester.tap(find.byKey(ValueKey('admin-space-$area')));
           await tester.pumpAndSettle();
           final areaBoundary =

@@ -43,6 +43,7 @@ class AppSession extends ChangeNotifier {
       profile?['admin_access'] == true &&
       permissions.contains('admin.enter');
   List<String> get areas => List<String>.from(profile?['areas'] as List? ?? []);
+  bool get beneficiary => verified && profile?['beneficiary_access'] == true;
   bool can(String permission) => admin && permissions.contains(permission);
 
   Future<Map<String, dynamic>> deviceInfo() => _deviceInfo ??=
@@ -195,7 +196,6 @@ class AppSession extends ChangeNotifier {
   }
 
   Future<bool> login(
-    String provider,
     String email,
     String password, {
     bool mergeGuest = false,
@@ -210,7 +210,6 @@ class AppSession extends ChangeNotifier {
         'POST',
         '/account/login',
         data: {
-          'provider': provider,
           'email': email.trim(),
           'password': password,
           'device': await deviceInfo(),
@@ -233,6 +232,29 @@ class AppSession extends ChangeNotifier {
       if (_disposed || generation != _generation) return false;
       await _accept(data, generation);
       return true;
+    } on DioException catch (e) {
+      final response = e.response?.data;
+      final errors = response is Map ? response['errors'] : null;
+      final emailErrors = errors is Map ? errors['email'] : null;
+      if (emailErrors is List &&
+          emailErrors.contains('ambiguous_credentials')) {
+        error = 'account.ambiguousCredentials';
+      } else if (e.response?.statusCode == 503 &&
+          response is Map &&
+          response['message'] == 'app_accounts_disabled') {
+        error = null;
+        await religious.authenticate(
+          register: false,
+          name: '',
+          email: email,
+          password: password,
+          mergeGuest: mergeGuest,
+        );
+        return religious.profile != null && !religious.sessionExpired;
+      } else {
+        error = 'account.failed';
+      }
+      return false;
     } catch (_) {
       error = 'account.failed';
       return false;
@@ -260,6 +282,7 @@ class AppSession extends ChangeNotifier {
       _adminToken = null;
       if (e is DioException && [401, 403].contains(e.response?.statusCode)) {
         _token = null;
+        profile = null;
         error = 'account.expired';
         await _store(null);
       }
@@ -468,9 +491,14 @@ class AppSession extends ChangeNotifier {
           }
           _adminToken = session['token'] as String;
           _adminExpires = DateTime.parse(session['expires_at'] as String);
-          permissions
-            ..clear()
-            ..addAll(List<String>.from(session['permissions'] as List));
+          final updated = Set<String>.from(session['permissions'] as List);
+          if (updated.length != permissions.length ||
+              !permissions.containsAll(updated)) {
+            permissions
+              ..clear()
+              ..addAll(updated);
+            _emit();
+          }
         })().whenComplete(() => _openingAdmin = null));
       }
       final result = await _request(
@@ -485,7 +513,21 @@ class AppSession extends ChangeNotifier {
       }
       return result;
     } on DioException catch (e) {
-      if ([401, 403].contains(e.response?.statusCode) &&
+      final data = e.response?.data;
+      final associationDenied =
+          e.response?.statusCode == 403 &&
+          path.startsWith('association/') &&
+          data is Map &&
+          const {
+            'association_access_denied',
+            'association_global_locale_required',
+            'association_scope_required',
+            'association_permission_denied',
+            'application_access_disabled',
+            'permission_denied',
+          }.contains(data['message']);
+      if (!associationDenied &&
+          [401, 403].contains(e.response?.statusCode) &&
           generation == _generation) {
         _adminToken = null;
         verified = false;

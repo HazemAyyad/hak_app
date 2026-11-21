@@ -34,6 +34,7 @@ import 'features/prayer/presentation/prayer_page.dart';
 import 'features/account/presentation/account_hub.dart';
 import 'features/account/data/app_session.dart';
 import 'features/admin/presentation/admin_page.dart';
+import 'features/association/presentation/association_portal_page.dart';
 import 'core/localization/app_localization.dart';
 import 'core/localization/interface_messages.dart';
 import 'core/localization/language_page.dart';
@@ -347,7 +348,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   PublicPushController? _publicPush;
   AccountPushController? _accountPush;
   late final AppSession _appSession;
-  int _adminRedirectedRevision = -1;
+  int _accountRedirectedRevision = -1;
   Timer? _dailyCardTimer;
   void _armDailyCardClock() {
     _dailyCardTimer?.cancel();
@@ -364,23 +365,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _accountSessionChanged() {
+    final admin = _appSession.admin;
+    final beneficiary =
+        _appSession.beneficiary && _appSession.sessionRevision > 0;
     if (!mounted ||
-        !_appSession.admin ||
-        _adminRedirectedRevision == _appSession.sessionRevision) {
+        (!admin && !beneficiary) ||
+        _accountRedirectedRevision == _appSession.sessionRevision) {
       return;
     }
-    _adminRedirectedRevision = _appSession.sessionRevision;
+    final revision = _accountRedirectedRevision = _appSession.sessionRevision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_appSession.admin) return;
-      Navigator.of(context).popUntil((route) => route.isFirst);
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          settings: const RouteSettings(name: '/admin'),
-          builder: (_) => AdminPage(session: _appSession),
-        ),
-      );
+      if (!mounted || _appSession.sessionRevision != revision) return;
+      final navigator = Navigator.of(context, rootNavigator: true);
+      if (_appSession.admin) {
+        navigator.popUntil((route) => route.isFirst);
+        unawaited(_openAdmin());
+      } else if (_appSession.beneficiary) {
+        navigator.popUntil((route) => route.isFirst);
+        navigator.push(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: '/association/services'),
+            builder: (_) => AssociationPortalPage(session: _appSession),
+          ),
+        );
+      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _openAdmin() async {
+    if (!_appSession.admin) return;
+    final openHaq = await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<bool>(
+        settings: const RouteSettings(name: '/admin'),
+        builder: (_) => AdminPage(session: _appSession),
+      ),
+    );
+    if (mounted && openHaq == true) _selectSection(AppSection.home);
   }
 
   @override
@@ -1057,6 +1078,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _accountHub() => AccountHubPage(
     controller: _religious,
     appSession: _appSession,
+    onOpenAdmin: _openAdmin,
     accountPush: _accountPush,
     beforeBackup: () async {
       await _reminders?.settings.flush();

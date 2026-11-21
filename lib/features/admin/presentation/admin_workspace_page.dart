@@ -232,19 +232,20 @@ class AdminWorkspacePage extends StatelessWidget {
             'tafsirs',
           ],
         );
-        links.add(
-          AdminWorkspaceLink(
-            id: 'quran-reference',
-            title: 'السور والآيات',
-            subtitle: 'تصفح مرجع القرآن والبحث في ١١٤ سورة و٦٢٣٦ آية',
-            group: 'القرآن الكريم',
-            icon: Icons.menu_book_outlined,
-            area: AdminWorkspaceArea.content,
-            space: 'application',
-            homeModule: 'quran',
-            onTap: () => _push(context, const AdminQuranReferencePage()),
-          ),
-        );
+        if (_allowed('tafsirs') || _allowed('audio'))
+          links.add(
+            AdminWorkspaceLink(
+              id: 'quran-reference',
+              title: 'السور والآيات',
+              subtitle: 'تصفح مرجع القرآن والبحث في ١١٤ سورة و٦٢٣٦ آية',
+              group: 'القرآن الكريم',
+              icon: Icons.menu_book_outlined,
+              area: AdminWorkspaceArea.content,
+              space: 'application',
+              homeModule: 'quran',
+              onTap: () => _push(context, const AdminQuranReferencePage()),
+            ),
+          );
         if (_allowed('tafsirs')) {
           links.add(
             AdminWorkspaceLink(
@@ -275,17 +276,18 @@ class AdminWorkspacePage extends StatelessWidget {
             ),
           );
         }
-        links.add(
-          AdminWorkspaceLink(
-            id: 'languages',
-            title: 'اللغات والترجمات ومصادر القرآن والأحاديث',
-            subtitle: 'مراجعة ونشر إصدارات اللغة والمصادر',
-            group: 'اللغات ومصادر المحتوى',
-            icon: Icons.translate,
-            area: AdminWorkspaceArea.content,
-            onTap: () => _push(context, AdminLanguagesPage(session: session)),
-          ),
-        );
+        if (canAccessLanguageWorkspace(session))
+          links.add(
+            AdminWorkspaceLink(
+              id: 'languages',
+              title: 'اللغات والترجمات ومصادر القرآن والأحاديث',
+              subtitle: 'مراجعة ونشر إصدارات اللغة والمصادر',
+              group: 'اللغات ومصادر المحتوى',
+              icon: Icons.translate,
+              area: AdminWorkspaceArea.content,
+              onTap: () => _push(context, AdminLanguagesPage(session: session)),
+            ),
+          );
         group(
           AdminWorkspaceArea.community,
           'مجتمع حق',
@@ -326,7 +328,7 @@ class AdminWorkspacePage extends StatelessWidget {
             );
           }
         }
-        if (session.can('languages.manage')) {
+        if (canManageAppSettings(session)) {
           links.add(
             AdminWorkspaceLink(
               id: 'settings',

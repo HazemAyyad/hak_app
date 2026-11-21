@@ -65,11 +65,18 @@ class AppExperienceController extends ChangeNotifier {
       (_media?.current != null || _media?.loading == true) &&
       (_minimized || _origin != location);
   bool get showDock {
+    final inAdmin =
+        _routes['root']?.any((route) => route.settings.name == '/admin') ??
+        false;
     final route = location;
     final readingQuran =
         route is Route &&
         (route.settings.name?.startsWith('/quran/read/') ?? false);
-    return _media != null && isDocked(_media!) && _popups == 0 && !readingQuran;
+    return _media != null &&
+        isDocked(_media!) &&
+        _popups == 0 &&
+        !readingQuran &&
+        !inAdmin;
   }
 
   void minimize(QuranMedia audio) {

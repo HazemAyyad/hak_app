@@ -24,7 +24,6 @@ import '../data/haq_backup.dart';
 import '../../../app_appearance.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/language_page.dart';
-import '../../admin/presentation/admin_page.dart';
 import '../data/app_session.dart';
 import 'app_account_page.dart';
 
@@ -36,10 +35,12 @@ class AccountHubPage extends StatelessWidget {
     this.onRestored,
     this.appSession,
     this.accountPush,
+    this.onOpenAdmin,
   });
   final ReligiousController controller;
   final AppSession? appSession;
   final AccountPushController? accountPush;
+  final VoidCallback? onOpenAdmin;
   final Future<void> Function()? beforeBackup, onRestored;
   @override
   Widget build(BuildContext context) => Theme(
@@ -59,10 +60,15 @@ class AccountHubPage extends StatelessWidget {
       listenable: controller.quran.account,
       builder: (context, _) => QuranAccountPage(
         controller: controller.quran,
+        appSession: appSession,
         details: Column(
           children: [
             if (appSession != null)
-              _AppAccessPanel(session: appSession!, accountPush: accountPush),
+              _AppAccessPanel(
+                session: appSession!,
+                accountPush: accountPush,
+                onOpenAdmin: onOpenAdmin,
+              ),
             FutureBuilder<ReligiousActivityController>(
               future: controller.activity,
               builder: (context, result) {
@@ -96,9 +102,17 @@ class AccountHubPage extends StatelessWidget {
 }
 
 class _AppAccessPanel extends StatelessWidget {
-  const _AppAccessPanel({required this.session, this.accountPush});
+  const _AppAccessPanel({
+    required this.session,
+    this.accountPush,
+    this.onOpenAdmin,
+  });
   final AppSession session;
   final AccountPushController? accountPush;
+  final VoidCallback? onOpenAdmin;
+  bool get _hasBeneficiaryProfile =>
+      session.profile?['beneficiary_access'] as bool? ??
+      session.areas.contains('association');
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
@@ -108,19 +122,8 @@ class _AppAccessPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (session.profile == null && session.religious.profile == null)
-              FilledButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => AppAccountPage(session: session),
-                  ),
-                ),
-                icon: const Icon(Icons.account_circle_outlined),
-                label: Text(context.tr('account.login')),
-              ),
             if (session.profile != null) ...[
-              if (session.areas.contains('association')) ...[
+              if (_hasBeneficiaryProfile) ...[
                 OutlinedButton.icon(
                   onPressed: session.verified
                       ? () => Navigator.push(
@@ -163,7 +166,7 @@ class _AppAccessPanel extends StatelessWidget {
                 icon: const Icon(Icons.headset_mic_outlined),
                 label: const Text('الدعم الفني'),
               ),
-              if (session.areas.contains('association'))
+              if (_hasBeneficiaryProfile)
                 OutlinedButton.icon(
                   onPressed: session.verified
                       ? () => Navigator.push(
@@ -255,7 +258,7 @@ class _AppAccessPanel extends StatelessWidget {
                       : 'account.religiousOnly',
                 ),
               ),
-              if (session.areas.contains('association'))
+              if (_hasBeneficiaryProfile)
                 OutlinedButton.icon(
                   onPressed: session.verified
                       ? () => Navigator.push(
@@ -269,14 +272,9 @@ class _AppAccessPanel extends StatelessWidget {
                   icon: const Icon(Icons.volunteer_activism_outlined),
                   label: const Text('خدمات الجمعية وطلباتي'),
                 ),
-              if (session.admin)
+              if (session.admin && onOpenAdmin != null)
                 FilledButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => AdminPage(session: session),
-                    ),
-                  ),
+                  onPressed: onOpenAdmin,
                   icon: const Icon(Icons.admin_panel_settings_outlined),
                   label: Text(context.tr('admin.title')),
                 ),
@@ -292,8 +290,7 @@ class _AppAccessPanel extends StatelessWidget {
                       : () => Navigator.push(
                           context,
                           MaterialPageRoute<void>(
-                            builder: (_) =>
-                                AppAccountPage(session: session, link: true),
+                            builder: (_) => LinkAccountPage(session: session),
                           ),
                         ),
                   child: Text(context.tr('account.link')),
@@ -303,7 +300,8 @@ class _AppAccessPanel extends StatelessWidget {
                 child: Text(context.tr('account.logout')),
               ),
             ],
-            if (session.error != null) Text(context.tr(session.error!)),
+            if (session.profile != null && session.error != null)
+              Text(context.tr(session.error!)),
             OutlinedButton.icon(
               onPressed: () => Navigator.push(
                 context,

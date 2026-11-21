@@ -3,29 +3,17 @@ import '../../../core/localization/app_localization.dart';
 import '../data/app_session.dart';
 import '../data/google_account.dart';
 
-class AppAccountPage extends StatefulWidget {
-  const AppAccountPage({super.key, required this.session, this.link = false});
+class LinkAccountPage extends StatefulWidget {
+  const LinkAccountPage({super.key, required this.session});
   final AppSession session;
-  final bool link;
   @override
-  State<AppAccountPage> createState() => _AppAccountPageState();
+  State<LinkAccountPage> createState() => _LinkAccountPageState();
 }
 
-class _AppAccountPageState extends State<AppAccountPage> {
+class _LinkAccountPageState extends State<LinkAccountPage> {
   final _email = TextEditingController(), _password = TextEditingController();
   final _form = GlobalKey<FormState>();
   final _currentPassword = TextEditingController();
-  String _provider = 'association';
-  @override
-  void initState() {
-    super.initState();
-    if (widget.link) {
-      _provider = widget.session.areas.contains('association')
-          ? 'religious'
-          : 'association';
-    }
-  }
-
   @override
   void dispose() {
     _email.dispose();
@@ -34,27 +22,30 @@ class _AppAccountPageState extends State<AppAccountPage> {
     super.dispose();
   }
 
-  Future<void> _login() async {
+  bool get _usesGoogle =>
+      widget.session.areas.contains('religious') &&
+      widget.session.religious.profile?['password_enabled'] == false;
+
+  Future<void> _link() async {
     if (!_form.currentState!.validate()) return;
+    final areas = widget.session.areas;
+    if (areas.length != 1) return;
     String? google;
-    if (widget.link &&
-        widget.session.areas.single == 'religious' &&
-        widget.session.religious.profile?['password_enabled'] == false) {
+    if (_usesGoogle) {
       google = await HaqGoogleAccount.token(fresh: true);
-      if (google == null) return;
+      if (!mounted || google == null) return;
     }
-    final ok = widget.link
-        ? await widget.session.link(
-            _provider,
-            _email.text,
-            _password.text,
-            _currentPassword.text,
-            currentGoogleToken: google,
-          )
-        : await widget.session.login(_provider, _email.text, _password.text);
+    final ok = await widget.session.link(
+      areas.single == 'association' ? 'religious' : 'association',
+      _email.text,
+      _password.text,
+      _currentPassword.text,
+      currentGoogleToken: google,
+    );
+    if (!mounted) return;
     _password.clear();
     _currentPassword.clear();
-    if (ok && mounted) Navigator.pop(context);
+    if (ok && ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
   }
 
   @override
@@ -67,31 +58,9 @@ class _AppAccountPageState extends State<AppAccountPage> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            DropdownButtonFormField<String>(
-              initialValue: _provider,
-              isExpanded: true,
-              items: [
-                for (final provider in ['association', 'religious'])
-                  DropdownMenuItem(
-                    value: provider,
-                    child: Text(context.tr('account.$provider')),
-                  ),
-              ],
-              onChanged: widget.session.busy || widget.link
-                  ? null
-                  : (value) => setState(() => _provider = value!),
-            ),
+            Text(context.tr('account.linkHelp')),
             const SizedBox(height: 12),
-            Text(
-              context.tr(
-                widget.link ? 'account.linkHelp' : 'account.providerHelp',
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (widget.link &&
-                !(widget.session.areas.single == 'religious' &&
-                    widget.session.religious.profile?['password_enabled'] ==
-                        false))
+            if (!_usesGoogle)
               TextFormField(
                 controller: _currentPassword,
                 obscureText: true,
@@ -109,9 +78,7 @@ class _AppAccountPageState extends State<AppAccountPage> {
               textDirection: TextDirection.ltr,
               autofillHints: const [AutofillHints.username],
               decoration: InputDecoration(
-                labelText: context.tr(
-                  widget.link ? 'account.otherEmail' : 'account.email',
-                ),
+                labelText: context.tr('account.otherEmail'),
               ),
               validator: (value) => (value ?? '').contains('@')
                   ? null
@@ -123,12 +90,10 @@ class _AppAccountPageState extends State<AppAccountPage> {
               textDirection: TextDirection.ltr,
               autofillHints: const [AutofillHints.password],
               decoration: InputDecoration(
-                labelText: context.tr(
-                  widget.link ? 'account.otherPassword' : 'account.password',
-                ),
+                labelText: context.tr('account.otherPassword'),
               ),
               onFieldSubmitted: (_) {
-                if (!widget.session.busy) _login();
+                if (!widget.session.busy) _link();
               },
               validator: (value) => (value ?? '').isNotEmpty
                   ? null
@@ -144,14 +109,10 @@ class _AppAccountPageState extends State<AppAccountPage> {
               ),
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: widget.session.busy ? null : _login,
+              onPressed: widget.session.busy ? null : _link,
               child: Text(
                 context.tr(
-                  widget.session.busy
-                      ? 'common.loading'
-                      : widget.link
-                      ? 'account.link'
-                      : 'account.login',
+                  widget.session.busy ? 'common.loading' : 'account.link',
                 ),
               ),
             ),

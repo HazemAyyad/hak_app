@@ -37,11 +37,13 @@ class AdminWorkspaceHome extends StatefulWidget {
     this.summary = const {},
     this.status,
     this.onRefresh,
+    this.associationAccess = false,
   });
   final List<AdminWorkspaceLink> links;
   final Map<String, dynamic> summary;
   final String? status;
   final VoidCallback? onRefresh;
+  final bool associationAccess;
 
   @override
   State<AdminWorkspaceHome> createState() => _AdminWorkspaceHomeState();
@@ -275,17 +277,19 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
         ['team', 'accounts', 'settings', 'audit'].contains(link.id) ||
         link.space == 'administration',
   );
-  bool get _broadAdmin => widget.links.any(
-    (link) => link.id == 'team' || link.space == 'association',
+  bool get _hasApplication => widget.links.any(
+    (link) =>
+        link.space == 'application' ||
+        (link.space == null &&
+            _applicationModules.any((module) => module.ids.contains(link.id))),
   );
   List<String> get _spaces => [
     'home',
-    if (_broadAdmin) 'association',
-    'application',
-    if (_broadAdmin ||
-        widget.links.any(
-          (link) => link.id == 'push' || link.space == 'communication',
-        ))
+    if (widget.associationAccess) 'association',
+    if (_hasApplication) 'application',
+    if (widget.links.any(
+      (link) => link.id == 'push' || link.space == 'communication',
+    ))
       'communication',
     if (_administration) 'administration',
   ];
@@ -311,9 +315,7 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
       _space = 'home';
       _module = null;
     }
-    if (_module != null &&
-        _module!.ids.isNotEmpty &&
-        _links(_module!).isEmpty) {
+    if (_module != null && _links(_module!).isEmpty) {
       _module = null;
     }
   }
@@ -352,20 +354,25 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
             : const Color(0xFF102A43),
         foregroundColor: Colors.white,
         titleSpacing: 16,
-        title: Row(
-          children: [
-            Image.asset(
-              haqLogoAsset(darkBackground: true),
-              width: 46,
-              height: 46,
-              semanticLabel: 'حق',
-            ),
-            const SizedBox(width: 9),
-            const AssociationText(
-              'الإدارة',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-            ),
-          ],
+        title: FittedBox(
+          alignment: AlignmentDirectional.centerStart,
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                haqLogoAsset(darkBackground: true),
+                width: 46,
+                height: 46,
+                semanticLabel: 'حق',
+              ),
+              const SizedBox(width: 9),
+              const AssociationText(
+                'الإدارة',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
         ),
         actions: [
           _headerButton(
@@ -377,10 +384,42 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
               _search.clear();
             }),
           ),
-          _headerButton(
-            'عرض التطبيق',
-            Icons.visibility_outlined,
-            () => Navigator.maybePop(context),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 145),
+            child: OutlinedButton(
+              key: const ValueKey('admin-open-haq'),
+              onPressed: () => Navigator.maybePop(context, true),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Color(0xFF456073)),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                textStyle: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset(
+                    haqLogoAsset(darkBackground: true),
+                    width: 24,
+                    height: 24,
+                  ),
+                  const SizedBox(width: 6),
+                  const Flexible(
+                    child: AssociationText(
+                      'الانتقال إلى حق',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(width: 10),
         ],
@@ -472,7 +511,24 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
                         ),
                         if (widget.status != null)
                           _notice(palette, widget.status!),
-                        ..._moduleGrid(context, palette, _associationModules),
+                        if (widget.status != null && widget.onRefresh != null)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              onPressed: widget.onRefresh,
+                              icon: const Icon(Icons.refresh),
+                              label: const AssociationText('إعادة المحاولة'),
+                            ),
+                          ),
+                        if (widget.status == null &&
+                            !_associationModules.any(
+                              (module) => _links(module).isNotEmpty,
+                            ))
+                          _notice(
+                            palette,
+                            'لا توجد أقسام جمعية متاحة ضمن صلاحيات حسابك.',
+                          ),
+                        ..._moduleGrid(palette, _associationModules),
                       ],
                       'communication' => [
                         ..._pageHeading(
@@ -480,7 +536,7 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
                           'مساحة التواصل',
                           'الإشعارات والدردشة والدعم الفني',
                         ),
-                        ..._moduleGrid(context, palette, _communicationModules),
+                        ..._moduleGrid(palette, _communicationModules),
                         for (final link in widget.links.where(
                           (link) => link.id == 'push',
                         ))
@@ -492,19 +548,7 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
                           'مساحة الإدارة',
                           'الموظفون والصلاحيات وإعدادات النظام',
                         ),
-                        ..._moduleGrid(
-                          context,
-                          palette,
-                          _administrationModules
-                              .where(
-                                (module) =>
-                                    _links(module).isEmpty &&
-                                        module.id == 'sync' &&
-                                        _broadAdmin ||
-                                    _links(module).isNotEmpty,
-                              )
-                              .toList(),
-                        ),
+                        ..._moduleGrid(palette, _administrationModules),
                       ],
                     },
             ),
@@ -566,11 +610,21 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
   ];
 
   List<Widget> _overview(BuildContext context, AppPalette palette) {
+    final canScan = widget.links.any(
+      (link) => link.space == 'association' && link.homeModule == 'scan',
+    );
+    final canOpenNotifications = widget.links.any(
+      (link) =>
+          link.space == 'communication' && link.homeModule == 'notifications',
+    );
     final creates = widget.links
         .where((link) => link.id == 'messages' && link.onCreate != null)
         .toList();
     final followups = widget.links
         .where((link) => ['entries', 'reports', 'schedule'].contains(link.id))
+        .toList();
+    final indicators = widget.summary.entries
+        .where((entry) => entry.value != null)
         .toList();
     return [
       ..._pageHeading(
@@ -578,46 +632,43 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
         'نظرة عامة',
         'كل إجراء في مكانه، وأولوياتك أمامك',
       ),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final label in [
-            'بانتظار إجراء',
-            'محادثات وتذاكر',
-            'عمليات معلقة',
-          ])
-            Expanded(
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                padding: const EdgeInsets.all(12),
-                decoration: _decoration(palette, 15),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AssociationText(
-                      label,
-                      style: TextStyle(fontSize: 10, color: palette.muted),
-                    ),
-                    const SizedBox(height: 8),
-                    AssociationText(
-                      '${widget.summary[label] ?? '—'}',
-                      style: TextStyle(
-                        fontSize: 25,
-                        fontWeight: FontWeight.w800,
-                        color: palette.heading,
+      if (indicators.isNotEmpty)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final indicator in indicators)
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  padding: const EdgeInsets.all(12),
+                  decoration: _decoration(palette, 15),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AssociationText(
+                        indicator.key,
+                        style: TextStyle(fontSize: 10, color: palette.muted),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      AssociationText(
+                        '${indicator.value}',
+                        style: TextStyle(
+                          fontSize: 25,
+                          fontWeight: FontWeight.w800,
+                          color: palette.heading,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-        ],
-      ),
-      const SizedBox(height: 15),
+          ],
+        ),
+      if (indicators.isNotEmpty) const SizedBox(height: 15),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_broadAdmin) ...[
+          if (canScan) ...[
             Expanded(
               child: _quickTile(
                 palette,
@@ -645,7 +696,7 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
             ),
             const SizedBox(width: 7),
           ],
-          if (_spaces.contains('communication'))
+          if (canOpenNotifications)
             Expanded(
               child: _quickTile(
                 palette,
@@ -707,11 +758,12 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
           icon: const Icon(Icons.refresh),
           label: const AssociationText('تحديث المؤشرات'),
         ),
-      TextButton.icon(
-        onPressed: () => _select('application'),
-        icon: const Icon(Icons.folder_open_outlined, size: 18),
-        label: const AssociationText('كل الأقسام الحالية المحفوظة'),
-      ),
+      if (_hasApplication)
+        TextButton.icon(
+          onPressed: () => _select('application'),
+          icon: const Icon(Icons.folder_open_outlined, size: 18),
+          label: const AssociationText('كل الأقسام الحالية المحفوظة'),
+        ),
     ];
   }
 
@@ -824,39 +876,34 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
       'كل الأقسام الحالية المحفوظة',
       icon: Icons.folder_open_outlined,
     ),
-    ..._moduleGrid(
-      context,
-      palette,
-      _applicationModules
-          .where((module) => module.ids.isEmpty || _links(module).isNotEmpty)
-          .toList(),
-    ),
+    ..._moduleGrid(palette, _applicationModules),
   ];
 
-  List<Widget> _moduleGrid(
-    BuildContext context,
-    AppPalette palette,
-    List<_WorkspaceModule> modules,
-  ) => [
-    for (var index = 0; index < modules.length; index += 2)
-      Padding(
-        padding: const EdgeInsets.only(bottom: 11),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _moduleCard(palette, modules[index])),
-              const SizedBox(width: 11),
-              Expanded(
-                child: index + 1 < modules.length
-                    ? _moduleCard(palette, modules[index + 1])
-                    : const SizedBox(),
-              ),
-            ],
+  List<Widget> _moduleGrid(AppPalette palette, List<_WorkspaceModule> modules) {
+    final available = modules
+        .where((module) => _links(module).isNotEmpty)
+        .toList();
+    return [
+      for (var index = 0; index < available.length; index += 2)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 11),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _moduleCard(palette, available[index])),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: index + 1 < available.length
+                      ? _moduleCard(palette, available[index + 1])
+                      : const SizedBox(),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-  ];
+    ];
+  }
 
   Widget _moduleCard(AppPalette palette, _WorkspaceModule module) => Material(
     color: palette.surface,
@@ -889,13 +936,6 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
               module.subtitle,
               style: TextStyle(fontSize: 11, height: 1.8, color: palette.muted),
             ),
-            if (_links(module).isEmpty) ...[
-              const SizedBox(height: 8),
-              AssociationText(
-                'قيد التجهيز',
-                style: TextStyle(fontSize: 10, color: palette.gold),
-              ),
-            ],
           ],
         ),
       ),
@@ -908,12 +948,7 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
     _WorkspaceModule module,
   ) => [
     ..._pageHeading(context, module.title, module.subtitle),
-    if (_links(module).isEmpty)
-      _notice(
-        palette,
-        'هذه الخدمة قيد التجهيز داخل التطبيق، ولا يمكن تنفيذ إجراءات منها حاليًا.',
-      )
-    else ...[
+    ...[
       for (final link in _links(module)) ...[
         _linkTile(palette, link),
         if (link.onCreate != null)

@@ -33,7 +33,18 @@ const associationEnglish = <String, String>{
   "الحسابات المرتبطة والنشاط والتنزيلات":
       "Linked accounts, activity and downloads",
   "البحث في الإدارة": "Search administration",
-  "عرض التطبيق": "View app",
+  "الانتقال إلى حق": "Open Haq",
+  "إعادة المحاولة": "Retry",
+  "لا توجد أقسام جمعية متاحة ضمن صلاحيات حسابك.":
+      "No association sections are available with your current permissions.",
+  "هذه الجلسة لا تملك صلاحية إدارة الجمعية.":
+      "This account does not have permission to manage the association.",
+  "يحتاج حسابك إلى نطاق فئات في الجمعية.":
+      "Your account needs access to at least one association category.",
+  "تهيئة بيانات الجمعية على الخادم غير مكتملة.":
+      "The association setup on the server is incomplete.",
+  "خدمات الجمعية غير متاحة لهذا الحساب أو غير مفعّلة.":
+      "Association services are disabled or unavailable to this account.",
   "مساحة الجمعية": "Association workspace",
   "المستفيدون والخدمات والفعاليات": "Beneficiaries, services and events",
   "مساحة التواصل": "Communication workspace",

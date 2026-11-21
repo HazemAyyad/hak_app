@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -111,6 +112,7 @@ void main() {
           'name': 'Test',
           'areas': ['association'],
           'account_type': 'association',
+          'beneficiary_access': false,
           'admin_access': admin,
           'permissions': admin ? permissions : [],
         };
@@ -182,7 +184,7 @@ void main() {
       admin = true;
       permissions = ['admin.enter', 'languages.manage'];
       await tester.runAsync(
-        () => session.login('association', 'test@example.test', 'password'),
+        () => session.login('test@example.test', 'password'),
       );
       final localization = AppLocalization(
         await SharedPreferences.getInstance(),
@@ -231,10 +233,7 @@ void main() {
   test(
     'association-only user does not become a religious sync account or an administrator',
     () async {
-      expect(
-        await session.login('association', 'test@example.test', 'password'),
-        true,
-      );
+      expect(await session.login('test@example.test', 'password'), true);
       expect(session.areas, ['association']);
       expect(session.admin, false);
       expect(quran.account.profile, isNull);
@@ -250,10 +249,7 @@ void main() {
     'admin receives a separate short session and loses access immediately on rejection',
     () async {
       admin = true;
-      expect(
-        await session.login('association', 'test@example.test', 'password'),
-        true,
-      );
+      expect(await session.login('test@example.test', 'password'), true);
       expect(session.admin, true);
       await session.adminRequest('GET', 'languages');
       expect(
@@ -280,7 +276,7 @@ void main() {
 
   test('unverified cached role never authorizes administration', () async {
     admin = true;
-    await session.login('association', 'test@example.test', 'password');
+    await session.login('test@example.test', 'password');
     session.verified = false;
     expect(session.admin, false);
     await expectLater(
@@ -293,7 +289,7 @@ void main() {
     'simultaneous administrative reads exchange the short session only once',
     () async {
       admin = true;
-      await session.login('association', 'test@example.test', 'password');
+      await session.login('test@example.test', 'password');
       await Future.wait([
         session.adminRequest('GET', 'languages'),
         session.adminRequest('GET', 'languages'),
@@ -309,7 +305,7 @@ void main() {
     'logout clears aggregate secrets without moving Quran guest data',
     () async {
       quran.toggleFavorite('2:3');
-      await session.login('association', 'test@example.test', 'password');
+      await session.login('test@example.test', 'password');
       await session.logout();
       expect(session.profile, isNull);
       expect(session.permissions, isEmpty);
@@ -336,20 +332,55 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final signedIn = await tester.runAsync(
-        () => session.login('association', 'test@example.test', 'password'),
-      );
-      expect(signedIn, true, reason: session.error);
+      await tester.tap(find.byTooltip('الحساب'));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(2));
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      await tester.enterText(fields.at(0), 'test@example.test');
+      await tester.enterText(fields.at(1), 'password');
+      final signIn = find.widgetWithIcon(FilledButton, Icons.login);
+      await tester.ensureVisible(signIn);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        final complete = Completer<void>();
+        void onSession() {
+          if (!session.busy && !complete.isCompleted) complete.complete();
+        }
+
+        session.addListener(onSession);
+        try {
+          await tester.tap(signIn);
+          await complete.future.timeout(const Duration(seconds: 5));
+        } finally {
+          session.removeListener(onSession);
+        }
+      });
+      final login = requests.singleWhere((r) => r.path == '/account/login');
+      expect((login.data as Map).containsKey('provider'), isFalse);
       expect(session.admin, true);
       await tester.pumpAndSettle();
       expect(find.byType(AdminPage), findsOneWidget);
-      await tester.tap(find.byTooltip('عرض التطبيق'));
+      expect(find.byKey(const ValueKey('haq-bottom-navigation')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('admin-open-haq')));
       await tester.pumpAndSettle();
       expect(find.byType(AdminPage), findsNothing);
       await tester.runAsync(session.refresh);
       await tester.pumpAndSettle();
       expect(find.byType(AdminPage), findsNothing);
       expect(find.byType(HomePage), findsOneWidget);
+      await tester.tap(find.byTooltip('الحساب'));
+      await tester.pumpAndSettle();
+      expect(find.text('ملفي لدى الجمعية ورمزي'), findsNothing);
+      final openAdmin = find.widgetWithIcon(
+        FilledButton,
+        Icons.admin_panel_settings_outlined,
+      );
+      await tester.scrollUntilVisible(openAdmin, 250);
+      await tester.tap(openAdmin);
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminPage), findsOneWidget);
+      expect(find.byKey(const ValueKey('haq-bottom-navigation')), findsNothing);
       await tester.pumpWidget(const SizedBox());
       appearance.dispose();
     },
@@ -372,7 +403,7 @@ void main() {
       });
       rejectContentPublish = true;
       await tester.runAsync(
-        () => session.login('association', 'test@example.test', 'password'),
+        () => session.login('test@example.test', 'password'),
       );
       await tester.runAsync(() => session.adminRequest('GET', 'languages'));
       final localization = AppLocalization(
@@ -436,7 +467,7 @@ void main() {
     (tester) async {
       admin = true;
       await tester.runAsync(
-        () => session.login('association', 'test@example.test', 'password'),
+        () => session.login('test@example.test', 'password'),
       );
       await tester.runAsync(() => session.adminRequest('GET', 'languages'));
       final localization = AppLocalization(
@@ -512,7 +543,7 @@ void main() {
       admin = true;
       conflict = true;
       await tester.runAsync(
-        () => session.login('association', 'test@example.test', 'password'),
+        () => session.login('test@example.test', 'password'),
       );
       final localization = AppLocalization(
         await SharedPreferences.getInstance(),

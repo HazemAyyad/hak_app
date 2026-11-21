@@ -1,5 +1,6 @@
 import '../../association/presentation/association_labels.dart';
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../account/data/app_session.dart';
 import '../data/association_repository.dart';
@@ -81,7 +82,11 @@ class _AssociationWorkspaceState extends State<AssociationWorkspace>
     if (repo == null || !repo.current) return;
     try {
       final manifest = await repo.read('manifest');
-      if (mounted && repo.current) setState(() => _manifest = manifest);
+      if (!mounted || !repo.current) return;
+      setState(() {
+        _manifest = manifest;
+        _error = null;
+      });
       final summary = await repo.read('overview');
       if (mounted && repo.current) {
         setState(() {
@@ -91,7 +96,25 @@ class _AssociationWorkspaceState extends State<AssociationWorkspace>
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _error = workspaceError(error));
+      if (!mounted || !repo.current) return;
+      final data = error is DioException ? error.response?.data : null;
+      final message = data is Map ? data['message'] : null;
+      setState(() {
+        if (error is DioException &&
+            [401, 403].contains(error.response?.statusCode)) {
+          _manifest = null;
+          _summary = null;
+        }
+        _error = switch (message) {
+          'association_scope_required' =>
+            'يحتاج حسابك إلى نطاق فئات في الجمعية.',
+          'association_migration_required' =>
+            'تهيئة بيانات الجمعية على الخادم غير مكتملة.',
+          'association_access_denied' =>
+            'خدمات الجمعية غير متاحة لهذا الحساب أو غير مفعّلة.',
+          _ => workspaceError(error),
+        };
+      });
     }
   }
 
@@ -152,6 +175,7 @@ class _AssociationWorkspaceState extends State<AssociationWorkspace>
   @override
   Widget build(BuildContext context) {
     final repo = _repository;
+    final canEnter = widget.session.can('association.enter');
     final links = [...widget.links];
     if (repo != null && repo.current) {
       for (final raw in _manifest?['modules'] as List? ?? []) {
@@ -231,25 +255,31 @@ class _AssociationWorkspaceState extends State<AssociationWorkspace>
           );
         }
       }
-      links.add(
-        AdminWorkspaceLink(
-          id: 'association:sync',
-          title: 'العمليات المعلقة والمزامنة',
-          subtitle: '${repo.pending} عملية محفوظة على هذا الجهاز',
-          group: 'المزامنة',
-          icon: Icons.sync,
-          area: AdminWorkspaceArea.management,
-          space: 'administration',
-          homeModule: 'sync',
-          onTap: () => _push(AssociationQueuePage(repository: repo)),
-        ),
-      );
+      if (_manifest != null)
+        links.add(
+          AdminWorkspaceLink(
+            id: 'association:sync',
+            title: 'العمليات المعلقة والمزامنة',
+            subtitle: '${repo.pending} عملية محفوظة على هذا الجهاز',
+            group: 'المزامنة',
+            icon: Icons.sync,
+            area: AdminWorkspaceArea.management,
+            space: 'administration',
+            homeModule: 'sync',
+            onTap: () => _push(AssociationQueuePage(repository: repo)),
+          ),
+        );
     }
     return AdminWorkspaceHome(
       links: links,
+      associationAccess: canEnter,
       summary: {
         'بانتظار إجراء': _summary?['pending_requests'],
-        'محادثات وتذاكر': _summary?['open_threads'],
+        if (links.any(
+          (link) =>
+              ['association:chat', 'association:support'].contains(link.id),
+        ))
+          'محادثات وتذاكر': _summary?['open_threads'],
         if (repo != null) 'عمليات معلقة': repo.pending,
       },
       status:
@@ -257,10 +287,13 @@ class _AssociationWorkspaceState extends State<AssociationWorkspace>
           repo?.syncError ??
           (_loading
               ? 'جارٍ تحميل بيانات الجمعية…'
-              : _summary?['_cached_at'] != null
+              : !canEnter && widget.session.can('team.manage')
+              ? 'هذه الجلسة لا تملك صلاحية إدارة الجمعية.'
+              : _manifest?['_cached_at'] != null ||
+                    _summary?['_cached_at'] != null
               ? 'تعرض آخر بيانات محفوظة. ستُراجع العمليات عند استعادة الاتصال.'
               : null),
-      onRefresh: widget.session.can('association.enter')
+      onRefresh: canEnter && !_loading
           ? () {
               if (repo == null) {
                 unawaited(_open());

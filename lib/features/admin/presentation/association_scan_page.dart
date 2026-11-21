@@ -396,11 +396,16 @@ class _AssociationScanPageState extends State<AssociationScanPage> {
             child: ListTile(
               title: Text('${event['name']}'),
               subtitle: Text(event['active'] == true ? 'نشطة' : 'قادمة'),
-              trailing: IconButton(
-                tooltip: 'تجهيز للعمل دون اتصال',
-                onPressed: _preparing != null ? null : () => _prepare(event),
-                icon: const Icon(Icons.download_outlined),
-              ),
+              trailing:
+                  widget.repository.session.can('association.$module.scan')
+                  ? IconButton(
+                      tooltip: 'تجهيز للعمل دون اتصال',
+                      onPressed: _preparing != null
+                          ? null
+                          : () => _prepare(event),
+                      icon: const Icon(Icons.download_outlined),
+                    )
+                  : null,
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
@@ -507,7 +512,14 @@ class _ParticipantsPageState extends State<_ParticipantsPage> {
                   ? Icons.how_to_reg
                   : Icons.person_outline,
             ),
-            onTap: () => widget.onSelect(row['beneficiary'] as Map),
+            onTap:
+                widget.repository.session.can(
+                  widget.mode == 'delivery'
+                      ? 'association.deliveries.scan'
+                      : 'association.attendance.scan',
+                )
+                ? () => widget.onSelect(row['beneficiary'] as Map)
+                : null,
           ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

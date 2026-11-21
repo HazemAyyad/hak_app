@@ -1,5 +1,7 @@
 import '../../../core/localization/ui_text.dart';
+import '../../../core/localization/app_localization.dart';
 import '../../../navigation/settings_header.dart';
+import '../../account/data/app_session.dart';
 import '../../account/presentation/account_labels.dart';
 import 'package:flutter/material.dart';
 import '../data/quran_controller.dart';
@@ -7,9 +9,15 @@ import 'quran_widgets.dart';
 import '../../account/data/google_account.dart';
 
 class QuranAccountPage extends StatefulWidget {
-  const QuranAccountPage({super.key, required this.controller, this.details});
+  const QuranAccountPage({
+    super.key,
+    required this.controller,
+    this.details,
+    this.appSession,
+  });
   final QuranController controller;
   final Widget? details;
+  final AppSession? appSession;
   @override
   State<QuranAccountPage> createState() => _QuranAccountPageState();
 }
@@ -188,10 +196,17 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller.account,
+    listenable: Listenable.merge([
+      widget.controller.account,
+      widget.appSession,
+    ]),
     builder: (context, _) {
       final account = widget.controller.account;
+      final appSession = widget.appSession;
       final creating = register && !account.sessionExpired;
+      final unifiedLogin =
+          appSession != null && !creating && !account.sessionExpired;
+      final busy = account.busy || appSession?.busy == true;
       return ListView(
         padding: const EdgeInsets.only(bottom: 100),
         children: [
@@ -270,6 +285,12 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                           ),
                         ),
                       ],
+                    )
+                  : appSession?.profile != null && account.profile == null
+                  ? Text(
+                      '${appSession!.profile!['name'] ?? ''}',
+                      textAlign: TextAlign.center,
+                      style: qText(context, size: 21, weight: FontWeight.w800),
                     )
                   : Form(
                       key: form,
@@ -360,7 +381,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                           CheckboxListTile(
                             contentPadding: EdgeInsets.zero,
                             value: mergeGuest,
-                            onChanged: account.busy
+                            onChanged: busy
                                 ? null
                                 : (v) => setState(() => mergeGuest = v!),
                             title: Text(
@@ -377,17 +398,25 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                             ),
                           ),
                           QPrimaryButton(
-                            label: account.busy
+                            label: busy
                                 ? context.accountLabel('جارٍ الاتصال…')
                                 : creating
                                 ? context.accountLabel('إنشاء الحساب')
                                 : context.accountLabel('تسجيل الدخول'),
                             icon: Icons.login,
-                            onTap: account.busy
+                            onTap: busy
                                 ? null
-                                : () {
-                                    if (form.currentState!.validate()) {
-                                      account.authenticate(
+                                : () async {
+                                    if (!form.currentState!.validate()) return;
+                                    if (unifiedLogin) {
+                                      final ok = await appSession.login(
+                                        email.text,
+                                        password.text,
+                                        mergeGuest: mergeGuest,
+                                      );
+                                      if (mounted && ok) password.clear();
+                                    } else {
+                                      await account.authenticate(
                                         register: creating,
                                         name: name.text,
                                         email: email.text,
@@ -398,7 +427,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                                   },
                           ),
                           TextButton(
-                            onPressed: account.busy || account.sessionExpired
+                            onPressed: busy || account.sessionExpired
                                 ? null
                                 : () => setState(() => register = !register),
                             child: Text(
@@ -411,7 +440,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                           ),
                           if (account.recoveryAvailable)
                             TextButton(
-                              onPressed: account.busy ? null : _recover,
+                              onPressed: busy ? null : _recover,
                               child: Text(
                                 context.accountLabel('نسيت كلمة المرور؟'),
                               ),
@@ -419,9 +448,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                           if (HaqGoogleAccount.configured &&
                               account.googleAvailable)
                             OutlinedButton.icon(
-                              onPressed: account.busy || googleBusy
-                                  ? null
-                                  : _google,
+                              onPressed: busy || googleBusy ? null : _google,
                               icon: const Icon(Icons.account_circle_outlined),
                               label: Text(
                                 googleBusy
@@ -457,6 +484,19 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Text(
                 context.accountLabel(account.error!),
+                style: qText(context, size: 13, color: const Color(0xFFAB3838)),
+              ),
+            ),
+          if (appSession?.profile == null && appSession?.error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                context.tr(
+                  appSession!.error!,
+                  fallback: appSession.error == 'account.ambiguousCredentials'
+                      ? 'تعذّر تحديد الحساب. غيّر كلمة المرور لأحد الحسابين أو تواصل مع الدعم.'
+                      : 'تعذّر تسجيل الدخول. تحقّق من البيانات وحاول مرة أخرى.',
+                ),
                 style: qText(context, size: 13, color: const Color(0xFFAB3838)),
               ),
             ),

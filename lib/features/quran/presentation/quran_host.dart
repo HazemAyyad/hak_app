@@ -61,6 +61,7 @@ class QuranHostState extends State<QuranHost> {
             controller: controller,
             verse: verse,
             highlight: highlight,
+            accountBuilder: widget.accountBuilder,
             onFullscreenChanged: widget.onFullscreenChanged,
           ),
         ),
@@ -110,7 +111,12 @@ class QuranHostState extends State<QuranHost> {
     ),
   );
 
-  void openSettings() => _push(QuranReadingSettings(controller: controller));
+  void openSettings() => _push(
+    QuranReadingSettings(
+      controller: controller,
+      accountBuilder: widget.accountBuilder,
+    ),
+  );
   void openAccount() => _push(
     widget.accountBuilder?.call() ?? QuranAccountPage(controller: controller),
   );
@@ -258,8 +264,7 @@ class QuranHostState extends State<QuranHost> {
                   onDownloads: openDownloads,
                   onExplain: () => openExplanation(),
                   onVerseExplain: (verse) => openExplanation(verse: verse),
-                  onSettings: () =>
-                      _push(QuranReadingSettings(controller: controller)),
+                  onSettings: openSettings,
                 ),
               ),
             ),

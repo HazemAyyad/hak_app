@@ -30,10 +30,12 @@ class QuranReader extends StatefulWidget {
     required this.onFullscreenChanged,
     this.highlight,
     this.onActiveVerseChanged,
+    this.accountBuilder,
   });
   final QuranController controller;
   final QuranVerse verse;
   final String? highlight;
+  final Widget Function()? accountBuilder;
   final ValueChanged<QuranVerse>? onActiveVerseChanged;
   final ValueChanged<bool> onFullscreenChanged;
   @override
@@ -1121,7 +1123,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
           backgroundColor: AppPalette.of(context).background,
           body: SafeArea(
             bottom: false,
-            child: QuranReadingSettings(controller: controller),
+            child: QuranReadingSettings(
+              controller: controller,
+              accountBuilder: widget.accountBuilder,
+            ),
           ),
         ),
       ),
@@ -1131,7 +1136,12 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
 }
 
 class QuranReadingSettings extends StatelessWidget {
-  const QuranReadingSettings({super.key, required this.controller});
+  const QuranReadingSettings({
+    super.key,
+    required this.controller,
+    this.accountBuilder,
+  });
+  final Widget Function()? accountBuilder;
   final QuranController controller;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -1171,7 +1181,9 @@ class QuranReadingSettings extends StatelessWidget {
                     MaterialPageRoute<void>(
                       builder: (_) => Scaffold(
                         body: SafeArea(
-                          child: QuranAccountPage(controller: controller),
+                          child:
+                              accountBuilder?.call() ??
+                              QuranAccountPage(controller: controller),
                         ),
                       ),
                     ),

@@ -40,6 +40,18 @@ String adminError(Object error) {
   return 'common.error';
 }
 
+bool canAccessLanguageWorkspace(AppSession session) => const [
+  'translations.edit',
+  'content.edit',
+  'review',
+  'publish',
+  'languages.manage',
+].any(session.can);
+
+bool canManageAppSettings(AppSession session) =>
+    session.can('languages.manage') &&
+    (session.profile?['locales'] as List? ?? []).isEmpty;
+
 class AdminPage extends StatelessWidget {
   const AdminPage({super.key, required this.session});
   final AppSession session;
@@ -175,7 +187,7 @@ class _AdminPageState extends State<AdminLanguagesPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
     builder: (context, _) {
-      if (!session.admin) {
+      if (!session.admin || !canAccessLanguageWorkspace(session)) {
         return Scaffold(
           appBar: AppBar(title: Text(context.tr('admin.title'))),
           body: Center(
@@ -196,7 +208,7 @@ class _AdminPageState extends State<AdminLanguagesPage> {
         appBar: AppBar(
           title: Text(context.tr('admin.title')),
           actions: [
-            if (session.can('languages.manage'))
+            if (canManageAppSettings(session))
               IconButton(
                 tooltip: context.tr('admin.settings'),
                 icon: const Icon(Icons.settings_outlined),
@@ -208,9 +220,9 @@ class _AdminPageState extends State<AdminLanguagesPage> {
                 ),
               ),
             IconButton(
-              tooltip: context.tr('admin.preview'),
+              tooltip: 'الرجوع إلى لوحة الإدارة',
               onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.visibility_outlined),
+              icon: const Icon(Icons.arrow_back),
             ),
             IconButton(
               tooltip: context.tr('common.retry'),
@@ -381,14 +393,21 @@ class _AdminPageState extends State<AdminLanguagesPage> {
                         value: 'exchange',
                         child: Text(ctx.tr('exchange.title')),
                       ),
-                      PopupMenuItem(
-                        value: 'sources',
-                        child: Text(ctx.tr('source.title')),
-                      ),
-                      PopupMenuItem(
-                        value: 'hadith-sources',
-                        child: Text(ctx.tr('hadith.sources')),
-                      ),
+                      if (const [
+                        'content.edit',
+                        'review',
+                        'publish',
+                        'languages.manage',
+                      ].any(session.can)) ...[
+                        PopupMenuItem(
+                          value: 'sources',
+                          child: Text(ctx.tr('source.title')),
+                        ),
+                        PopupMenuItem(
+                          value: 'hadith-sources',
+                          child: Text(ctx.tr('hadith.sources')),
+                        ),
+                      ],
                       if (session.can('publish'))
                         PopupMenuItem(
                           value: 'publish-content',
@@ -501,7 +520,7 @@ class _AdminAppSettingsPageState extends State<AdminAppSettingsPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (!widget.session.can('languages.manage'))
+          if (!canManageAppSettings(widget.session))
             Text(context.tr('admin.denied'))
           else ...[
             if (_error != null) Text(context.tr(_error!)),
