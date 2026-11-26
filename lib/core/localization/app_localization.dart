@@ -527,6 +527,38 @@ class AppLocalization extends ChangeNotifier {
     _emit();
   }
 
+  DateTime? _lastArabicCheck;
+  Future<void>? _arabicCheck;
+
+  /// Arabic is bundled. Only a newer signed release can override its entries.
+  Future<void> refreshArabic({bool force = false}) {
+    if (_disposed || directory == null) return Future.value();
+    if (_arabicCheck != null) return _arabicCheck!;
+    final now = DateTime.now(), last = _lastArabicCheck;
+    if (!force &&
+        last != null &&
+        now.difference(last) < const Duration(minutes: 15)) {
+      return Future.value();
+    }
+    _lastArabicCheck = now;
+    return _arabicCheck = _syncArabic().whenComplete(() => _arabicCheck = null);
+  }
+
+  Future<void> _syncArabic() async {
+    await refresh();
+    if (_disposed || busy || error != null) return;
+    final interfaceRelease = published['ar'];
+    if (interfaceRelease != null &&
+        _interfaceReleases['ar'] != interfaceRelease) {
+      await install('ar');
+    }
+    if (_disposed || busy) return;
+    final contentRelease = publishedContent['ar'];
+    if (contentRelease != null && _contentReleases['ar'] != contentRelease) {
+      await install('ar', contentOnly: true);
+    }
+  }
+
   Future<void> refresh() async {
     error = null;
     try {

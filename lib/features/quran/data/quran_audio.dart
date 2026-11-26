@@ -361,7 +361,12 @@ class QuranMedia extends ChangeNotifier {
   Future<QuranAudioHandler>? _handlerInitialization;
   final subscriptions = <StreamSubscription<dynamic>>[];
   final favorites = <String>{};
-  String selectedChapter = 'mp3quran:118', selectedVerse = 'everyayah:husary';
+  String _preferredChapter = 'mp3quran:118',
+      _preferredVerse = 'everyayah:husary';
+  String get selectedChapter =>
+      catalog == null ? _preferredChapter : selection().id;
+  String get selectedVerse =>
+      catalog == null ? _preferredVerse : selection(verse: true).id;
   String? error;
   bool loading = false, _disposed = false;
   int _generation = 0;
@@ -418,6 +423,8 @@ class QuranMedia extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  void refreshPublishedSources() => _notify();
+
   Future<void> initialize() => _initialization ??= _load();
   Future<void> _load() async {
     try {
@@ -427,8 +434,8 @@ class QuranMedia extends ChangeNotifier {
       if (raw != null) {
         try {
           final state = jsonDecode(raw) as Map<String, dynamic>;
-          selectedChapter = state['chapter'] as String? ?? selectedChapter;
-          selectedVerse = state['verse'] as String? ?? selectedVerse;
+          _preferredChapter = state['chapter'] as String? ?? _preferredChapter;
+          _preferredVerse = state['verse'] as String? ?? _preferredVerse;
           _preferredSpeed = ((state['speed'] as num?)?.toDouble() ?? 1).clamp(
             .5,
             2,
@@ -440,13 +447,8 @@ class QuranMedia extends ChangeNotifier {
           /* Keep available defaults. */
         }
       }
-      final chapter = selection().id;
-      final verse = selection(verse: true).id;
-      if (chapter != selectedChapter || verse != selectedVerse) {
-        selectedChapter = chapter;
-        selectedVerse = verse;
-        await _persist();
-      }
+      // A temporarily hidden source must not replace a saved preference.
+      // selection() resolves a playable fallback without writing to disk.
     } catch (_) {
       error = 'تعذّر تحميل قائمة التلاوات';
       _initialization = null;
@@ -458,16 +460,18 @@ class QuranMedia extends ChangeNotifier {
 
   QuranRecitation selection({bool verse = false}) =>
       catalog!.approvedRecitations.firstWhere(
-        (r) => r.id == (verse ? selectedVerse : selectedChapter),
+        (r) =>
+            r.verseAudio == verse &&
+            r.id == (verse ? _preferredVerse : _preferredChapter),
         orElse: () => catalog!.approvedRecitations.firstWhere(
           (r) => r.verseAudio == verse,
         ),
       );
   Future<void> select(QuranRecitation recitation) async {
     if (recitation.verseAudio) {
-      selectedVerse = recitation.id;
+      _preferredVerse = recitation.id;
     } else {
-      selectedChapter = recitation.id;
+      _preferredChapter = recitation.id;
     }
     await _persist();
     _notify();
@@ -538,8 +542,8 @@ class QuranMedia extends ChangeNotifier {
     await preferences().setString(
       storageKey,
       jsonEncode({
-        'chapter': selectedChapter,
-        'verse': selectedVerse,
+        'chapter': _preferredChapter,
+        'verse': _preferredVerse,
         'favorites': favorites.toList(),
         'speed': _preferredSpeed,
       }),

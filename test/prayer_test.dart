@@ -129,6 +129,42 @@ void main() {
     );
   });
   test(
+    'published corrections affect the clock and adhan without overwriting local preferences',
+    () async {
+      final config = PrayerConfig(
+        location: hebron(),
+        adjustments: const {'fajr': 4},
+        notifications: true,
+        enabledPrayers: const ['fajr'],
+      );
+      await c.save(config);
+      final saved = c.preferences.getString('prayer.config.v1.guest');
+      final originalFajr = c.today!.moments
+          .firstWhere((m) => m.name == PrayerName.fajr)
+          .time;
+      final originalHijri = c.hijriLabel;
+      c.setPublishedCorrections(prayers: const {'fajr': 5}, hijri: -1);
+      final adjustedFajr = c.today!.moments
+          .firstWhere((m) => m.name == PrayerName.fajr)
+          .time;
+      expect(adjustedFajr.difference(originalFajr), const Duration(minutes: 5));
+      expect(
+        c.reminderJobs().any(
+          (job) => job.at == adjustedFajr.millisecondsSinceEpoch,
+        ),
+        isTrue,
+      );
+      expect(c.hijriLabel, prayerHijriDate(c.localNow, correction: -1));
+      expect(c.preferences.getString('prayer.config.v1.guest'), saved);
+      c.setPublishedCorrections(prayers: const {});
+      expect(
+        c.today!.moments.firstWhere((m) => m.name == PrayerName.fajr).time,
+        originalFajr,
+      );
+      expect(c.hijriLabel, originalHijri);
+    },
+  );
+  test(
     'Raleigh reference fixture matches all six times, not implementation-derived guesses',
     () {
       // Primary reference: batoulapps/adhan-js test/adhan.test.ts (2015-07-12).

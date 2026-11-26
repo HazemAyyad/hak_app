@@ -47,7 +47,7 @@ class ReminderDeviceState {
 class ReminderController extends ChangeNotifier {
   ReminderController(
     this.activity,
-    this.catalog, {
+    this._bundledCatalog, {
     MethodChannel? channel,
     this.onOpen,
     this.prayer,
@@ -55,6 +55,7 @@ class ReminderController extends ChangeNotifier {
   }) : channel =
            channel ??
            const MethodChannel('com.haqfoundation.haq_app/reminders') {
+    catalog = _bundledCatalog;
     settings = AppSettings(activity.quran.preferences!, activity.scope);
     settings.addListener(_settingsChanged);
     activity.addListener(_activityChanged);
@@ -69,7 +70,10 @@ class ReminderController extends ChangeNotifier {
     });
   }
   final ReligiousActivityController activity;
-  final AdhkarRepository catalog;
+  final AdhkarRepository _bundledCatalog;
+  late AdhkarRepository catalog;
+  List<String>? _publishedSmartIds;
+  bool _controlsDailyGroups = false;
   final MethodChannel channel;
   final void Function(String)? onOpen;
   final PrayerController? prayer;
@@ -83,6 +87,50 @@ class ReminderController extends ChangeNotifier {
   Map<String, String> content = {};
   String? _fingerprint;
   InterfaceMessages messages = InterfaceMessages.bundled('ar');
+  bool get usesPublishedSmartContent => _publishedSmartIds != null;
+  List<String> get smartIds => (_publishedSmartIds ?? settings.content)
+      .where(content.containsKey)
+      .toList(growable: false);
+
+  void setPublishedContent(
+    AdhkarRepository next,
+    List<String>? smartIds, {
+    bool controlsDailyGroups = false,
+  }) {
+    if (_disposed ||
+        (identical(catalog, next) &&
+            listEquals(_publishedSmartIds, smartIds) &&
+            _controlsDailyGroups == controlsDailyGroups)) {
+      return;
+    }
+    catalog = next;
+    _publishedSmartIds = smartIds;
+    _controlsDailyGroups = controlsDailyGroups;
+    _changed();
+  }
+
+  List<String>? _publishedDailyRecordings(String kind) {
+    if (!_controlsDailyGroups) return null;
+    final id = 'daily:$kind';
+    final group = catalog.groups.where((group) => group.id == id).firstOrNull;
+    final original = _bundledCatalog.groups
+        .where((group) => group.id == id)
+        .firstOrNull;
+    if (group == null) return const [];
+    final matched = [
+      for (final key in group.itemIds)
+        if (catalog.items[key]?.text == _bundledCatalog.items[key]?.text &&
+            catalog.items[key]?.audioUrl ==
+                _bundledCatalog.items[key]?.audioUrl)
+          key,
+    ];
+    return listEquals(group.itemIds, original?.itemIds) &&
+            matched.length == group.itemIds.length
+        ? null
+        : matched;
+  }
+
+  void restoreBundledContent() => setPublishedContent(_bundledCatalog, null);
 
   void setInterfaceMessages(InterfaceMessages next) {
     if (_disposed ||
@@ -172,20 +220,29 @@ class ReminderController extends ChangeNotifier {
         if (_disposed || activity.scope != scope) return;
         content = {
           for (final item in catalog.items.values) item.id: item.text,
-          for (final item in entities.whereType<PersonalDhikr>())
-            item.id: item.text,
+          if (!usesPublishedSmartContent)
+            for (final item in entities.whereType<PersonalDhikr>())
+              item.id: item.text,
         };
-        final selected = config.content
-            .where(content.containsKey)
-            .map((id) => content[id]!)
-            .toList();
+        final selected = smartIds.map((id) => content[id]!).toList();
+        final dailyRecordings = <String, List<String>>{
+          for (final kind in ['morning', 'evening', 'sleep'])
+            if (_publishedDailyRecordings(kind) case final ids?) kind: ids,
+        };
+        final hiddenDailyRoutes = {
+          if (_controlsDailyGroups)
+            for (final kind in ['morning', 'evening', 'sleep'])
+              if (!catalog.groups.any((group) => group.id == 'daily:$kind'))
+                'adhkar-$kind',
+        };
         final plan = [
           ...reminderPlan(
             config,
             entities,
             history,
             messages: messages,
-          ).where((j) => j.interval == null || selected.isNotEmpty),
+            hasSmartContent: selected.isNotEmpty,
+          ).where((job) => !hiddenDailyRoutes.contains(job.route)),
           if (config.flag('enabled') && prayer?.scope == scope)
             ...prayer!.reminderJobs(),
         ];
@@ -202,11 +259,14 @@ class ReminderController extends ChangeNotifier {
             for (final kind in ['morning', 'evening', 'sleep'])
               kind: config.text('$kind.recitation', 'default'),
           },
+          if (dailyRecordings.isNotEmpty)
+            'publishedDailyRecordings': dailyRecordings,
           'snooze': config.number('snooze', 10),
           'startup': config.flag('startup'),
           'type': config.text('type', 'center'),
           'smartItems': selected,
-          'ordered': config.flag('ordered'),
+          if (usesPublishedSmartContent) 'publishedSmartOrder': true,
+          'ordered': usesPublishedSmartContent || config.flag('ordered'),
           'speech': config.flag('speech'),
           'transparent': config.flag('transparent'),
           'position': config.text('position', 'top'),

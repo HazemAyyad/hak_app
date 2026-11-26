@@ -42,6 +42,39 @@ class PrayerController extends ChangeNotifier {
   final scheduleChanged = ChangeNotifier();
   late String scope;
   PrayerConfig config = PrayerConfig();
+  Map<String, int> _publishedPrayerOffsets = const {};
+  int? _publishedHijriOffset;
+  PrayerConfig get effectiveConfig => _publishedPrayerOffsets.isEmpty
+      ? config
+      : config.copyWith(
+          adjustments: {
+            for (final prayer in PrayerName.values)
+              prayer.name:
+                  ((config.adjustments[prayer.name] ?? 0) +
+                          (_publishedPrayerOffsets[prayer.name] ?? 0))
+                      .clamp(
+                        -PrayerConfig.maxAdjustmentMinutes,
+                        PrayerConfig.maxAdjustmentMinutes,
+                      ),
+          },
+        );
+
+  void setPublishedCorrections({
+    required Map<String, int> prayers,
+    int? hijri,
+  }) {
+    if (_publishedHijriOffset == hijri &&
+        mapEquals(_publishedPrayerOffsets, prayers))
+      return;
+    _publishedHijriOffset = hijri;
+    _publishedPrayerOffsets = prayers;
+    _calculate();
+    notifyListeners();
+  }
+
+  int appliedHijriOffset(AppSettings settings) =>
+      _publishedHijriOffset ??
+      (settings.flag('correctHijri') ? settings.number('hijriOffset', 0) : 0);
   PrayerDay? today;
   PrayerMoment? upcoming;
   String? error, calculationError;
@@ -138,8 +171,9 @@ class PrayerController extends ChangeNotifier {
       return;
     }
     try {
-      today = calculatePrayerDay(config, now);
-      upcoming = nextPrayer(config, now);
+      final effective = effectiveConfig;
+      today = calculatePrayerDay(effective, now);
+      upcoming = nextPrayer(effective, now);
       _day = '${today!.date.year}-${today!.date.month}-${today!.date.day}';
     } catch (_) {
       today = null;
@@ -198,9 +232,7 @@ class PrayerController extends ChangeNotifier {
 
   ({DateTime date, int offset}) get _hijriContext {
     final general = AppSettings(preferences, scope);
-    final offset = general.flag('correctHijri')
-        ? general.number('hijriOffset', 0)
-        : 0;
+    final offset = appliedHijriOffset(general);
     general.dispose();
     final date = config.location == null
         ? now
@@ -481,7 +513,7 @@ class PrayerController extends ChangeNotifier {
           local.day + day,
           12,
         );
-        final times = calculatePrayerDay(config, date);
+        final times = calculatePrayerDay(effectiveConfig, date);
         for (final m in times.moments.where(
           (m) => config.enabledPrayers.contains(m.name.name),
         )) {

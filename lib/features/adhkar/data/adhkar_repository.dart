@@ -239,7 +239,9 @@ class AdhkarRepository {
     }
     final waking = groups.indexWhere((g) => g.id == 'daily:awakening');
     final evening = groups.indexWhere((g) => g.id == 'daily:evening');
-    if (waking > evening && evening >= 0) {
+    if (!(data['version'] as String).startsWith('admin-') &&
+        waking > evening &&
+        evening >= 0) {
       final group = groups.removeAt(waking);
       groups.insert(evening + 1, group);
     }

@@ -129,23 +129,53 @@ class QuranAudioCatalog {
   ];
   // Keep the complete catalog for existing downloads; expose only the approved
   // identities for new selections. Luhaydan currently has full-surah audio only.
-  List<QuranRecitation> get approvedRecitations => [
-    for (final id in [...approvedChapterIds, ...approvedVerseIds])
-      ..._recitations.where((entry) => entry.id == id),
-  ];
+  List<QuranRecitation> get approvedRecitations {
+    final byId = {for (final entry in _recitations) entry.id: entry};
+    final requested = ManagedAudioRegistry.quranReaderOrder;
+    final visible = [
+      for (final id
+          in requested ?? [...approvedChapterIds, ...approvedVerseIds])
+        if (byId[id] case final entry?) entry,
+      ..._managedRecitations(selectableOnly: true),
+    ];
+    // A policy may refer to a newer app's bundled audio sources. An older
+    // client still needs a playable choice of each kind.
+    return [
+      ...visible,
+      if (requested != null)
+        for (final verse in [false, true])
+          if (!visible.any((entry) => entry.verseAudio == verse))
+            for (final id
+                in verse
+                    ? approvedVerseIds.take(1)
+                    : approvedChapterIds.take(1))
+              if (byId[id] case final entry?) entry,
+    ];
+  }
+
   List<QuranRecitation> get recitations => [
     ..._recitations,
+    ..._managedRecitations(),
+  ];
+
+  Iterable<QuranRecitation> _managedRecitations({
+    bool selectableOnly = false,
+  }) sync* {
     for (final row in ManagedAudioRegistry.entries)
-      if (row['type'] == 'recitation' && row['published'] == true)
-        QuranRecitation(
+      if (row['type'] == 'recitation' &&
+          row['published'] == true &&
+          (!selectableOnly || row['quran_selectable'] == true)) {
+        yield QuranRecitation(
           id: 'managed:${row['id']}',
           name: row['title'] as String,
           style: row['source'] as String,
           server: row['url'] as String,
           chapters: Set<int>.from(row['surahs'] as List),
           updated: row['url'] as String,
-        ),
-  ];
+        );
+      }
+  }
+
   static Future<QuranAudioCatalog> load() async => QuranAudioCatalog.fromJson(
     jsonDecode(await rootBundle.loadString('assets/quran/audio_catalog.json'))
         as Map<String, dynamic>,

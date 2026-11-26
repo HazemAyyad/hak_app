@@ -77,6 +77,22 @@ class WorkspaceSession extends ChangeNotifier implements AppSession {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'published Quran ordering filters selections without removing cached source identities',
+    () async {
+      final catalog = await QuranAudioCatalog.load();
+      final local = catalog.approvedRecitations.map((r) => r.id).toList();
+      expect(local, contains('mp3quran:118'));
+      addTearDown(() => ManagedAudioRegistry.quranReaderOrder = null);
+      ManagedAudioRegistry.quranReaderOrder = [local[2], local[1], local.last];
+      expect(catalog.approvedRecitations.map((r) => r.id), [
+        local[2],
+        local[1],
+        local.last,
+      ]);
+      expect(catalog.recitations.map((r) => r.id), contains(local.first));
+    },
+  );
   final capture = GlobalKey();
   Future<void> host(
     WidgetTester tester,

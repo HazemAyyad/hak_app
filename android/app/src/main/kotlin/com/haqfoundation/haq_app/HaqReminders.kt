@@ -224,7 +224,12 @@ object HaqReminders {
         }
         cancel(c, old, stopPlayback = !HaqAdhanRules.retainPlayback(old, next))
         next.put("revision", UUID.randomUUID().toString())
-        check(prefs(c).edit().putString("plan", next.toString()).remove("snoozes").putBoolean("scheduleError", false).commit())
+        val changes = prefs(c).edit().putString("plan", next.toString()).remove("snoozes").putBoolean("scheduleError", false)
+        if (next.optBoolean("publishedSmartOrder") &&
+            old.optJSONArray("smartItems")?.toString() != next.optJSONArray("smartItems")?.toString()) {
+            changes.remove("index")
+        }
+        check(changes.commit())
         if (!hasOverlay(next)) c.stopService(Intent(c, HaqOverlayService::class.java))
         HaqOverlayService.current?.reload()
         restore(c)
@@ -599,7 +604,8 @@ class HaqAdhanService : Service(), SensorEventListener {
         val recordingFiles = mutableListOf(audio)
         if (dhikr != null && job.optInt("volume", 100) > 0) {
             try {
-                recordingFiles.addAll(HaqDhikrSounds.readingFiles(this, p.optString("scope"), dhikr, job.optString("dhikrRecitation", "default")))
+                recordingFiles.addAll(HaqDhikrSounds.readingFiles(this, p.optString("scope"), dhikr,
+                    job.optString("dhikrRecitation", "default"), p.optJSONObject("publishedDailyRecordings")?.optJSONArray(dhikr)))
             } catch (_: Exception) {
                 HaqReminders.prefs(this).edit().putBoolean("scheduleError", true).apply()
                 HaqReminders.show(this, JSONObject(job.toString()).put("body", HaqReminders.ui(this@HaqAdhanService, "native.recordingError", "تعذّر تشغيل تسجيلات الأذكار؛ افتح المجموعة للاستماع")))

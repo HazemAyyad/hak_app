@@ -504,6 +504,29 @@ void main() {
       },
     );
     test(
+      'published smart order reaches the scheduler while personal choices stay saved',
+      () async {
+        final items = c.catalog.items.values.take(3).toList();
+        await c.settings.set('enabled', true);
+        await c.settings.set('smart', true);
+        await c.settings.set('ordered', false);
+        await c.settings.set('content', [items[0].id]);
+        c.setPublishedContent(c.catalog, [items[2].id, items[1].id]);
+        await c.reconcile();
+        final published =
+            calls.lastWhere((e) => e.method == 'replace').arguments as Map;
+        expect(published['smartItems'], [items[2].text, items[1].text]);
+        expect(published['ordered'], true);
+        expect(c.settings.content, [items[0].id]);
+        c.restoreBundledContent();
+        await c.reconcile();
+        final restored =
+            calls.lastWhere((e) => e.method == 'replace').arguments as Map;
+        expect(restored['smartItems'], [items[0].text]);
+        expect(restored['ordered'], false);
+      },
+    );
+    test(
       'switch account clears old scope before replacing private content',
       () async {
         final personal = PersonalDhikr(

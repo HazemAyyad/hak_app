@@ -215,6 +215,68 @@ void main() {
   });
 
   test(
+    'bundled Arabic renders first and a signed revision downloads only once',
+    () async {
+      final old = controller.text('nav.home');
+      final payload = jsonEncode({
+        'schema': 1,
+        'locale': 'ar',
+        'version': 12,
+        'strings': {'nav.home': 'الصفحة الرئيسية'},
+        'content': <String, dynamic>{},
+      });
+      final bytes = utf8.encode(payload);
+      final arabic = {
+        'release_id': 12,
+        'payload': payload,
+        'bytes': bytes.length,
+        'sha256': hash.sha256.convert(bytes).toString(),
+        'key_id': 'test',
+        'signature': base64Encode(
+          (await Ed25519().sign(bytes, keyPair: keyPair)).bytes,
+        ),
+      };
+      final requests = <String>[];
+      controller.dio.httpClientAdapter = StubHttp((request) {
+        requests.add(request.path);
+        return ResponseBody.fromString(
+          jsonEncode({
+            'data': request.path == '/bootstrap'
+                ? {
+                    'schema': 1,
+                    'languages': [
+                      {'locale': 'ar', 'release_id': 12},
+                    ],
+                  }
+                : arabic,
+          }),
+          200,
+          headers: {
+            'content-type': ['application/json'],
+          },
+        );
+      });
+      expect(controller.code, 'ar');
+      expect(requests, isEmpty);
+      expect(old, isNot('الصفحة الرئيسية'));
+      await controller.refreshArabic();
+      expect(controller.text('nav.home'), 'الصفحة الرئيسية');
+      await controller.refreshArabic();
+      expect(requests, ['/bootstrap', '/releases/12']);
+      await controller.refreshArabic(force: true);
+      expect(requests, ['/bootstrap', '/releases/12', '/bootstrap']);
+      final offline = AppLocalization(
+        controller.preferences,
+        publicKeys: keys,
+        directory: directory,
+      );
+      await offline.initialize();
+      expect(offline.text('nav.home'), 'الصفحة الرئيسية');
+      offline.dispose();
+    },
+  );
+
+  test(
     'download activates only verified bytes and restores on a fresh controller offline',
     () async {
       await controller.refresh();

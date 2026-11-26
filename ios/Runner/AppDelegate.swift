@@ -329,6 +329,7 @@ private final class HaqReminderCenter {
       let calendar = Calendar.current
       var requests: [UNNotificationRequest] = []
       var dated: [(Date, UNNotificationRequest)] = []
+      var smart: [UNNotificationRequest] = []
       let now = Date()
       for job in jobs {
         guard let id = job["id"] as? String, let minute = job["minute"] as? Int else { continue }
@@ -339,12 +340,21 @@ private final class HaqReminderCenter {
           let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
           dated.append((date, UNNotificationRequest(identifier: self.prefix + id, content: c, trigger: trigger)))
         } else if let interval = job["interval"] as? Int {
-          // A single repeating iOS request uses the selected first text. It is
-          // refreshed on opening the app; iOS cannot run arbitrary overlay/TTS.
-          guard let text = (snapshot["smartItems"] as? [String])?.first else { continue }
-          c.body = text
-          requests.append(UNNotificationRequest(identifier: self.prefix + id, content: c,
-              trigger: UNTimeIntervalNotificationTrigger(timeInterval: Double(max(1, interval) * 60), repeats: true)))
+          guard let items = snapshot["smartItems"] as? [String], let first = items.first else { continue }
+          let seconds = Double(max(1, interval) * 60)
+          if snapshot["publishedSmartOrder"] as? Bool == true && items.count > 1 {
+            // iOS cannot change the body of an already scheduled repeating notification.
+            for index in 0..<12 {
+              let occurrence = self.content(job)
+              occurrence.body = items[index % items.count]
+              smart.append(UNNotificationRequest(identifier: self.prefix + id + ":" + String(index), content: occurrence,
+                  trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds * Double(index + 1), repeats: false)))
+            }
+          } else {
+            c.body = first
+            requests.append(UNNotificationRequest(identifier: self.prefix + id, content: c,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: true)))
+          }
         } else if let start = job["start"] as? String, let end = job["end"] as? String {
           // Bounded khatma plans must never become infinite daily triggers.
           for offset in 0..<60 {
@@ -368,7 +378,12 @@ private final class HaqReminderCenter {
           guard revision == self.generation else { result(nil); return }
           let capacity = max(0, 60 - existing.filter { !$0.identifier.hasPrefix(self.prefix) || $0.identifier.hasSuffix(":snooze") }.count)
           let remaining = max(0, capacity - requests.count)
-          requests += dated.sorted { $0.0 < $1.0 }.prefix(remaining).map { $0.1 }
+          let chronological = dated.sorted { $0.0 < $1.0 }
+          // Preserve at least the nearest dated reminders before allocating
+          // space for the editorial series in iOS's bounded native queue.
+          let reserved = min(smart.count, max(0, remaining - min(48, chronological.count)))
+          requests += chronological.prefix(remaining - reserved).map { $0.1 }
+          requests += smart.prefix(reserved)
           let group = DispatchGroup()
           for request in requests.prefix(capacity) {
             group.enter()

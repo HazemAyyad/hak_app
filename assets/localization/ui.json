@@ -7815,9 +7815,9 @@
     "tr": "Gün {day} okuması"
   },
   "progress.pageRange.two": {
-    "en": "Pages {first}–{last} • {count} pages",
+    "en": "Pages {first}–{last} • 2 pages",
     "ar": "الصفحات {first}–{last} • صفحتان",
-    "tr": "Sayfalar {first}–{last} • {count} sayfa"
+    "tr": "Sayfalar {first}–{last} • 2 sayfa"
   },
   "progress.pageRange.few": {
     "en": "Pages {first}–{last} • {count} pages",

@@ -37,21 +37,55 @@ class ReligiousController extends ChangeNotifier {
   final AdhkarRepository? initialAdhkarCatalog;
   final Dio dio;
   ManagedAppContent? managedContent;
+  String? _managedHash;
+  DateTime? _lastManagedCheck;
+  DateTime? _lastCatalogCheck;
+  Future<void>? _managedCheck;
 
-  Future<void> refreshManagedContent({bool silent = true}) async {
+  Future<void> refreshManagedContent({bool silent = true, bool force = false}) {
+    if (_disposed || quran.repository == null || quran.preferences == null) {
+      return Future.value();
+    }
+    if (_managedCheck != null) return _managedCheck!;
+    final now = DateTime.now();
+    final last = _lastManagedCheck;
+    if (!force &&
+        last != null &&
+        now.difference(last) < const Duration(minutes: 15)) {
+      return Future.value();
+    }
+    _lastManagedCheck = now;
+    return _managedCheck = _fetchManagedContent(
+      silent,
+    ).whenComplete(() => _managedCheck = null);
+  }
+
+  Future<void> _fetchManagedContent(bool silent) async {
     try {
       final response = await dio.get<Map<String, dynamic>>(
         '$haqApiBase/v2/app-content/managed',
+        queryParameters: const {'catalog': '2'},
+        options: Options(
+          headers: {
+            if (_managedHash != null) 'If-None-Match': '"$_managedHash"',
+          },
+          validateStatus: (status) => status == 200 || status == 304,
+        ),
       );
+      if (response.statusCode == 304) return;
       final payload = ManagedAppContent.verify(
         Map<String, dynamic>.from(response.data!['data'] as Map),
       );
+      final hash = sha256.convert(utf8.encode(payload)).toString();
+      if (hash == _managedHash) return;
       final content = ManagedAppContent.parse(payload, quran.repository!);
       if (_disposed) return;
       await quran.preferences!.setString('haq.managed-content.v1', payload);
       if (_disposed) return;
       managedContent = content;
+      _managedHash = hash;
       content.activateAudio();
+      quran.audio.refreshPublishedSources();
       _emit();
     } catch (_) {
       if (!silent) {
@@ -145,6 +179,8 @@ class ReligiousController extends ChangeNotifier {
             quran.repository!,
           );
           managedContent!.activateAudio();
+          quran.audio.refreshPublishedSources();
+          _managedHash = sha256.convert(utf8.encode(managedCache)).toString();
         } catch (_) {
           /* Keep bundled content on corrupt cache. */
         }
@@ -166,7 +202,7 @@ class ReligiousController extends ChangeNotifier {
       quran.account.addListener(_accountChanged);
       _listening = true;
       await _changeOwner();
-      if (initialCatalog == null) unawaited(refreshManagedContent());
+      if (initialCatalog == null) unawaited(refresh(silent: true));
     } catch (_) {
       error = 'تعذّر تحميل المحتوى؛ أعد المحاولة';
     }
@@ -379,12 +415,18 @@ class ReligiousController extends ChangeNotifier {
   }
 
   Future<void> refresh({bool silent = false}) async {
-    if (refreshing || _disposed) return;
+    if (refreshing || _disposed || catalog == null) return;
+    final now = DateTime.now(), last = _lastCatalogCheck;
+    if (silent &&
+        last != null &&
+        now.difference(last) < const Duration(minutes: 15))
+      return;
+    _lastCatalogCheck = now;
     refreshing = true;
     updateError = null;
     _emit();
     try {
-      await refreshManagedContent(silent: silent);
+      await refreshManagedContent(silent: silent, force: !silent);
       final manifest =
           (await dio.get<Map<String, dynamic>>('/manifest')).data!['data']
               as Map;

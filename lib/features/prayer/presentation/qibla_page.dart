@@ -375,7 +375,7 @@ class _QiblaPageState extends State<QiblaPage>
                             ),
                             if (_extra) ...[
                               for (final item in additionalPrayerTimes(
-                                c.config,
+                                c.effectiveConfig,
                                 c.now,
                               ).entries)
                                 Padding(

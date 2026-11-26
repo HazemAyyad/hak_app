@@ -12,14 +12,22 @@ class ManagedAppContent {
     this.daily,
     this.audio,
     this.tafsirs,
+    this.quranReaderOrder,
+    this.smartReminderIds,
+    this.calendarPolicy,
+    this.controlsAdhkar,
   );
   final AdhkarRepository adhkar;
   final Map<String, Map<String, dynamic>> sakinah;
   final List<Map<String, dynamic>> daily, audio;
   final List<Map<String, dynamic>> tafsirs;
+  final List<String>? quranReaderOrder, smartReminderIds;
+  final CalendarPolicy calendarPolicy;
+  final bool controlsAdhkar;
   void activateAudio() {
     ManagedAudioRegistry.entries = audio;
     ManagedReferenceRegistry.tafsirs = tafsirs;
+    ManagedAudioRegistry.quranReaderOrder = quranReaderOrder;
   }
 
   factory ManagedAppContent.parse(String payload, QuranRepository quran) {
@@ -101,8 +109,27 @@ class ManagedAppContent {
       List.unmodifiable(daily),
       List.unmodifiable(audio),
       List.unmodifiable(_parseTafsirs(data['tafsirs'])),
+      data.containsKey('quran-reciters')
+          ? List.unmodifiable([
+              for (final row in data['quran-reciters'] as List)
+                if (row['published'] == true) row['id'] as String,
+            ])
+          : null,
+      switch (_activePolicy(data['smart-reminders'])) {
+        final row? => List.unmodifiable(
+          List<String>.from(row['item_ids'] as List),
+        ),
+        null => null,
+      },
+      CalendarPolicy.parse(_activePolicy(data['calendar-policy'])),
+      (data['adhkar'] as Map)['editorial_visibility'] == true,
     );
   }
+
+  static Map? _activePolicy(Object? raw) => (raw as List?)
+      ?.whereType<Map>()
+      .where((row) => row['published'] == true)
+      .firstOrNull;
 
   static List<Map<String, dynamic>> _parseTafsirs(Object? raw) {
     final rows = List<Map<String, dynamic>>.from(raw as List? ?? []);
@@ -110,7 +137,7 @@ class ManagedAppContent {
         (!rows.any((row) => row['id'] == '91' && row['published'] == true) ||
             rows.any(
               (row) =>
-                  !['91', '15', '14', '90'].contains(row['id']) ||
+                  !['-1', '16', '91', '15', '14', '90'].contains(row['id']) ||
                   row['title'] is! String ||
                   row['published'] is! bool,
             ))) {
@@ -128,5 +155,37 @@ class ManagedAppContent {
       throw const FormatException('Managed snapshot checksum mismatch');
     }
     return payload;
+  }
+}
+
+class CalendarPolicy {
+  const CalendarPolicy({this.hijri, this.prayers = const {}});
+  final int? hijri;
+  final Map<String, int> prayers;
+
+  factory CalendarPolicy.parse(Map? row) {
+    if (row == null) return const CalendarPolicy();
+    int value(String key, int max) {
+      final offset = row[key];
+      if (offset is! int || offset.abs() > max) {
+        throw const FormatException('Invalid calendar correction');
+      }
+      return offset;
+    }
+
+    return CalendarPolicy(
+      hijri: row['hijri_enabled'] == true ? value('hijri', 3) : null,
+      prayers: Map.unmodifiable({
+        for (final key in [
+          'fajr',
+          'sunrise',
+          'dhuhr',
+          'asr',
+          'maghrib',
+          'isha',
+        ])
+          key: value(key, 30),
+      }),
+    );
   }
 }

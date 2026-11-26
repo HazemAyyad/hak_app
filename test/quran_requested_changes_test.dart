@@ -135,6 +135,10 @@ void main() {
       expect(media.selectedChapter, 'mp3quran:118');
       expect(media.selectedVerse, 'everyayah:husary');
       expect(media.favorites, contains('mp3quran:102'));
+      expect(
+        jsonDecode(preferences.getString('quran.audio.v1')!)['chapter'],
+        'mp3quran:123',
+      );
       media.dispose();
     },
   );

@@ -85,13 +85,17 @@ object HaqDhikrSounds {
         return target
     }
 
-    fun readingFiles(c: Context, scope: String, kind: String, id: String): List<File> {
+    fun readingFiles(c: Context, scope: String, kind: String, id: String, publishedIds: JSONArray? = null): List<File> {
         owner(c, scope); category("recitation", kind)
         if (customId(scope, id) && library(c, scope, "recitation", kind).any { it["id"] == id }) {
             return listOf(File(folder(c), "$id.mp3"))
         }
         val manifest = c.assets.open("flutter_assets/assets/prayer/reminders/dhikr-playlists.json").bufferedReader().use { JSONObject(it.readText()) }
-        return HaqDhikrRules.recordings(manifest, kind).map { recordingId ->
+        val ids = if (publishedIds == null) HaqDhikrRules.recordings(manifest, kind) else
+            (0 until publishedIds.length()).map { publishedIds.getString(it) }.filter {
+                Regex("hisn-api-[0-9]{3}").matches(it) && manifest.getJSONObject("recordings").has(it)
+            }
+        return ids.map { recordingId ->
             val recording = File(c.filesDir, "adhan/dhikr-recordings-v1/$recordingId.mp3")
             if (!recording.isFile) {
                 recording.parentFile!!.mkdirs()

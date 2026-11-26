@@ -252,6 +252,8 @@ class _QuranExplanationState extends State<QuranExplanation> {
   }
 
   void _load() {
+    final sources = availableTafsirSources(source);
+    if (!sources.containsKey(source)) source = sources.keys.first;
     request = _contentLocale != 'ar'
         ? Future<Object>.value('bundled-tafsir')
         : meanings

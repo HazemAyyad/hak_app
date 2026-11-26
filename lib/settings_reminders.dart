@@ -469,14 +469,23 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
             _SettingsTile(
               icon: Icons.menu_book_outlined,
               title: context.settingsLabel('محتوى التنبيهات'),
-              subtitle: context.settingsLabel('اختر الأذكار أو حدّدها كلها'),
+              subtitle: context.settingsLabel(
+                c?.usesPublishedSmartContent == true
+                    ? 'قائمة الأذكار المنشورة من إدارة حق'
+                    : 'اختر الأذكار أو حدّدها كلها',
+              ),
               value: context.tr(
                 'settings.selectedCount',
                 args: {
-                  'count': _settingNumber(context, _settings!.content.length),
+                  'count': _settingNumber(
+                    context,
+                    c?.smartIds.length ?? _settings!.content.length,
+                  ),
                 },
               ),
-              onTap: c == null ? null : _selectContent,
+              onTap: c == null || c.usesPublishedSmartContent
+                  ? null
+                  : _selectContent,
             ),
             _numberChoice(
               'frequency',
@@ -495,12 +504,13 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
               'center': 'مركز الإشعارات',
               'overlay': 'فوق التطبيقات • Android',
             }, 'center'),
-            _switchTile(
-              'ordered',
-              context.settingsLabel('عرض الأذكار بالترتيب'),
-              context.settingsLabel('أوقفه للاختيار العشوائي على Android'),
-              Icons.format_list_numbered,
-            ),
+            if (c?.usesPublishedSmartContent != true)
+              _switchTile(
+                'ordered',
+                context.settingsLabel('عرض الأذكار بالترتيب'),
+                context.settingsLabel('أوقفه للاختيار العشوائي على Android'),
+                Icons.format_list_numbered,
+              ),
             if (!overlay)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
@@ -528,7 +538,7 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
                               c.device.allowed &&
                               _settings!.flag('enabled') &&
                               _settings!.flag('smart') &&
-                              _settings!.content.isNotEmpty
+                              c.smartIds.isNotEmpty
                           ? () => c.action('startOverlay')
                           : null,
                       icon: Icon(
@@ -744,7 +754,7 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
 
   Widget _overlayPreview() {
     final s = _settings!, c = widget.reminders;
-    final chosen = s.content
+    final chosen = (c?.smartIds ?? s.content)
         .map((id) => c?.content[id])
         .whereType<String>()
         .firstOrNull;

@@ -32,17 +32,27 @@ Map<int, String> get tafsirSources => {
   for (final row in ManagedReferenceRegistry.tafsirs)
     int.parse(row['id'] as String): row['title'] as String,
 };
-Map<int, String> availableTafsirSources(int selected) => {
-  for (final entry in tafsirSources.entries)
-    if (entry.key == selected ||
-        entry.key == mukhtasarTafsirSource ||
-        entry.key == 16 ||
-        ManagedReferenceRegistry.tafsirs.isEmpty ||
-        ManagedReferenceRegistry.tafsirs.any(
-          (row) => row['id'] == '${entry.key}' && row['published'] == true,
-        ))
-      entry.key: entry.value,
-};
+Map<int, String> availableTafsirSources(int selected) {
+  final published = ManagedReferenceRegistry.tafsirs;
+  if (published.any((row) => row['id'] == '-1' || row['id'] == '16')) {
+    return {
+      for (final row in published)
+        if (row['published'] == true)
+          int.parse(row['id'] as String): row['title'] as String,
+    };
+  }
+  return {
+    for (final entry in tafsirSources.entries)
+      if (entry.key == selected ||
+          entry.key == mukhtasarTafsirSource ||
+          entry.key == 16 ||
+          ManagedReferenceRegistry.tafsirs.isEmpty ||
+          ManagedReferenceRegistry.tafsirs.any(
+            (row) => row['id'] == '${entry.key}' && row['published'] == true,
+          ))
+        entry.key: entry.value,
+  };
+}
 
 class MushafWord {
   MushafWord({

@@ -52,6 +52,21 @@ const workspaceSections = <String, (String, IconData, String)>{
   'moods': ('بماذا تشعر؟', Icons.favorite_border, 'library.manage'),
   'ramadan': ('محتوى أيام رمضان', Icons.nightlight_outlined, 'library.manage'),
   'audio': ('المكتبة الصوتية', Icons.headphones_outlined, 'catalogs.manage'),
+  'quran-reciters': (
+    'قائمة قرّاء المصحف',
+    Icons.record_voice_over_outlined,
+    'catalogs.manage',
+  ),
+  'smart-reminders': (
+    'محتوى التنبيهات الذكية',
+    Icons.notifications_active_outlined,
+    'catalogs.manage',
+  ),
+  'calendar-policy': (
+    'التاريخ الهجري ومواقيت الصلاة',
+    Icons.calendar_month_outlined,
+    'catalogs.manage',
+  ),
   'assistant': (
     'استخدام المساعد والميزانية',
     Icons.auto_awesome_outlined,
@@ -230,6 +245,8 @@ class AdminWorkspacePage extends StatelessWidget {
             'ramadan',
             'audio',
             'tafsirs',
+            'smart-reminders',
+            'calendar-policy',
           ],
         );
         if (_allowed('tafsirs') || _allowed('audio'))
@@ -261,18 +278,18 @@ class AdminWorkspacePage extends StatelessWidget {
             ),
           );
         }
-        if (_allowed('audio')) {
+        if (_allowed('quran-reciters')) {
           links.add(
             AdminWorkspaceLink(
               id: 'quran-reciters',
-              title: 'القراء والتلاوات',
-              subtitle: 'فهرس التسجيلات والسور المتاحة',
+              title: 'قائمة قرّاء المصحف',
+              subtitle: 'إظهار القراء المدمجين وإخفاؤهم وترتيبهم',
               group: 'القرآن الكريم',
               icon: Icons.headphones_outlined,
               area: AdminWorkspaceArea.content,
               space: 'application',
               homeModule: 'quran',
-              onTap: () => _open(context, 'audio'),
+              onTap: () => _open(context, 'quran-reciters'),
             ),
           );
         }
@@ -984,6 +1001,29 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
     final options = List<Map<String, dynamic>>.from(
       field['options'] as List? ?? [],
     );
+    final ordered = key == 'item_ids';
+    List<Map<String, dynamic>> visibleOptions() {
+      final filtered = options.where(
+        (option) =>
+            '${option['label']}'.toLowerCase().contains(query.toLowerCase()),
+      );
+      if (!ordered) return filtered.toList();
+      final byId = {for (final option in filtered) option['value']: option};
+      return [
+        for (final id in selected)
+          if (byId[id] case final row?) row,
+        ...filtered.where((option) => !selected.contains(option['value'])),
+      ];
+    }
+
+    void move(String id, int delta) {
+      final index = selected.indexOf(id);
+      if (index < 0 || index + delta < 0 || index + delta >= selected.length)
+        return;
+      selected.removeAt(index);
+      selected.insert(index + delta, id);
+    }
+
     final result = await showDialog<List<String>>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1001,26 +1041,49 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
                 Expanded(
                   child: ListView(
                     children: [
-                      for (final option in options.where(
-                        (o) => '${o['label']}'.toLowerCase().contains(
-                          query.toLowerCase(),
-                        ),
-                      ))
-                        CheckboxListTile(
+                      for (final option in visibleOptions())
+                        ListTile(
                           title: Text(associationFieldLabel(context, option)),
                           subtitle: selected.contains(option['value'])
                               ? Text(
                                   'الترتيب: ${selected.indexOf(option['value'] as String) + 1}',
                                 )
                               : null,
-                          value: selected.contains(option['value']),
-                          onChanged: (checked) => update(() {
-                            if (checked == true) {
-                              selected.add(option['value'] as String);
-                            } else {
-                              selected.remove(option['value']);
-                            }
-                          }),
+                          leading: Checkbox(
+                            value: selected.contains(option['value']),
+                            onChanged: (checked) => update(() {
+                              if (checked == true) {
+                                selected.add(option['value'] as String);
+                              } else {
+                                selected.remove(option['value']);
+                              }
+                            }),
+                          ),
+                          trailing:
+                              ordered && selected.contains(option['value'])
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (final delta in [-1, 1])
+                                      IconButton(
+                                        tooltip: delta == -1
+                                            ? 'تقديم'
+                                            : 'تأخير',
+                                        onPressed: () => update(
+                                          () => move(
+                                            option['value'] as String,
+                                            delta,
+                                          ),
+                                        ),
+                                        icon: Icon(
+                                          delta == -1
+                                              ? Icons.arrow_upward
+                                              : Icons.arrow_downward,
+                                        ),
+                                      ),
+                                  ],
+                                )
+                              : null,
                         ),
                     ],
                   ),
@@ -1264,7 +1327,9 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
       enabled: !_busy,
       readOnly: type == 'date' || type == 'datetime',
       keyboardType: type == 'number'
-          ? TextInputType.number
+          ? TextInputType.numberWithOptions(
+              signed: widget.section == 'calendar-policy',
+            )
           : type == 'datetime' || type == 'date'
           ? TextInputType.datetime
           : null,

@@ -67,6 +67,7 @@ List<ReminderJob> reminderPlan(
   List<PersonalEntity> entities,
   List<ReligiousActivityEvent> history, {
   InterfaceMessages? messages,
+  bool? hasSmartContent,
 }) {
   if (!settings.flag('enabled')) return [];
   final labels = messages ?? InterfaceMessages.bundled('ar');
@@ -133,7 +134,8 @@ List<ReminderJob> reminderPlan(
       ),
     );
   }
-  if (settings.flag('smart') && settings.content.isNotEmpty) {
+  if (settings.flag('smart') &&
+      (hasSmartContent ?? settings.content.isNotEmpty)) {
     jobs.add(
       ReminderJob(
         id: '${settings.scope}:smart',

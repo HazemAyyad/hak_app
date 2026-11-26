@@ -83,6 +83,15 @@ class _SakinahPageState extends State<SakinahPage> {
     super.dispose();
   }
 
+  Iterable<int> get _publishedPathIndices {
+    final paths = widget.controller.managedContent?.sakinah;
+    return paths == null
+        ? Iterable<int>.generate(sakinahPaths.length)
+        : paths.entries
+              .where((entry) => entry.value['published'] != false)
+              .map((entry) => sakinahPaths.indexOf(entry.key));
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection:
@@ -113,84 +122,89 @@ class _SakinahPageState extends State<SakinahPage> {
             key: _navigator,
             observers: [_routes],
             onGenerateRoute: (_) => MaterialPageRoute<void>(
-              builder: (context) => _SakinahLayout(
-                title: context.sakinahLabel('سكينة'),
-                subtitle: context.sakinahLabel('لحظات من الطمأنينة'),
-                onBack: () => Navigator.of(this.context).pop(),
-                children: [
-                  for (var i = 0; i < sakinahPaths.length; i++)
-                    _sPanel(
-                      context,
-                      ListTile(
-                        dense: true,
-                        minVerticalPadding: 6,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          context.sakinahLabel(
-                            _managedSakinahText(
-                              widget.controller,
-                              i,
-                              'name',
-                              sakinahNames[i],
+              builder: (context) => ListenableBuilder(
+                listenable: widget.controller,
+                builder: (context, _) => _SakinahLayout(
+                  title: context.sakinahLabel('سكينة'),
+                  subtitle: context.sakinahLabel('لحظات من الطمأنينة'),
+                  onBack: () => Navigator.of(this.context).pop(),
+                  children: [
+                    for (final i in _publishedPathIndices)
+                      _sPanel(
+                        context,
+                        ListTile(
+                          dense: true,
+                          minVerticalPadding: 6,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            context.sakinahLabel(
+                              _managedSakinahText(
+                                widget.controller,
+                                i,
+                                'name',
+                                sakinahNames[i],
+                              ),
+                            ),
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: AppPalette.of(context).heading,
                             ),
                           ),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: AppPalette.of(context).heading,
+                          subtitle: Text(
+                            context.sakinahLabel(
+                              _managedSakinahText(
+                                widget.controller,
+                                i,
+                                'tagline',
+                                sakinahTaglines[i],
+                              ),
+                            ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppPalette.of(context).muted,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_left),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => _SakinahSetup(
+                                controller: widget.controller,
+                                activity: activity,
+                                scope: _scope!,
+                                path: i,
+                                routes: _routes,
+                                clock: widget.monotonicClock,
+                              ),
+                            ),
                           ),
                         ),
-                        subtitle: Text(
-                          context.sakinahLabel(
-                            _managedSakinahText(
-                              widget.controller,
-                              i,
-                              'tagline',
-                              sakinahTaglines[i],
-                            ),
-                          ),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppPalette.of(context).muted,
-                          ),
+                        compact: true,
+                      ),
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        context.sakinahLabel(
+                          'تنفّس بهدوء، واختر الإيقاع والمدة المناسبين لك.',
                         ),
-                        trailing: const Icon(Icons.chevron_left),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => _SakinahSetup(
-                              controller: widget.controller,
-                              activity: activity,
-                              scope: _scope!,
-                              path: i,
-                              routes: _routes,
-                              clock: widget.monotonicClock,
-                            ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => _SakinahHistory(
+                            activity: activity,
+                            scope: _scope!,
                           ),
                         ),
                       ),
-                      compact: true,
+                      icon: const Icon(Icons.history),
+                      label: Text(context.sakinahLabel('سجل الجلسات')),
                     ),
-                  Padding(
-                    padding: EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      context.sakinahLabel(
-                        'تنفّس بهدوء، واختر الإيقاع والمدة المناسبين لك.',
-                      ),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            _SakinahHistory(activity: activity, scope: _scope!),
-                      ),
-                    ),
-                    icon: const Icon(Icons.history),
-                    label: Text(context.sakinahLabel('سجل الجلسات')),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -89,7 +89,16 @@ const _applicationModules = [
     'الأذكار وسكينة والرئيسية',
     'المحتوى والمجموعات والمشاعر ورمضان',
     Icons.spa_outlined,
-    ['adhkar-items', 'adhkar-groups', 'sakinah', 'daily', 'moods', 'ramadan'],
+    [
+      'adhkar-items',
+      'adhkar-groups',
+      'sakinah',
+      'daily',
+      'moods',
+      'ramadan',
+      'smart-reminders',
+      'calendar-policy',
+    ],
   ),
   _WorkspaceModule(
     'audio',
