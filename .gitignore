@@ -28,6 +28,7 @@ migrate_working_dir/
 **/ios/Flutter/.last_build_id
 .dart_tool/
 .flutter-plugins-dependencies
+/.flutter_tool_state
 .pub-cache/
 .pub/
 /build/
@@ -48,3 +49,4 @@ app.*.map.json
 # Native Firebase application configuration is supplied during activation.
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
+/.local/auth-dart-defines.json

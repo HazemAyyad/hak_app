@@ -36,7 +36,20 @@ def main():
     parser.add_argument('--prepare-only', action='store_true')
     parser.add_argument('--offline', action='store_true')
     parser.add_argument('--mode', choices=['release', 'profile', 'debug'], default='release')
+    parser.add_argument('--auth-config', type=Path, help='Local JSON containing public OAuth SDK identifiers only')
     args = parser.parse_args()
+    auth_config = args.auth_config or ROOT / '.local/auth-dart-defines.json'
+    auth_defines = None
+    if auth_config.is_file():
+        auth_defines = json.loads(auth_config.read_text(encoding='utf-8'))
+        public_keys = {'HAQ_GOOGLE_WEB_CLIENT_ID', 'HAQ_GOOGLE_IOS_CLIENT_ID',
+                       'HAQ_FACEBOOK_APP_ID', 'HAQ_FACEBOOK_CLIENT_TOKEN'}
+        if (not isinstance(auth_defines, dict) or not auth_defines or
+                set(auth_defines) - public_keys or
+                any(not isinstance(value, str) or not value.strip() for value in auth_defines.values())):
+            parser.error('Auth config must contain nonempty public OAuth identifiers only; never server secrets')
+    elif args.auth_config:
+        parser.error('Auth config file does not exist')
     output_root = args.output_root.resolve()
     if output_root == ROOT or output_root.is_relative_to(ROOT):
         parser.error('Output root must be outside the source checkout')
@@ -67,6 +80,12 @@ def main():
         target = source / 'android/app/google-services.json'
         shutil.copyfile(firebase, target)
         inputs['android/app/google-services.json'] = digest(target)
+    auth_target = None
+    if auth_defines is not None:
+        auth_target = source / '.local/auth-dart-defines.json'
+        auth_target.parent.mkdir(parents=True, exist_ok=True)
+        auth_target.write_text(json.dumps(auth_defines, indent=2), encoding='utf-8')
+        inputs['.local/auth-dart-defines.json'] = digest(auth_target)
     # Bound this isolated build's memory so Android compilation can coexist
     # with the editor and tests on a 16 GB workstation. Source config is intact.
     gradle = source / 'android/gradle.properties'
@@ -91,6 +110,7 @@ def main():
         'input_digest': hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(),
         'inputs': inputs, 'mode': args.mode, 'status': 'prepared',
         'build_overrides': build_overrides,
+        'auth_define_names': sorted(auth_defines or {}),
     }
     manifest_path = run / 'manifest.json'
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding='utf-8')
@@ -104,7 +124,8 @@ def main():
     temp.mkdir()
     environment.update(TMP=str(temp), TEMP=str(temp))
     commands = [flutter + ['pub', 'get', '--enforce-lockfile'] + (['--offline'] if args.offline else []),
-                flutter + ['build', 'apk', '--' + args.mode, '--no-pub', '--target-platform=android-arm64']]
+                flutter + ['build', 'apk', '--' + args.mode, '--no-pub', '--target-platform=android-arm64']
+                + (['--dart-define-from-file=' + str(auth_target)] if auth_target else [])]
     try:
         for i, command in enumerate(commands):
             print('Running ' + ('dependency restore' if i == 0 else 'Android ' + args.mode + ' build'), flush=True)

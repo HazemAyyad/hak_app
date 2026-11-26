@@ -8,6 +8,8 @@
 python tool/build_android_preview.py --offline
 ```
 
+إعدادات Google وFacebook المحلية العلنية توضع في `.local/auth-dart-defines.json`، وهو مستثنى من Git. ينسخ السكربت هذا الملف إلى F ويمرره تلقائيًا إلى Flutter عبر `--dart-define-from-file`. يقبل فقط `HAQ_GOOGLE_WEB_CLIENT_ID` و`HAQ_GOOGLE_IOS_CLIENT_ID` و`HAQ_FACEBOOK_APP_ID` و`HAQ_FACEBOOK_CLIENT_TOKEN`، ويسجّل أسماءها وبصمة الملف في manifest دون قيمها. يمكن اختيار ملف آخر عبر `--auth-config`. يبقى Facebook App Secret في `.env` الخاص بالخادم ولا يدخل ملف البناء. إعدادات iOS الأصلية في `ios/Flutter/Facebook.xcconfig` تحتاج مطابقة عند تجهيز نسخة iOS.
+
 كل تشغيل ينشئ `F:\haq-app-build-cache\preview\<date-and-run>\` وفيه:
 
 تُقيّد ذاكرة Gradle إلى 4GB وعاملين في النسخة المؤقتة فقط، لتجنّب ضغط الذاكرة عند تشغيل الاختبارات والمحرر معها. يُسجّل هذا الفرق ضمن `build_overrides` في manifest.
