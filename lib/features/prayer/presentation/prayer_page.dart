@@ -89,7 +89,12 @@ class PrayerPage extends StatelessWidget {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
+              padding: const EdgeInsets.fromLTRB(
+                18,
+                DirectoryHeader.contentSpacing,
+                18,
+                40,
+              ),
               sliver: SliverList(
                 delegate: SliverChildListDelegate.fixed([
                   _panel(
@@ -296,7 +301,12 @@ class _MosquesPageState extends State<MosquesPage> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
+              padding: const EdgeInsets.fromLTRB(
+                18,
+                DirectoryHeader.contentSpacing,
+                18,
+                40,
+              ),
               sliver: SliverList(
                 delegate: SliverChildListDelegate.fixed([
                   _notice(

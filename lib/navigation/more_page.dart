@@ -289,6 +289,8 @@ class _MorePageState extends State<MorePage> {
 }
 
 class DirectoryHeader extends StatelessWidget {
+  static const contentSpacing = 16.0;
+
   const DirectoryHeader({
     super.key,
     required this.title,

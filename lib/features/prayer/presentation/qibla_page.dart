@@ -198,7 +198,12 @@ class _QiblaPageState extends State<QiblaPage>
                 ),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 120),
+                padding: const EdgeInsets.fromLTRB(
+                  18,
+                  DirectoryHeader.contentSpacing,
+                  18,
+                  120,
+                ),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate.fixed([
                     _panel(

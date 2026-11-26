@@ -709,7 +709,12 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
                         ),
                       ),
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
+                        padding: const EdgeInsets.fromLTRB(
+                          16,
+                          DirectoryHeader.contentSpacing,
+                          16,
+                          110,
+                        ),
                         sliver: SliverList.list(
                           children: [
                             _todaySection(context, groups),

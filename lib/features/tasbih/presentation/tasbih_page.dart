@@ -1201,7 +1201,12 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              DirectoryHeader.contentSpacing,
+              16,
+              32,
+            ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 _card(context, _readingPhrase(context, compact: false)),

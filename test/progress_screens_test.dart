@@ -351,8 +351,8 @@ void main() {
       await pump(tester, ProgressSection.khatma);
       await tester.tap(find.text(khatma.title));
       await settle(tester);
-      await tester.ensureVisible(find.text('متابعة وردي'));
-      await tester.tap(find.text('متابعة وردي'));
+      await tester.ensureVisible(find.byTooltip('متابعة وردي'));
+      await tester.tap(find.byTooltip('متابعة وردي'));
       await settle(tester);
       expect(find.text('ورد الختمة'), findsOneWidget);
       await tester.binding.handlePopRoute();
@@ -362,8 +362,8 @@ void main() {
       await settle(tester);
       await tester.runAsync(c.refresh);
       expect(c.readPages(khatma), isEmpty);
-      await tester.ensureVisible(find.text('متابعة وردي'));
-      await tester.tap(find.text('متابعة وردي'));
+      await tester.ensureVisible(find.byTooltip('متابعة وردي'));
+      await tester.tap(find.byTooltip('متابعة وردي'));
       await settle(tester);
       await tester.tap(find.text('تحديد آخر آية قرأتها'));
       await settle(tester);
@@ -428,12 +428,26 @@ void main() {
       await tester.tap(find.text(created.title));
       await settle(tester);
       await capture(tester, 'khatma-details');
-      await tester.scrollUntilVisible(
-        find.text('تعديل الخطة'),
-        200,
-        scrollable: find.byType(Scrollable).last,
+      final header = tester.getRect(
+        find.byKey(const ValueKey('progress-header')),
       );
-      await tester.tap(find.text('تعديل الخطة'));
+      final back = tester.getRect(find.byTooltip('رجوع').last);
+      final edit = tester.getRect(find.byTooltip('تعديل الخطة'));
+      final reminder = tester.getRect(find.byTooltip('موعد التذكير'));
+      final summary = tester.getRect(
+        find.byKey(const ValueKey('khatma-progress-summary')),
+      );
+      final resume = tester.getRect(find.byTooltip('متابعة وردي'));
+      expect(edit.top, closeTo(back.top, .1));
+      expect(reminder.top, closeTo(back.top, .1));
+      expect(edit.left, greaterThanOrEqualTo(back.right));
+      expect(reminder.left, greaterThanOrEqualTo(edit.right));
+      expect(reminder.bottom, lessThanOrEqualTo(header.bottom));
+      expect(summary.top - header.bottom, closeTo(16, .1));
+      expect(resume.center.dx, lessThan(summary.center.dx));
+      expect(resume.bottom, lessThanOrEqualTo(summary.bottom));
+      await tester.ensureVisible(find.byTooltip('تعديل الخطة'));
+      await tester.tap(find.byTooltip('تعديل الخطة'));
       await settle(tester);
       await tester.enterText(find.byType(TextFormField).last, '١٥');
       await tester.ensureVisible(find.text('حفظ الخطة'));

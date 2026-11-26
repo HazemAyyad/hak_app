@@ -7339,6 +7339,16 @@
     "ar": "ورد اليوم {day}",
     "tr": "Gün {day} okuması"
   },
+  "progress.pageRange.two": {
+    "en": "Pages {first}–{last} • {count} pages",
+    "ar": "الصفحات {first}–{last} • صفحتان",
+    "tr": "Sayfalar {first}–{last} • {count} sayfa"
+  },
+  "progress.pageRange.few": {
+    "en": "Pages {first}–{last} • {count} pages",
+    "ar": "الصفحات {first}–{last} • {count} صفحات",
+    "tr": "Sayfalar {first}–{last} • {count} sayfa"
+  },
   "progress.pageRange": {
     "en": "Pages {first}–{last} • {count} pages",
     "ar": "الصفحات {first}–{last} • {count} صفحة",

@@ -50,7 +50,12 @@ class _ReligiousTopicsPage extends StatelessWidget {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            DirectoryHeader.contentSpacing,
+            16,
+            18,
+          ),
           sliver: SliverToBoxAdapter(
             child: Container(
               padding: const EdgeInsets.all(18),

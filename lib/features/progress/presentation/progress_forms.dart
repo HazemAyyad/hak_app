@@ -455,156 +455,170 @@ class _KhatmaDetails extends StatelessWidget {
         c: c,
         title: k.title,
         subtitle: context.progressLabel('رحلة اليوم مع القرآن'),
+        headerActions: [
+          IconButton.filledTonal(
+            tooltip: context.progressLabel('تعديل الخطة'),
+            onPressed: () => push(_KhatmaForm(c: c, value: k)),
+            icon: const Icon(Icons.edit_outlined),
+          ),
+          IconButton.filledTonal(
+            tooltip: context.progressLabel('موعد التذكير'),
+            onPressed: () async {
+              final time = await showTimePicker12h(
+                context: context,
+                useRootNavigator: false,
+                initialTime: TimeOfDay(
+                  hour: (k.reminderMinutes ?? 480) ~/ 60,
+                  minute: (k.reminderMinutes ?? 480) % 60,
+                ),
+              );
+              if (time != null && c.available) {
+                await c.saveKhatma(
+                  QuranKhatma(
+                    id: k.id,
+                    title: k.title,
+                    startDate: k.startDate,
+                    endDate: k.endDate,
+                    firstPage: k.firstPage,
+                    lastPage: k.lastPage,
+                    epoch: k.activeEpoch,
+                    archived: k.archived,
+                    reminderMinutes: time.hour * 60 + time.minute,
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.notifications_outlined),
+          ),
+          if (k.reminderMinutes != null)
+            IconButton.filledTonal(
+              tooltip: context.progressLabel('إلغاء تذكير الختمة'),
+              onPressed: () => c.saveKhatma(
+                QuranKhatma(
+                  id: k.id,
+                  title: k.title,
+                  startDate: k.startDate,
+                  endDate: k.endDate,
+                  firstPage: k.firstPage,
+                  lastPage: k.lastPage,
+                  epoch: k.activeEpoch,
+                  archived: k.archived,
+                ),
+              ),
+              icon: const Icon(Icons.notifications_off_outlined),
+            ),
+        ],
         children: [
           _panel(
             context,
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            Row(
               children: [
-                Text(
-                  c.completed(k)
-                      ? context.progressLabel('اكتملت الختمة، تقبّل الله منك')
-                      : k.archived == true
-                      ? context.progressLabel('ختمة متوقفة')
-                      : context.progressLabel('الختمة الحالية'),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                LinearProgressIndicator(
-                  value: c.fraction(k),
-                  minHeight: 8,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  context.tr(
-                    'progress.pagesPercent',
-                    args: {
-                      'count': _progressNumber(context, pages.length),
-                      'total': _progressNumber(
-                        context,
-                        k.lastPage - k.firstPage + 1,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        c.completed(k)
+                            ? context.progressLabel(
+                                'اكتملت الختمة، تقبّل الله منك',
+                              )
+                            : k.archived == true
+                            ? context.progressLabel('ختمة متوقفة')
+                            : context.progressLabel('الختمة الحالية'),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                      'percent': _progressFormats(
-                        context,
-                      ).percent(c.fraction(k)),
-                    },
-                  ),
-                ),
-                Text(
-                  read == null
-                      ? context.progressLabel('لم تحدد آخر آية بعد')
-                      : context.tr(
-                          'progress.lastRead',
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(
+                        value: c.fraction(k),
+                        minHeight: 5,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        context.tr(
+                          'progress.pagesPercent',
                           args: {
-                            'surah': c.repository
-                                .surah(read.surah)
-                                .localizedName(context),
-                            'ayah': _progressNumber(context, read.ayah),
+                            'count': _progressNumber(context, pages.length),
+                            'total': _progressNumber(
+                              context,
+                              k.lastPage - k.firstPage + 1,
+                            ),
+                            'percent': _progressFormats(
+                              context,
+                            ).percent(c.fraction(k)),
                           },
                         ),
-                ),
-                if (k.startDate.compareTo(c.day) > 0)
-                  Text(
-                    context.tr(
-                      'progress.starts',
-                      args: {'date': _progressDate(context, k.startDate)},
-                    ),
+                      ),
+                      Text(
+                        read == null
+                            ? context.progressLabel('لم تحدد آخر آية بعد')
+                            : context.tr(
+                                'progress.lastRead',
+                                args: {
+                                  'surah': c.repository
+                                      .surah(read.surah)
+                                      .localizedName(context),
+                                  'ayah': _progressNumber(context, read.ayah),
+                                },
+                              ),
+                      ),
+                      if (k.startDate.compareTo(c.day) > 0)
+                        Text(
+                          context.tr(
+                            'progress.starts',
+                            args: {'date': _progressDate(context, k.startDate)},
+                          ),
+                        ),
+                    ],
                   ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
+                ),
+                const SizedBox(width: 12),
+                IconButton.filled(
+                  key: const ValueKey('khatma-resume'),
+                  tooltip: context.progressLabel('متابعة وردي'),
                   onPressed: stopped || k.startDate.compareTo(c.day) > 0
                       ? null
                       : () =>
                             push(_KhatmaReader(c: c, k: k, verse: c.resume(k))),
                   icon: const Icon(Icons.menu_book),
-                  label: Text(context.progressLabel('متابعة وردي')),
                 ),
               ],
             ),
             tinted: true,
+            compact: true,
+            key: const ValueKey('khatma-progress-summary'),
           ),
-          Wrap(
-            spacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => push(_KhatmaForm(c: c, value: k)),
-                icon: const Icon(Icons.edit_outlined),
-                label: Text(context.progressLabel('تعديل الخطة')),
-              ),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final time = await showTimePicker12h(
-                    context: context,
-                    useRootNavigator: false,
-                    initialTime: TimeOfDay(
-                      hour: (k.reminderMinutes ?? 480) ~/ 60,
-                      minute: (k.reminderMinutes ?? 480) % 60,
+          if (k.reminderMinutes != null)
+            Text(
+              context.tr(
+                'progress.reminder',
+                args: {
+                  'time': _progressFormats(context).clock12(
+                    DateTime(
+                      2000,
+                      1,
+                      1,
+                      k.reminderMinutes! ~/ 60,
+                      k.reminderMinutes! % 60,
                     ),
-                  );
-                  if (time != null && c.available) {
-                    await c.saveKhatma(
-                      QuranKhatma(
-                        id: k.id,
-                        title: k.title,
-                        startDate: k.startDate,
-                        endDate: k.endDate,
-                        firstPage: k.firstPage,
-                        lastPage: k.lastPage,
-                        epoch: k.activeEpoch,
-                        archived: k.archived,
-                        reminderMinutes: time.hour * 60 + time.minute,
-                      ),
-                    );
-                  }
+                  ),
                 },
-                icon: const Icon(Icons.notifications_outlined),
-                label: Text(context.progressLabel('موعد التذكير')),
               ),
-              if (k.reminderMinutes != null)
-                TextButton(
-                  onPressed: () => c.saveKhatma(
-                    QuranKhatma(
-                      id: k.id,
-                      title: k.title,
-                      startDate: k.startDate,
-                      endDate: k.endDate,
-                      firstPage: k.firstPage,
-                      lastPage: k.lastPage,
-                      epoch: k.activeEpoch,
-                      archived: k.archived,
-                    ),
-                  ),
-                  child: Text(context.progressLabel('إلغاء تذكير الختمة')),
-                ),
-            ],
-          ),
-          Text(
-            k.reminderMinutes == null
-                ? context.progressLabel('لم تحدد موعداً لتذكير هذه الختمة.')
-                : context.tr(
-                    'progress.reminder',
-                    args: {
-                      'time': _progressFormats(context).clock12(
-                        DateTime(
-                          2000,
-                          1,
-                          1,
-                          k.reminderMinutes! ~/ 60,
-                          k.reminderMinutes! % 60,
-                        ),
-                      ),
-                    },
-                  ),
-          ),
-          const SizedBox(height: 14),
+            ),
+          const SizedBox(height: 4),
           for (var i = 0; i < plan.length; i++)
             _panel(
               context,
               ListTile(
+                key: ValueKey('khatma-plan-day-${i + 1}'),
+                dense: true,
+                visualDensity: VisualDensity.compact,
+                minLeadingWidth: 20,
+                horizontalTitleGap: 10,
+                minVerticalPadding: 4,
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
                   plan[i].pages > 0 &&
@@ -615,17 +629,52 @@ class _KhatmaDetails extends StatelessWidget {
                       ? Icons.check_circle_outline
                       : Icons.menu_book_outlined,
                   color: appAccent(context, const Color(0xFF2A8C82)),
+                  size: 20,
                 ),
-                title: Text(
-                  context.tr(
-                    'progress.dayReading',
-                    args: {'day': _progressNumber(context, i + 1)},
-                  ),
+                title: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    Text(
+                      context.tr(
+                        'progress.dayReading',
+                        args: {'day': _progressNumber(context, i + 1)},
+                      ),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      _progressDate(context, plan[i].day),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppPalette.of(context).muted,
+                      ),
+                    ),
+                  ],
                 ),
                 subtitle: Text(
-                  '${_progressDate(context, plan[i].day)}\n${plan[i].pages == 0 ? context.progressLabel('يوم راحة') : context.tr('progress.pageRange', args: {'first': _progressNumber(context, plan[i].first), 'last': _progressNumber(context, plan[i].last), 'count': _progressNumber(context, plan[i].pages)})}',
+                  plan[i].pages == 0
+                      ? context.progressLabel('يوم راحة')
+                      : context.tr(
+                          switch (_progressFormats(
+                            context,
+                          ).pluralCategory(plan[i].pages)) {
+                            'two' => 'progress.pageRange.two',
+                            'few' => 'progress.pageRange.few',
+                            _ => 'progress.pageRange',
+                          },
+                          args: {
+                            'first': _progressNumber(context, plan[i].first),
+                            'last': _progressNumber(context, plan[i].last),
+                            'count': _progressNumber(context, plan[i].pages),
+                          },
+                        ),
+                  style: const TextStyle(fontSize: 12),
                 ),
-                trailing: const Icon(Icons.chevron_left),
+                trailing: const Icon(Icons.chevron_left, size: 18),
                 onTap:
                     stopped ||
                         plan[i].pages == 0 ||
@@ -638,6 +687,7 @@ class _KhatmaDetails extends StatelessWidget {
                         push(_KhatmaReader(c: c, k: k, verse: v));
                       },
               ),
+              compact: true,
             ),
           if (c.previousCycles(k).isNotEmpty)
             ExpansionTile(

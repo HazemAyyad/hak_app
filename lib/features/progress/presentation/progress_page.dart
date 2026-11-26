@@ -169,11 +169,13 @@ class _ProgressShell extends StatelessWidget {
     required this.subtitle,
     required this.children,
     this.onBack,
+    this.headerActions = const [],
   });
   final ProgressController c;
   final String title, subtitle;
   final List<Widget> children;
   final VoidCallback? onBack;
+  final List<Widget> headerActions;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -183,24 +185,37 @@ class _ProgressShell extends StatelessWidget {
       body: ListView(
         children: [
           Stack(
+            key: const ValueKey('progress-header'),
             children: [
               DirectoryHeader(
                 title: title,
                 subtitle: subtitle,
                 maxTitleLines: 2,
+                compact: headerActions.isNotEmpty,
+                preferredHeight: headerActions.isNotEmpty ? 132 : null,
               ),
               Positioned(
-                top: 12,
+                top: MediaQuery.paddingOf(context).top + 12,
                 left: 16,
-                child: IconButton.filledTonal(
-                  tooltip: context.progressLabel('رجوع'),
-                  onPressed: onBack ?? () => Navigator.pop(context),
-                  icon: const Icon(Icons.arrow_forward),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: context.progressLabel('رجوع'),
+                      onPressed: onBack ?? () => Navigator.pop(context),
+                      icon: const Icon(Icons.arrow_forward),
+                    ),
+                    for (final action in headerActions) ...[
+                      const SizedBox(width: 4),
+                      action,
+                    ],
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: DirectoryHeader.contentSpacing),
           if (c.error != null)
             Padding(
               padding: const EdgeInsets.all(24),
@@ -221,11 +236,21 @@ class _ProgressShell extends StatelessWidget {
   }
 }
 
-Widget _panel(BuildContext context, Widget child, {bool tinted = false}) {
+Widget _panel(
+  BuildContext context,
+  Widget child, {
+  bool tinted = false,
+  bool compact = false,
+  Key? key,
+}) {
   final p = AppPalette.of(context);
   return Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(18),
+    key: key,
+    margin: EdgeInsets.only(bottom: compact ? 6 : 12),
+    padding: EdgeInsets.symmetric(
+      horizontal: compact ? 12 : 18,
+      vertical: compact ? 8 : 18,
+    ),
     decoration: BoxDecoration(
       color: tinted ? p.paleTeal : p.surface,
       borderRadius: BorderRadius.circular(22),
