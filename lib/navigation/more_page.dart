@@ -325,146 +325,115 @@ class DirectoryHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final shortHeader = preferredHeight != null;
-    final textWidth =
-        MediaQuery.sizeOf(context).width * (shortHeader ? .58 : .53);
-    final titleSize = shortHeader ? 24.0 : 29.0;
-    final topInset = compact
-        ? 76.0
-        : shortHeader
-        ? 12.0
-        : 25.0;
-    final bottomInset = compact
-        ? 16.0
-        : shortHeader
-        ? 12.0
-        : 24.0;
-    double labelHeight(String value, TextStyle style, {int? maxLines}) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: value,
-          style: DefaultTextStyle.of(context).style.merge(style),
-        ),
-        textDirection: contentTextDirection(value),
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: maxLines,
-      )..layout(maxWidth: textWidth);
-      final height = painter.height;
-      painter.dispose();
-      return height;
-    }
+    final hasToolbar = compact || onBack != null;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textWidth = (constraints.maxWidth - 32) * .62;
+        const titleStyle = TextStyle(fontSize: 24, fontWeight: FontWeight.w900);
+        const subtitleStyle = TextStyle(fontSize: 13, height: 1.7);
+        double labelHeight(String value, TextStyle style, {int? maxLines}) {
+          final painter = TextPainter(
+            text: TextSpan(
+              text: value,
+              style: DefaultTextStyle.of(context).style.merge(style),
+            ),
+            textDirection: contentTextDirection(value),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: maxLines,
+          )..layout(maxWidth: textWidth);
+          final height = painter.height;
+          painter.dispose();
+          return height;
+        }
 
-    final contentHeight =
-        MediaQuery.paddingOf(context).top +
-        topInset +
-        bottomInset +
-        5 +
-        labelHeight(
-          title,
-          TextStyle(fontSize: titleSize, fontWeight: FontWeight.w900),
-          maxLines: maxTitleLines,
-        ) +
-        labelHeight(subtitle, const TextStyle(fontSize: 13, height: 1.7));
-    return SizedBox(
-      height:
-          (preferredHeight != null
-                  ? preferredHeight! + MediaQuery.paddingOf(context).top
-                  : compact
-                  ? 180 + MediaQuery.paddingOf(context).top
-                  : 218 +
-                        (onBack == null
-                            ? 0
-                            : 60 +
-                                  (MediaQuery.textScalerOf(context).scale(1) -
-                                              1)
-                                          .clamp(0, 3) *
-                                      180) +
-                        MediaQuery.paddingOf(context).top +
-                        (imageAsset == 'assets/navigation/more_header.png'
-                            ? 0
-                            : (MediaQuery.textScalerOf(context).scale(1) - 1)
-                                      .clamp(0, 3) *
-                                  110))
-              .clamp(contentHeight, double.infinity),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(imageAsset, fit: BoxFit.cover),
-          if (palette.dark)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerRight,
-                  end: Alignment.centerLeft,
-                  colors: [
-                    palette.background,
-                    palette.background.withValues(alpha: .85),
-                    Colors.transparent,
-                  ],
-                  stops: const [0, .4, 1],
+        final safeTop = MediaQuery.paddingOf(context).top;
+        final topInset = safeTop + (hasToolbar ? 64.0 : 16.0);
+        final contentHeight =
+            topInset +
+            16 +
+            5 +
+            labelHeight(title, titleStyle, maxLines: maxTitleLines) +
+            labelHeight(subtitle, subtitleStyle);
+        final height =
+            (safeTop + (preferredHeight ?? (hasToolbar ? 176.0 : 132.0))).clamp(
+              contentHeight,
+              double.infinity,
+            );
+        return SizedBox(
+          height: height,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(imageAsset, fit: BoxFit.cover),
+              if (palette.dark)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerRight,
+                      end: Alignment.centerLeft,
+                      colors: [
+                        palette.background,
+                        palette.background.withValues(alpha: .85),
+                        Colors.transparent,
+                      ],
+                      stops: const [0, .4, 1],
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(16, topInset, 16, 16),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    width: textWidth,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          textDirection: contentTextDirection(title),
+                          maxLines: maxTitleLines,
+                          overflow: maxTitleLines == null
+                              ? null
+                              : TextOverflow.ellipsis,
+                          style: titleStyle.copyWith(color: palette.heading),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          subtitle,
+                          style: subtitleStyle.copyWith(
+                            color: palette.dark
+                                ? palette.muted
+                                : const Color(0xFF285571),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              MediaQuery.paddingOf(context).top + topInset,
-              20,
-              bottomInset,
-            ),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: SizedBox(
-                width: textWidth,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      textDirection: contentTextDirection(title),
-                      maxLines: maxTitleLines,
-                      overflow: maxTitleLines == null
-                          ? null
-                          : TextOverflow.ellipsis,
-                      style: TextStyle(
+              if (onBack != null)
+                Positioned(
+                  left: 16,
+                  top: safeTop + 12,
+                  child: Material(
+                    color: palette.surface,
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      onPressed: onBack,
+                      tooltip: context.tr('directory.back', fallback: 'رجوع'),
+                      icon: Icon(
+                        Icons.arrow_back_ios_new,
                         color: palette.heading,
-                        fontSize: titleSize,
-                        fontWeight: FontWeight.w900,
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: palette.dark
-                            ? palette.muted
-                            : const Color(0xFF285571),
-                        fontSize: 13,
-                        height: 1.7,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+            ],
           ),
-          if (onBack != null)
-            Positioned(
-              left: 16,
-              top: MediaQuery.paddingOf(context).top + 18,
-              child: Material(
-                color: palette.surface,
-                shape: const CircleBorder(),
-                child: IconButton(
-                  onPressed: onBack,
-                  tooltip: context.tr('directory.back', fallback: 'رجوع'),
-                  icon: Icon(Icons.arrow_back_ios_new, color: palette.heading),
-                ),
-              ),
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

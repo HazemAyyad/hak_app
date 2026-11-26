@@ -201,11 +201,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tasbih-face')));
       await settle(tester);
       expect(counter.total, 1);
-      await tester.scrollUntilVisible(
-        find.text('Edit'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
+      await tester.tap(find.byKey(const ValueKey('tasbih-more')));
       await settle(tester);
       await tester.tap(find.text('Edit'));
       await settle(tester);
@@ -261,6 +257,39 @@ void main() {
     );
   }
   testWidgets(
+    'toolbar stays above the counter and voice controls stay below it',
+    (tester) async {
+      await pump(tester, width: 320);
+      final toolbar = find.byKey(const ValueKey('tasbih-toolbar'));
+      final face = find.byKey(const ValueKey('tasbih-face'));
+      expect(
+        tester.getBottomRight(toolbar).dy,
+        lessThan(tester.getTopLeft(face).dy),
+      );
+      for (final label in ['الشكل', 'الإعدادات', 'تصفير الحالي']) {
+        expect(
+          find.descendant(of: toolbar, matching: find.byTooltip(label)),
+          findsOneWidget,
+        );
+      }
+      final mic = find.byKey(const ValueKey('tasbih-mic'));
+      await tester.ensureVisible(mic);
+      expect(
+        tester.getTopLeft(mic).dy,
+        greaterThan(tester.getBottomRight(face).dy),
+      );
+      final toolbarTop = tester.getTopLeft(toolbar).dy;
+      expect(toolbarTop, greaterThanOrEqualTo(0));
+      expect(tester.getBottomRight(toolbar).dy, lessThan(80));
+      await tester.tap(find.byTooltip('الإعدادات'));
+      await settle(tester);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'touch, long press undo, swipes and buttons update exactly once at narrow width',
     (tester) async {
       await pump(tester, width: 320);
@@ -304,7 +333,7 @@ void main() {
       }
       unawaited(counter.increment());
       await settle(tester);
-      await tester.tap(find.byTooltip('تصفير الحالي'));
+      await tester.tap(find.byTooltip('تصفير الحالي').first);
       await settle(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'تصفير'));
       await settle(tester);
@@ -353,18 +382,20 @@ void main() {
         unawaited(counter.increment());
         await settle(tester);
       }
-      await tester.ensureVisible(find.text('تصفير الحالي'));
-      await tester.tap(find.text('تصفير الحالي'));
+      await tester.ensureVisible(find.byTooltip('تصفير الحالي').first);
+      await tester.tap(find.byTooltip('تصفير الحالي').first);
       await settle(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'تصفير'));
       await settle(tester);
       expect([counter.total, counter.current, counter.rounds], [44, 0, 1]);
-      await tester.ensureVisible(find.text('الإعدادات'));
-      await tester.tap(find.text('الإعدادات'));
+      await tester.ensureVisible(find.byTooltip('الإعدادات'));
+      await tester.tap(find.byTooltip('الإعدادات'));
       await settle(tester);
       await capture(tester, 'settings-narrow-dark');
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('تم'));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('tasbih-more')));
       await settle(tester);
       if (find.text('تعديل').evaluate().isEmpty) {
         await tester.scrollUntilVisible(
@@ -542,6 +573,8 @@ void main() {
       );
       await settle(tester);
       await tester.tap(find.text(private.text));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('tasbih-more')));
       await settle(tester);
       if (find.text('تعديل').evaluate().isEmpty) {
         await tester.scrollUntilVisible(

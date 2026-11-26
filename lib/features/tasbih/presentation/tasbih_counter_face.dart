@@ -216,18 +216,27 @@ class _BeadsPainter extends CustomPainter {
     for (var i = 0; i < 12; i++) {
       final angle = i * math.pi * 2 / 12;
       final center = horizontal
-          ? Offset(size.width * (i + .5) / 12, size.height / 2)
+          ? Offset(20 + (size.width - 40) * i / 11, size.height / 2)
           : Offset(
-              size.width / 2 + math.cos(angle) * (size.width / 2 - 17),
-              size.height / 2 + math.sin(angle) * (size.height / 2 - 17),
+              size.width / 2 + math.cos(angle) * (size.width / 2 - 23),
+              size.height / 2 + math.sin(angle) * (size.height / 2 - 23),
             );
       final radius = horizontal ? math.min(11.0, size.width / 27) : 12.0;
+      final active = i == current % 12;
+      final beadRadius = active ? radius * 1.65 : radius;
+      if (active) {
+        canvas.drawCircle(
+          center,
+          beadRadius + 3,
+          Paint()..color = color.withValues(alpha: .22),
+        );
+      }
       paint.shader = RadialGradient(
         colors: [Colors.white, color, const Color(0xFF795522)],
         stops: const [0, .4, 1],
         center: const Alignment(-.4, -.5),
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-      canvas.drawCircle(center, i == current % 12 ? radius + 2 : radius, paint);
+      ).createShader(Rect.fromCircle(center: center, radius: beadRadius));
+      canvas.drawCircle(center, beadRadius, paint);
     }
   }
 

@@ -973,26 +973,118 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
     }
   }
 
-  Widget _voiceButton(BuildContext context, {bool compact = false}) {
+  Widget _toolbar(BuildContext context) => Row(
+    key: const ValueKey('tasbih-toolbar'),
+    children: [
+      IconButton(
+        onPressed: () => Navigator.pop(context),
+        icon: const Icon(Icons.arrow_back),
+        tooltip: context.tasbihLabel('رجوع'),
+      ),
+      const Spacer(),
+      IconButton(
+        onPressed: c.canUndo ? () => c.undo() : null,
+        icon: const Icon(Icons.undo),
+        tooltip: context.tasbihLabel('تراجع'),
+      ),
+      IconButton(
+        onPressed: () => _reset(false),
+        icon: const Icon(Icons.restart_alt),
+        tooltip: context.tasbihLabel('تصفير الحالي'),
+      ),
+      IconButton(
+        onPressed: _styles,
+        icon: const Icon(Icons.palette_outlined),
+        tooltip: context.tasbihLabel('الشكل'),
+      ),
+      IconButton(
+        onPressed: _settingsDialog,
+        icon: const Icon(Icons.settings_outlined),
+        tooltip: context.tasbihLabel('الإعدادات'),
+      ),
+      PopupMenuButton<String>(
+        key: const ValueKey('tasbih-more'),
+        tooltip: context.tasbihLabel('خيارات الذكر'),
+        icon: const Icon(Icons.more_vert),
+        onSelected: _menuAction,
+        itemBuilder: (_) => [
+          for (final (value, label, icon) in [
+            ('edit', 'تعديل', Icons.edit_outlined),
+            ('stats', 'الإحصائيات', Icons.query_stats),
+            ('copy', 'نسخ', Icons.copy_outlined),
+            ('share', 'مشاركة', Icons.share_outlined),
+            ('benefit', 'الفائدة', Icons.info_outline),
+            ('resetAll', 'تصفير الإجمالي', Icons.restart_alt),
+          ])
+            PopupMenuItem(
+              value: value,
+              child: Row(
+                children: [
+                  Icon(icon, size: 20),
+                  const SizedBox(width: 12),
+                  Flexible(child: Text(context.tasbihLabel(label))),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  Future<void> _menuAction(String action) async {
+    switch (action) {
+      case 'edit':
+        await _edit();
+      case 'stats':
+        await _stats();
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: c.definition.text));
+      case 'share':
+        _stop();
+        if (mounted) await _shareTasbih(context, c.definition.text);
+      case 'benefit':
+        await _dialog<void>(
+          (context) => AlertDialog(
+            title: Text(context.tasbihLabel('فائدة الذكر / ملاحظتك')),
+            content: SingleChildScrollView(
+              child: Text(
+                c.definition.benefit.isEmpty
+                    ? context.tasbihLabel('لم تضف ملاحظة لهذا الذكر بعد.')
+                    : c.definition.benefit,
+                textDirection: c.definition.benefit.isEmpty
+                    ? null
+                    : contentTextDirection(c.definition.benefit),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(context.tasbihLabel('إغلاق')),
+              ),
+            ],
+          ),
+        );
+      case 'resetAll':
+        await _reset(true);
+    }
+  }
+
+  Widget _voiceButton(BuildContext context) {
     final listening = _listening || _preparingVoice;
     final label = context.tasbihLabel(
       listening ? 'إيقاف الاستماع' : 'العدّ بالصوت',
     );
     final icon = Icon(listening ? Icons.mic_off : Icons.mic_none);
     const key = ValueKey('tasbih-mic');
-    if (compact) {
-      return IconButton(
+    return Tooltip(
+      message: label,
+      child: OutlinedButton.icon(
         key: key,
-        tooltip: label,
         onPressed: _microphone,
         icon: icon,
-      );
-    }
-    return OutlinedButton.icon(
-      key: key,
-      onPressed: _microphone,
-      icon: icon,
-      label: Text(label),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+      ),
     );
   }
 
@@ -1082,44 +1174,12 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.arrow_back),
-                      tooltip: context.tasbihLabel('رجوع'),
-                    ),
-                    Expanded(
-                      child: Text(
-                        context.tasbihLabel('المسبحة'),
-                        style: TextStyle(
-                          color: p.heading,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: _styles,
-                      icon: const Icon(Icons.palette_outlined),
-                      tooltip: context.tasbihLabel('الشكل'),
-                    ),
-                    _voiceButton(context, compact: true),
-                    IconButton(
-                      onPressed: _settingsDialog,
-                      icon: const Icon(Icons.settings_outlined),
-                      tooltip: context.tasbihLabel('الإعدادات'),
-                    ),
-                  ],
-                ),
+                _toolbar(context),
                 SizedBox(
                   height: 116,
                   child: SingleChildScrollView(
                     child: Column(
-                      children: [
-                        _readingPhrase(context, compact: true),
-                        _voiceStatus(context),
-                      ],
+                      children: [_readingPhrase(context, compact: true)],
                     ),
                   ),
                 ),
@@ -1153,21 +1213,8 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                   textAlign: TextAlign.center,
                   style: TextStyle(color: p.tealHeading),
                 ),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  children: [
-                    TextButton.icon(
-                      onPressed: c.canUndo ? () => c.undo() : null,
-                      icon: const Icon(Icons.undo),
-                      label: Text(context.tasbihLabel('تراجع')),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _reset(false),
-                      icon: const Icon(Icons.restart_alt),
-                      label: Text(context.tasbihLabel('تصفير الحالي')),
-                    ),
-                  ],
-                ),
+                _voiceButton(context),
+                _voiceStatus(context),
                 if (_completedRound != null) _completion(context),
                 if (c.error != null)
                   Text(
@@ -1184,23 +1231,22 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
       backgroundColor: p.background,
       body: CustomScrollView(
         slivers: [
+          SliverAppBar(
+            pinned: true,
+            automaticallyImplyLeading: false,
+            backgroundColor: p.background,
+            surfaceTintColor: Colors.transparent,
+            titleSpacing: 16,
+            title: _toolbar(context),
+          ),
           SliverToBoxAdapter(
-            child: Stack(
-              children: [
-                DirectoryHeader(
-                  title: context.tasbihLabel('المسبحة'),
-                  subtitle: context.tasbihLabel('ذكر يدوم معك'),
-                ),
-                Positioned(
-                  top: MediaQuery.paddingOf(context).top + 12,
-                  left: 16,
-                  child: IconButton.filledTonal(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: context.tasbihLabel('رجوع'),
-                  ),
-                ),
-              ],
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: DirectoryHeader(
+                title: context.tasbihLabel('المسبحة'),
+                subtitle: context.tasbihLabel('ذكر يدوم معك'),
+              ),
             ),
           ),
           SliverPadding(
@@ -1213,8 +1259,6 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 _card(context, _readingPhrase(context, compact: false)),
-                Center(child: _voiceButton(context)),
-                _voiceStatus(context),
                 const SizedBox(height: 16),
                 _CounterFace(
                   counter: c,
@@ -1261,28 +1305,6 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                   ),
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    TextButton.icon(
-                      onPressed: c.canUndo ? () => c.undo() : null,
-                      icon: const Icon(Icons.undo),
-                      label: Text(context.tasbihLabel('تراجع')),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _reset(false),
-                      icon: const Icon(Icons.restart_alt),
-                      label: Text(context.tasbihLabel('تصفير الحالي')),
-                    ),
-                    TextButton.icon(
-                      onPressed: _settingsDialog,
-                      icon: const Icon(Icons.settings_outlined),
-                      label: Text(context.tasbihLabel('الإعدادات')),
-                    ),
-                  ],
-                ),
                 _card(
                   context,
                   Padding(
@@ -1326,82 +1348,15 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                   ),
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _styles,
-                      icon: const Icon(Icons.palette_outlined),
-                      label: Text(context.tasbihLabel('الشكل')),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _edit,
-                      icon: const Icon(Icons.edit_outlined),
-                      label: Text(context.tasbihLabel('تعديل')),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _stats,
-                      icon: const Icon(Icons.query_stats),
-                      label: Text(context.tasbihLabel('الإحصائيات')),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => Clipboard.setData(
-                        ClipboardData(text: c.definition.text),
-                      ),
-                      icon: const Icon(Icons.copy_outlined),
-                      label: Text(context.tasbihLabel('نسخ')),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        _stop();
-                        unawaited(_shareTasbih(context, c.definition.text));
-                      },
-                      icon: const Icon(Icons.share_outlined),
-                      label: Text(context.tasbihLabel('مشاركة')),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _dialog<void>(
-                        (context) => AlertDialog(
-                          title: Text(
-                            context.tasbihLabel('فائدة الذكر / ملاحظتك'),
-                          ),
-                          content: SingleChildScrollView(
-                            child: Text(
-                              c.definition.benefit.isEmpty
-                                  ? context.tasbihLabel(
-                                      'لم تضف ملاحظة لهذا الذكر بعد.',
-                                    )
-                                  : c.definition.benefit,
-                              textDirection: c.definition.benefit.isEmpty
-                                  ? null
-                                  : contentTextDirection(c.definition.benefit),
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context),
-                              child: Text(context.tasbihLabel('إغلاق')),
-                            ),
-                          ],
-                        ),
-                      ),
-                      icon: const Icon(Icons.info_outline),
-                      label: Text(context.tasbihLabel('الفائدة')),
-                    ),
-                    TextButton(
-                      onPressed: () => _reset(true),
-                      child: Text(context.tasbihLabel('تصفير الإجمالي')),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
                 _card(
                   context,
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       children: [
+                        _voiceButton(context),
+                        _voiceStatus(context),
+                        const SizedBox(height: 8),
                         Text(
                           context.tr('tasbih.voiceHint'),
                           textAlign: TextAlign.center,

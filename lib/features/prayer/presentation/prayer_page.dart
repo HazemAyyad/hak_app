@@ -91,9 +91,9 @@ class PrayerPage extends StatelessWidget {
             ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(
-                18,
+                16,
                 DirectoryHeader.contentSpacing,
-                18,
+                16,
                 40,
               ),
               sliver: SliverList(
@@ -303,9 +303,9 @@ class _MosquesPageState extends State<MosquesPage> {
             ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(
-                18,
+                16,
                 DirectoryHeader.contentSpacing,
-                18,
+                16,
                 40,
               ),
               sliver: SliverList(
