@@ -315,6 +315,11 @@ class QuranHomePage extends StatelessWidget {
                   label: context.quranLabel('بحث القرآن'),
                   onTap: () => onSearch(),
                 ),
+                QCircleButton(
+                  icon: Icons.settings_outlined,
+                  label: context.quranLabel('إعدادات القراءة'),
+                  onTap: onSettings,
+                ),
               ],
             ),
           ),

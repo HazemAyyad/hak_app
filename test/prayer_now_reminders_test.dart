@@ -20,13 +20,13 @@ void main() {
   );
 
   test(
-    'old settings retain Haq voices; every new choice persists per account',
+    'legacy generated voices migrate to Haq current recordings; choices persist per account',
     () async {
       final legacy = PrayerConfig(location: location).toJson()
         ..remove('reminderSound');
       expect(
         PrayerConfig.fromJson(legacy).reminderSound,
-        PrayerReminderSound.defaultVoice,
+        PrayerReminderSound.prayerNow,
       );
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -39,7 +39,7 @@ void main() {
       );
       addTearDown(controller.dispose);
       addTearDown(account.dispose);
-      for (final sound in PrayerReminderSound.values) {
+      for (final sound in PrayerReminderSound.values.skip(1)) {
         await controller.save(
           PrayerConfig(
             location: location,
@@ -53,11 +53,11 @@ void main() {
           autoTick: false,
         );
         expect(restored.config.reminderSound, sound);
-        expect(restored.reminderVariant, sound.variant ?? 'ar-eg');
+        expect(restored.reminderVariant, sound.variant);
         restored.dispose();
       }
       account.value = 'user:2';
-      expect(controller.config.reminderSound, PrayerReminderSound.defaultVoice);
+      expect(controller.config.reminderSound, PrayerReminderSound.prayerNow);
       account.value = 'guest';
       expect(controller.config.reminderSound, PrayerReminderSound.wake);
       await controller.save(
@@ -65,7 +65,7 @@ void main() {
           reminderSound: PrayerReminderSound.defaultVoice,
         ),
       );
-      expect(controller.reminderVariant, 'ar-eg');
+      expect(controller.reminderVariant, 'pn-current');
     },
   );
 

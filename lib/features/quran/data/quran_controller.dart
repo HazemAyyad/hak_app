@@ -16,6 +16,8 @@ enum QuranReadingMode { continuous, ayah, pages }
 
 enum QuranPageDirection { horizontal, vertical }
 
+enum QuranLandscapeLayout { page, reflow }
+
 enum QuranScriptFont {
   amiri('أميري قرآن', 'AmiriQuran'),
   uthmani('عثماني — حفص', 'UthmanicHafs'),
@@ -71,6 +73,7 @@ class QuranController extends ChangeNotifier {
   int? lastPage;
   QuranReadingMode mode = QuranReadingMode.continuous;
   QuranPageDirection pageDirection = QuranPageDirection.horizontal;
+  QuranLandscapeLayout landscapeLayout = QuranLandscapeLayout.page;
   double fontSize = 24;
   QuranScriptFont scriptFont = QuranScriptFont.amiri;
   QuranScriptFont? pageFont;
@@ -125,6 +128,7 @@ class QuranController extends ChangeNotifier {
     fontSize = 24;
     scriptFont = QuranScriptFont.amiri;
     pageFont = null;
+    landscapeLayout = QuranLandscapeLayout.page;
     showTajweed = true;
     paper = 'light';
     final key = state['lastKey'] as String?;
@@ -141,6 +145,9 @@ class QuranController extends ChangeNotifier {
     pageDirection = state['pageDirection'] == 'vertical'
         ? QuranPageDirection.vertical
         : QuranPageDirection.horizontal;
+    landscapeLayout = state['landscapeLayout'] == 'reflow'
+        ? QuranLandscapeLayout.reflow
+        : QuranLandscapeLayout.page;
     fontSize = ((state['fontSize'] as num?)?.toDouble() ?? 24).clamp(18, 36);
     scriptFont = QuranScriptFont.values.firstWhere(
       (font) => font.name == state['font'],
@@ -150,7 +157,7 @@ class QuranController extends ChangeNotifier {
         .where((font) => font.name == state['pageFont'])
         .firstOrNull;
     showTajweed = state['tajweed'] is bool ? state['tajweed'] as bool : true;
-    paper = ['light', 'ivory', 'green', 'dark'].contains(state['paper'])
+    paper = ['light', 'ivory', 'green', 'dark', 'navy'].contains(state['paper'])
         ? state['paper'] as String
         : 'light';
     for (final pair in [('favorites', favorites), ('bookmarks', bookmarks)]) {
@@ -222,6 +229,12 @@ class QuranController extends ChangeNotifier {
     _emit();
   }
 
+  void setLandscapeLayout(QuranLandscapeLayout value) {
+    landscapeLayout = value;
+    persist();
+    _emit();
+  }
+
   void setFontSize(double value) {
     fontSize = value.clamp(18, 36);
     persist();
@@ -263,6 +276,7 @@ class QuranController extends ChangeNotifier {
       'page': lastPage,
       'mode': mode.name,
       'pageDirection': pageDirection.name,
+      'landscapeLayout': landscapeLayout.name,
       'fontSize': fontSize,
       'font': scriptFont.name,
       'pageFont': pageFont?.name ?? 'original',

@@ -93,19 +93,11 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
               )
               .toList();
           final byId = {
-            for (final entry in media.catalog!.recitations) entry.id: entry,
+            for (final entry in media.catalog!.approvedRecitations)
+              entry.id: entry,
           };
           final spotlight = [
-            for (final id in [
-              'mp3quran:123',
-              'mp3quran:253',
-              'way2quran:abdul-rahman-musaad',
-              'mp3quran:51',
-              'mp3quran:102',
-              'mp3quran:30',
-              'mp3quran:54',
-            ])
-              ?byId[id],
+            for (final id in QuranAudioCatalog.approvedChapterIds) ?byId[id],
           ];
           return CustomScrollView(
             slivers: [
@@ -487,10 +479,14 @@ class QuranReciterPicker extends StatefulWidget {
     required this.media,
     this.verse = false,
     this.onSelected,
+    this.readingSurah,
+    this.readingStart,
   });
   final QuranMedia media;
   final bool verse;
   final VoidCallback? onSelected;
+  final int? readingSurah;
+  final QuranVerse? readingStart;
   @override
   State<QuranReciterPicker> createState() => _QuranReciterPickerState();
 }
@@ -500,6 +496,7 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
   String query = '';
   int filter = 0;
   bool switching = false;
+  late bool verseMode = widget.verse;
   @override
   void initState() {
     super.initState();
@@ -538,10 +535,10 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
           label: context.quranLabel('جارٍ تحميل القراء والتلاوات'),
         );
       }
-      final recitations = catalog.recitations
+      final recitations = catalog.approvedRecitations
           .where(
             (r) =>
-                r.verseAudio == widget.verse &&
+                r.verseAudio == verseMode &&
                 normalizeQuranSearch(
                   '${r.name} ${r.localizedName(context)}'.toLowerCase(),
                 ).contains(normalizeQuranSearch(query.toLowerCase())) &&
@@ -551,13 +548,13 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
                     filter == 3 && widget.media.favorites.contains(r.id)),
           )
           .toList();
-      final selected = widget.media.selection(verse: widget.verse).id;
+      final selected = widget.media.selection(verse: verseMode).id;
       return CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
             child: QuranHeader(
               title: context.quranLabel('اختيار القارئ والتلاوة'),
-              subtitle: widget.verse
+              subtitle: verseMode
                   ? context.quranLabel('تلاوة الآيات • حفص عن عاصم')
                   : context.quranLabel('تلاوات السور • حفص عن عاصم'),
               onBack: () => Navigator.pop(context),
@@ -580,6 +577,27 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
                     hint: context.quranLabel('ابحث عن قارئ...'),
                     onChanged: (value) => setState(() => query = value),
                   ),
+                  const SizedBox(height: 12),
+                  QSegments(
+                    labels: [
+                      context.quranLabel('تلاوة آية بآية'),
+                      context.quranLabel('تلاوة سورة كاملة'),
+                    ],
+                    selected: verseMode ? 0 : 1,
+                    onSelect: (value) => setState(() => verseMode = value == 0),
+                  ),
+                  if (verseMode)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: TextButton(
+                        onPressed: () => setState(() => verseMode = false),
+                        child: Text(
+                          context.quranLabel(
+                            'اللحيدان متاح في تلاوة السورة كاملة',
+                          ),
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   QSegments(
                     labels: [
@@ -620,6 +638,20 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
                       switching = true;
                       try {
                         await widget.media.switchReciter(entry);
+                        if (widget.readingSurah != null &&
+                            !entry.verseAudio &&
+                            widget.verse &&
+                            !verseMode) {
+                          await widget.media.playChapter(widget.readingSurah!);
+                        }
+                        if (widget.readingStart != null &&
+                            entry.verseAudio &&
+                            !widget.verse &&
+                            verseMode) {
+                          await widget.media.playReadingFrom(
+                            widget.readingStart!,
+                          );
+                        }
                         if (mounted) {
                           widget.onSelected?.call();
                           if (ModalRoute.of(this.context)?.isCurrent == true) {

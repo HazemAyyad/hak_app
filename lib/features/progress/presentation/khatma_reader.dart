@@ -50,6 +50,16 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
         _saved = verse.key;
       }
     });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.progressLabel(
+            widget.c.error ??
+                (_saved == verse.key ? 'حُفظ تقدمك' : 'تعذّر حفظ التقدم'),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _leave() async {
@@ -89,54 +99,25 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
           if (!didPop) unawaited(_leave());
         },
         child: Scaffold(
-          appBar: AppBar(
-            title: Text(context.progressLabel('ورد الختمة')),
-            leading: IconButton(
-              tooltip: context.progressLabel('رجوع'),
-              onPressed: _leave,
-              icon: const Icon(Icons.arrow_back),
-            ),
-          ),
           body: SafeArea(
-            child: Column(
-              children: [
-                Expanded(
-                  child: QuranReader(
-                    controller: widget.c.activity.quran,
-                    verse: widget.verse,
-                    onFullscreenChanged: (v) {
-                      _fullscreen = v;
-                    },
-                    onActiveVerseChanged: (v) {
-                      _selected = v;
-                    },
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.c.error != null)
-                        Text(context.progressLabel(widget.c.error!)),
-                      FilledButton.icon(
-                        onPressed: _busy || !valid ? null : _confirmProgress,
-                        icon: const Icon(Icons.bookmark_add_outlined),
-                        label: Text(
-                          _busy
-                              ? context.progressLabel('جارٍ الحفظ…')
-                              : context.progressLabel('تحديد آخر آية قرأتها'),
-                        ),
-                      ),
-                      if (_saved != null)
-                        Text(
-                          context.progressLabel('حُفظ تقدمك'),
-                          textAlign: TextAlign.center,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+            bottom: false,
+            child: QuranReader(
+              key: const ValueKey('khatma-reader'),
+              controller: widget.c.activity.quran,
+              verse: widget.verse,
+              onExitRequested: _leave,
+              onConfirmReading: _confirmProgress,
+              canConfirmReading: !_busy && valid,
+              confirmReadingLabel: context.progressLabel(
+                _busy ? 'جارٍ الحفظ…' : 'تحديد آخر آية قرأتها',
+              ),
+              onFullscreenChanged: (_) {},
+              onFullscreenModeChanged: (v) {
+                _fullscreen = v;
+              },
+              onActiveVerseChanged: (v) {
+                _selected = v;
+              },
             ),
           ),
         ),

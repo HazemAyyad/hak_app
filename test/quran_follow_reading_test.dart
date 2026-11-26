@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -17,6 +18,7 @@ import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/presentation/quran_host.dart';
 import 'package:haq_app/features/quran/presentation/quran_mushaf.dart';
+import 'package:haq_app/features/quran/presentation/quran_widgets.dart';
 import 'package:haq_app/main.dart';
 import 'quran_reader_interaction_test.dart' show ReaderContent, ReaderPages;
 
@@ -27,15 +29,15 @@ class FollowingMedia extends QuranMedia {
     catalog = QuranAudioCatalog([firstReciter, secondReciter]);
   }
   static final firstReciter = QuranRecitation(
-    id: 'everyayah:alafasy',
-    name: 'مشاري العفاسي',
+    id: 'everyayah:husary',
+    name: 'محمود خليل الحصري',
     style: 'مرتل',
     server: 'https://example.test/first/',
     chapters: {2},
   );
   static final secondReciter = QuranRecitation(
-    id: 'everyayah:alternate-test',
-    name: 'القارئ الثاني',
+    id: 'everyayah:maher',
+    name: 'ماهر المعيقلي',
     style: 'مرتل',
     server: 'https://example.test/second/',
     chapters: {2},
@@ -44,12 +46,13 @@ class FollowingMedia extends QuranMedia {
   int starts = 0;
   bool running = false;
   bool following = false;
+  Completer<void>? verseLoad;
   @override
   QuranAudioTrack? get current => track;
   @override
   bool get playing => running;
   @override
-  bool get buffering => false;
+  bool get buffering => loading;
   @override
   Duration get position => Duration.zero;
   @override
@@ -72,6 +75,23 @@ class FollowingMedia extends QuranMedia {
     following = true;
     running = true;
     advance(verse.key);
+  }
+
+  @override
+  Future<void> playVerse(
+    QuranVerse verse, {
+    int? endAyah,
+    int repeats = 1,
+    bool followReading = false,
+  }) async {
+    starts++;
+    following = followReading;
+    loading = true;
+    advance(verse.key);
+    await verseLoad?.future;
+    loading = false;
+    running = true;
+    notifyListeners();
   }
 
   void advance(String key) {
@@ -150,6 +170,62 @@ void main() {
       }
     }
   });
+
+  testWidgets(
+    'ayah play reveals the player and toggles load, pause and resume without restarting',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final audio = FollowingMedia(repo, prefs)..verseLoad = Completer<void>();
+      final controller = FollowingController(repo, prefs, audio);
+      await controller.load();
+      controller.setMode(QuranReadingMode.ayah);
+      final appearance = AppAppearance(prefs);
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        HaqApp(
+          showStartup: false,
+          appearance: appearance,
+          quranController: controller,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('القرآن').last);
+      await tester.pumpAndSettle();
+      tester
+          .state<QuranHostState>(find.byType(QuranHost))
+          .openReader(repo.byKey['2:9']!);
+      await tester.pumpAndSettle();
+      final button = find.byKey(const ValueKey('quran-verse-play-2:9'));
+      final player = find.byKey(const ValueKey('quran-reader-player'));
+      expect(player, findsNothing);
+      await tester.tap(button);
+      await tester.pump();
+      expect(player, findsOneWidget);
+      expect(tester.widget<QCircleButton>(button).loading, isTrue);
+      audio.verseLoad!.complete();
+      await tester.pumpAndSettle();
+      expect(tester.widget<QCircleButton>(button).icon, Icons.pause);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(audio.playing, isFalse);
+      expect(tester.widget<QCircleButton>(button).icon, Icons.play_arrow);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(audio.playing, isTrue);
+      expect(audio.starts, 1);
+      expect(tester.widget<QCircleButton>(button).icon, Icons.pause);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+      audio.dispose();
+      appearance.dispose();
+    },
+  );
 
   for (final mode in QuranReadingMode.values) {
     testWidgets(
@@ -358,6 +434,13 @@ void main() {
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
+        tester.view.physicalSize = const Size(932, 430);
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'The reader and visible player must fit landscape',
+        );
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();
         controller.dispose();

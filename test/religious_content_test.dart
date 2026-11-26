@@ -13,9 +13,12 @@ import 'package:haq_app/core/localization/religious_translation_library.dart';
 import 'package:haq_app/features/adhkar/data/adhkar_repository.dart';
 import 'package:haq_app/features/religious_activity/data/activity_controller.dart';
 import 'package:haq_app/features/religious_activity/data/activity_store.dart';
+import 'package:haq_app/features/religious_activity/data/activity_models.dart';
+import 'support/completed_section_guides.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/religious_content/data/religious_catalog.dart';
+import 'package:haq_app/features/religious_content/data/sahih_hadith_repository.dart';
 import 'package:haq_app/features/religious_content/data/religious_controller.dart';
 import 'package:haq_app/features/religious_content/presentation/religious_host.dart';
 import 'package:haq_app/features/religious_content/presentation/religious_widgets.dart';
@@ -54,6 +57,7 @@ void main() {
           as Map<String, dynamic>,
     );
     adhkar = await AdhkarRepository.load(quranData);
+    await SahihHadithRepository.instance.index();
     for (final (name, path) in [
       ('QuranUI', 'assets/fonts/Cairo.ttf'),
       ('Tajawal', 'assets/fonts/Tajawal-Regular.ttf'),
@@ -72,7 +76,7 @@ void main() {
     }
   });
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({...completedSectionGuides});
     FlutterSecureStorage.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     appearance = AppAppearance(prefs);
@@ -689,4 +693,93 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'personal ruqya supplication saves into its own group and can be removed without changing sourced content',
+    (tester) async {
+      final original = catalog.byId['ruqya-complete']!.text;
+      await pump(tester, width: 320, scale: 1.2);
+      hostKey.currentState!.openCategory('ruqya');
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pumpAndSettle();
+        final button = find.byKey(const ValueKey('add-personal-ruqya-ruqya'));
+        if (button.evaluate().isNotEmpty &&
+            tester.widget<OutlinedButton>(button).onPressed != null)
+          break;
+      }
+      await tester.tap(find.byKey(const ValueKey('add-personal-ruqya-ruqya')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'دعائي الشخصي للاختبار',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'حفظ'));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pumpAndSettle();
+        if (find.text('دعائي الشخصي للاختبار').evaluate().isNotEmpty) break;
+      }
+      expect(find.text('دعائي الشخصي للاختبار'), findsOneWidget);
+      final records = await activityStore.entities('guest');
+      final personal = records.whereType<PersonalDhikr>().singleWhere(
+        (d) => d.text == 'دعائي الشخصي للاختبار',
+      );
+      expect(
+        records.whereType<PersonalDhikrGroup>().any(
+          (g) => g.itemIds.contains(personal.key),
+        ),
+        true,
+      );
+      expect(catalog.byId['ruqya-complete']!.text, original);
+      await capture(tester, 'requested-personal-ruqya');
+      await tester.tap(find.byTooltip('حذف').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'حذف'));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pumpAndSettle();
+        if (find.text('دعائي الشخصي للاختبار').evaluate().isEmpty) break;
+      }
+      expect(find.text('دعائي الشخصي للاختبار'), findsNothing);
+      expect(catalog.byId['ruqya-complete']!.text, original);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'sahih library displays twenty hadiths and loads a new batch when approaching its end',
+    (tester) async {
+      controller.catalog = (await tester.runAsync(ReligiousCatalog.load))!;
+      await pump(tester, width: 390);
+      hostKey.currentState!.openCategory('hadith');
+      for (var i = 0; i < 30; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.text('20 من 1223').evaluate().isNotEmpty) break;
+      }
+      expect(find.text('20 من 1223'), findsOneWidget);
+      await capture(tester, 'requested-sahih-first-batch');
+      for (var i = 0; i < 8; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // The header is offscreen; the growing builder contains the next batch.
+      final list = tester.widget<ListView>(find.byType(ListView).last);
+      expect(list.childrenDelegate.estimatedChildCount!, greaterThan(22));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

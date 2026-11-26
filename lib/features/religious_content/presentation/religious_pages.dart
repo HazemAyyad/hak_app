@@ -520,6 +520,16 @@ class _ReligiousCategoryPageState extends State<_ReligiousCategoryPage> {
       }
       final showChildren =
           category?.kind == 'categories' && search.text.isEmpty && !onlySaved;
+      bool inRuqya = false;
+      var ancestor = category;
+      final visited = <String>{};
+      while (ancestor != null && visited.add(ancestor.id)) {
+        if (ancestor.id == 'ruqya') {
+          inRuqya = true;
+          break;
+        }
+        ancestor = host.catalog.byCategory[ancestor.parent];
+      }
       final names = category?.kind == 'names';
       final verses = category?.kind == 'verses';
       return CustomScrollView(
@@ -586,6 +596,17 @@ class _ReligiousCategoryPageState extends State<_ReligiousCategoryPage> {
               ),
             ),
           ),
+          if (inRuqya)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: PersonalRuqyaPanel(
+                  controller: host.controller,
+                  category: category!.id,
+                  title: title,
+                ),
+              ),
+            ),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             sliver: showChildren
@@ -728,6 +749,11 @@ class _ReligiousCategoryPageState extends State<_ReligiousCategoryPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              PersonalRuqyaPanel(
+                controller: host.controller,
+                category: category.id,
+                title: category.title,
+              ),
               ReligiousSearch(
                 controller: search,
                 hint: context.religiousLabel('ابحث في الرقية الشرعية...'),

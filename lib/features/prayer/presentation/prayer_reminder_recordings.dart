@@ -320,12 +320,7 @@ class _PrayerReminderRecordingsPageState
               children: [
                 _notice(
                   context,
-                  widget.controller.config.reminderSound ==
-                          PrayerReminderSound.defaultVoice
-                      ? context.prayerLabel(
-                          'الصوت الافتراضي عربي مولّد اصطناعيًا، ومضمّن للعمل دون إنترنت. أضف تسجيلك البشري إذا رغبت؛ له الأولوية على الصوت المضمّن.',
-                        )
-                      : context.tr('prayer.reminderSound.offlineNotice'),
+                  context.tr('prayer.reminderSound.offlineNotice'),
                 ),
                 if (error != null) _notice(context, error!),
                 if (Platform.isIOS &&
@@ -346,7 +341,10 @@ class _PrayerReminderRecordingsPageState
                           labelText: context.tr('prayer.reminderSound.title'),
                         ),
                         items: [
-                          for (final sound in PrayerReminderSound.values)
+                          for (final sound in PrayerReminderSound.values.where(
+                            (sound) =>
+                                sound != PrayerReminderSound.defaultVoice,
+                          ))
                             DropdownMenuItem(
                               value: sound,
                               child: Text(
@@ -370,84 +368,6 @@ class _PrayerReminderRecordingsPageState
                                 }
                               },
                       ),
-                      if (widget.controller.config.reminderSound ==
-                          PrayerReminderSound.defaultVoice) ...[
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<String>(
-                          key: ValueKey(
-                            'reminder-language-${widget.controller.config.reminderLanguage}',
-                          ),
-                          initialValue:
-                              widget.controller.config.reminderLanguage,
-                          decoration: InputDecoration(
-                            labelText: context.prayerLabel(
-                              'لغة التذكير / Reminder language',
-                            ),
-                          ),
-                          items: [
-                            DropdownMenuItem(
-                              value: 'auto',
-                              child: Text(
-                                context.prayerLabel('تلقائي حسب لغة التطبيق'),
-                              ),
-                            ),
-                            DropdownMenuItem(
-                              value: 'ar',
-                              child: Text(context.prayerLabel('العربية')),
-                            ),
-                            DropdownMenuItem(
-                              value: 'en',
-                              child: Text('English'),
-                            ),
-                          ],
-                          onChanged: saving || busy != null
-                              ? null
-                              : (v) {
-                                  if (v != null) {
-                                    _savePreferences(
-                                      widget.controller.config.copyWith(
-                                        reminderLanguage: v,
-                                      ),
-                                    );
-                                  }
-                                },
-                        ),
-                        if (variant != 'en') ...[
-                          const SizedBox(height: 16),
-                          DropdownButtonFormField<PrayerReminderDialect>(
-                            key: ValueKey(
-                              'reminder-dialect-${widget.controller.config.reminderDialect.name}',
-                            ),
-                            initialValue:
-                                widget.controller.config.reminderDialect,
-                            decoration: InputDecoration(
-                              labelText: context.prayerLabel('اللهجة العربية'),
-                            ),
-                            items: [
-                              for (final d in PrayerReminderDialect.values)
-                                DropdownMenuItem(
-                                  value: d,
-                                  child: Text(d.displayLabel(context)),
-                                ),
-                            ],
-                            onChanged: saving || busy != null
-                                ? null
-                                : (v) {
-                                    if (v != null) {
-                                      _savePreferences(
-                                        widget.controller.config.copyWith(
-                                          reminderDialect: v,
-                                        ),
-                                      );
-                                    }
-                                  },
-                          ),
-                        ] else
-                          Padding(
-                            padding: EdgeInsets.only(top: 12),
-                            child: Text('English uses one voice.'),
-                          ),
-                      ],
                     ],
                   ),
                 ),
@@ -481,13 +401,7 @@ class _PrayerReminderRecordingsPageState
                                     : context.prayerLabel(
                                         'تسجيلك الخاص جاهز على هذا الجهاز',
                                       ))
-                              : variant.startsWith('pn-')
-                              ? context.tr('prayer.reminderSound.available')
-                              : (variant == 'en'
-                                    ? 'Synthetic voice • available offline'
-                                    : context.prayerLabel(
-                                        'صوت مولّد مضمّن • جاهز دون إنترنت',
-                                      )),
+                              : context.tr('prayer.reminderSound.available'),
                         ),
                         const SizedBox(height: 8),
                         Wrap(
@@ -532,12 +446,12 @@ class _PrayerReminderRecordingsPageState
                                     height: 24,
                                     child: CircularProgressIndicator(),
                                   )
-                                : IconButton(
-                                    tooltip: context.tr(
-                                      'prayer.addRecording',
-                                      args: {
-                                        'prayer': prayer.displayLabel(context),
-                                      },
+                                : TextButton.icon(
+                                    label: Text(
+                                      context.tr(
+                                        'requested.addRecording',
+                                        fallback: 'إضافة صوت من جهازك',
+                                      ),
                                     ),
                                     icon: const Icon(Icons.audio_file_outlined),
                                     onPressed: busy != null || saving

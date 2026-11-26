@@ -1,5 +1,8 @@
+import 'features/prayer/presentation/prayer_countdown_dial.dart';
 import 'dart:math' as math;
 import 'dart:async';
+import 'core/presentation/section_guide.dart';
+import 'features/settings/presentation/smart_reminders_link.dart';
 import 'package:flutter/material.dart';
 import 'features/sharing/share_card.dart';
 import 'features/association/data/account_push.dart';
@@ -7,6 +10,7 @@ import 'features/association/presentation/association_inbox_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_appearance.dart';
+import 'core/branding/haq_logo.dart';
 import 'core/localization/content_presentation.dart';
 import 'app_experience.dart';
 import 'app_refresh.dart';
@@ -342,6 +346,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   PrayerController? _prayer;
   Future<ReminderController?>? _preparingReminders;
   bool _religiousOpen = false;
+  AppSection _religiousOrigin = AppSection.more;
+  bool _guidePending = false;
   String? _religiousInitialCategory;
   AppExperienceController? _experience;
   late final AssistantController _assistant;
@@ -592,7 +598,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case 'adhkar-evening':
       case 'adhkar-sleep':
       case 'adhkar-after-prayer':
-        _selectSection(AppSection.adhkar);
+        _selectSection(AppSection.adhkar, showGuide: false);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             _adhkarKey.currentState?.navigator.currentState?.popUntil(
@@ -616,7 +622,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case 'settings':
         _openFeature(AppFeature.settings);
       default:
-        _selectSection(AppSection.adhkar);
+        _selectSection(AppSection.adhkar, showGuide: false);
     }
   }
 
@@ -668,6 +674,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       page: _quran.lastPage ?? verse?.page,
       dayStart: appearance.dayStart,
       nightStart: appearance.nightStart,
+      accentColor: appearance.color.seed.toARGB32(),
       hijriOffset: offset,
       prayer: prayer.scope == scope ? prayer.config : null,
       now: prayer.now,
@@ -751,11 +758,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _selectSection(AppSection section) {
-    if (section != AppSection.quran && _quranFullscreen) {
-      _quranFullscreen = false;
-      _experience?.setBottomBarVisible(true);
+  Future<void> _selectSection(
+    AppSection section, {
+    bool showGuide = true,
+  }) async {
+    if (showGuide &&
+        section != _section &&
+        [
+          AppSection.quran,
+          AppSection.adhkar,
+          AppSection.qibla,
+        ].contains(section)) {
+      if (_guidePending) return;
+      _guidePending = true;
+      final feature = switch (section) {
+        AppSection.quran => AppFeature.quran,
+        AppSection.adhkar => AppFeature.adhkar,
+        _ => AppFeature.qibla,
+      };
+      final proceed = await ensureSectionGuide(
+        context,
+        _quran.preferences,
+        feature.name,
+        feature.localizedTitle(context),
+      );
+      _guidePending = false;
+      if (!mounted || !proceed) return;
     }
+    // The indexed Quran navigator keeps its reader open while another tab is
+    // active. Retain its space requirement so returning cannot cover the page.
     _experience?.changeSurface(
       section == AppSection.quran
           ? 'quran'
@@ -825,7 +856,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             settings: withBottomNavigation
                 ? BottomNavigationRouteSettings(name: feature.routeName)
                 : RouteSettings(name: feature.routeName),
-            builder: builder,
+            builder: (context) => SmartRemindersScope(
+              load: _prepareReminders,
+              child: builder(context),
+            ),
           ),
         )
         .whenComplete(() => _openFeatureRoutes.remove(feature.routeName));
@@ -977,31 +1011,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         '65:4';
   }
 
-  void _openDailyTafsir() {
+  void _openDailyTafsir() async {
     final verse = _quran.repository?.byKey[_dailyVerseKey];
     if (verse == null) return;
-    _openQuran();
+    await _openQuran();
+    if (!mounted || _section != AppSection.quran) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _quranKey.currentState?.openExplanation(verse: verse);
       }
     });
-  }
-
-  void _openPrayerAlert(PrayerName prayer) {
-    _preparePrayer();
-    if (_prayer == null) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => PrayerAlertPage(
-          controller: _prayer!,
-          prayer: prayer,
-          beforeAudio: _beforePrayerAudio,
-          enableReminders: _enablePrayerReminders,
-        ),
-      ),
-    );
   }
 
   void _openPrayer({bool settings = false}) {
@@ -1028,8 +1047,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _openQuran({bool resume = false}) {
-    _selectSection(AppSection.quran);
+  Future<void> _openQuran({bool resume = false}) async {
+    await _selectSection(AppSection.quran);
+    if (!mounted || _section != AppSection.quran) return;
     if (resume) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _quranKey.currentState?.openLastReading();
@@ -1037,9 +1057,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  void _openDailyAdhkar() {
+  void _openDailyAdhkar() async {
     final group = AppearanceScope.of(context).dailyAdhkarGroup;
-    _selectSection(AppSection.adhkar);
+    await _selectSection(AppSection.adhkar);
+    if (!mounted || _section != AppSection.adhkar) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final host = _adhkarKey.currentState;
@@ -1049,6 +1070,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _openReligious(String category) {
+    if (!_religiousOpen) _religiousOrigin = _section;
     _experience?.changeSurface('religious');
     if (_religiousOpen && _religiousKey.currentState != null) {
       _religiousKey.currentState!.openCategory(category);
@@ -1061,15 +1083,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
   }
 
-  void _openQuranSettings() {
-    _openQuran();
+  void _openQuranSettings() async {
+    await _openQuran();
+    if (!mounted || _section != AppSection.quran) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _quranKey.currentState?.openSettings();
     });
   }
 
-  void _openQuranAccount() {
-    _openQuran();
+  void _openQuranAccount() async {
+    await _openQuran();
+    if (!mounted || _section != AppSection.quran) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _quranKey.currentState?.openAccount();
     });
@@ -1089,14 +1113,34 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     },
   );
 
-  void _openQuranDownloads() {
-    _openQuran();
+  void _openQuranDownloads() async {
+    await _openQuran();
+    if (!mounted || _section != AppSection.quran) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _quranKey.currentState?.openDownloads();
     });
   }
 
-  void _openFeature(AppFeature feature) {
+  void _openFeature(AppFeature feature) async {
+    if (_guidePending) return;
+    if (![
+      AppFeature.settings,
+      AppFeature.appearance,
+      AppFeature.smartReminders,
+      AppFeature.quran,
+      AppFeature.adhkar,
+      AppFeature.qibla,
+    ].contains(feature)) {
+      _guidePending = true;
+      final proceed = await ensureSectionGuide(
+        context,
+        _quran.preferences,
+        feature.name,
+        feature.localizedTitle(context),
+      );
+      _guidePending = false;
+      if (!mounted || !proceed) return;
+    }
     switch (feature) {
       case AppFeature.assistant:
       case AppFeature.subscription:
@@ -1186,6 +1230,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           withBottomNavigation: true,
         );
+      case AppFeature.smartReminders:
+        final reminders = await _prepareReminders();
+        if (!mounted) return;
+        _pushFeature(
+          feature,
+          (_) => SettingsDetailPage(
+            kind: SettingKind.notifications,
+            reminders: reminders,
+          ),
+        );
       case AppFeature.appearance:
         _pushFeature(
           feature,
@@ -1266,7 +1320,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             PrayerCard(
               controller: _prayer,
               onTap: _openPrayer,
-              onPrayerTap: _openPrayerAlert,
+              onPrayerTap: (_) => _openPrayer(),
+            ),
+            Card(
+              child: ListTile(
+                key: const ValueKey('home-qibla-shortcut'),
+                leading: const Icon(Icons.explore_outlined),
+                title: const Text('اتجاه القبلة'),
+                subtitle: Text(
+                  _prayer?.config.location == null
+                      ? 'حدد موقعك لعرض الاتجاه'
+                      : '${qiblaBearing(_prayer!.config.location!).toStringAsFixed(1)}° من الشمال',
+                ),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => _selectSection(AppSection.qibla),
+              ),
             ),
             SizedBox(height: 14),
             QuickServices(
@@ -1368,7 +1436,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   active: _section == AppSection.quran,
                   onExit: () => _selectSection(AppSection.home),
                   onFullscreenChanged: (value) {
-                    _experience?.setBottomBarVisible(!value);
+                    if (_section == AppSection.quran) {
+                      _experience?.setBottomBarVisible(!value);
+                    }
                     if (mounted && value != _quranFullscreen) {
                       setState(() => _quranFullscreen = value);
                     }
@@ -1376,22 +1446,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               ),
               _visited.contains(AppSection.adhkar)
-                  ? AdhkarSectionPage(
-                      key: _adhkarKey,
-                      onReadingChanged: (value) {
-                        if (mounted && value != _adhkarReading) {
-                          _experience?.setBottomBarVisible(
-                            !(_section == AppSection.adhkar && value) &&
-                                !(_section == AppSection.quran &&
-                                    _quranFullscreen),
-                          );
-                          setState(() => _adhkarReading = value);
-                        }
-                      },
-                      controller: _religious,
-                      onFeature: _openFeature,
-                      active: _section == AppSection.adhkar,
-                      onExit: () => _selectSection(AppSection.home),
+                  ? SmartRemindersScope(
+                      load: _prepareReminders,
+                      child: AdhkarSectionPage(
+                        key: _adhkarKey,
+                        onReadingChanged: (value) {
+                          if (mounted && value != _adhkarReading) {
+                            _experience?.setBottomBarVisible(
+                              !(_section == AppSection.adhkar && value) &&
+                                  !(_section == AppSection.quran &&
+                                      _quranFullscreen),
+                            );
+                            setState(() => _adhkarReading = value);
+                          }
+                        },
+                        controller: _religious,
+                        onFeature: _openFeature,
+                        active: _section == AppSection.adhkar,
+                        onExit: () => _selectSection(AppSection.home),
+                      ),
                     )
                   : const SizedBox.shrink(),
               _visited.contains(AppSection.qibla)
@@ -1420,6 +1493,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       onClose: () {
                         _experience?.changeSurface('more');
                         setState(() => _religiousOpen = false);
+                        _selectSection(_religiousOrigin);
                       },
                     )
                   : MorePage(onFeature: _openFeature),

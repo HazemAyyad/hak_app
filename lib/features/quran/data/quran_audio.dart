@@ -361,7 +361,7 @@ class QuranMedia extends ChangeNotifier {
   Future<QuranAudioHandler>? _handlerInitialization;
   final subscriptions = <StreamSubscription<dynamic>>[];
   final favorites = <String>{};
-  String selectedChapter = 'mp3quran:123', selectedVerse = 'everyayah:alafasy';
+  String selectedChapter = 'mp3quran:118', selectedVerse = 'everyayah:husary';
   String? error;
   bool loading = false, _disposed = false;
   int _generation = 0;
@@ -440,6 +440,13 @@ class QuranMedia extends ChangeNotifier {
           /* Keep available defaults. */
         }
       }
+      final chapter = selection().id;
+      final verse = selection(verse: true).id;
+      if (chapter != selectedChapter || verse != selectedVerse) {
+        selectedChapter = chapter;
+        selectedVerse = verse;
+        await _persist();
+      }
     } catch (_) {
       error = 'تعذّر تحميل قائمة التلاوات';
       _initialization = null;
@@ -450,10 +457,11 @@ class QuranMedia extends ChangeNotifier {
   }
 
   QuranRecitation selection({bool verse = false}) =>
-      catalog!.recitations.firstWhere(
+      catalog!.approvedRecitations.firstWhere(
         (r) => r.id == (verse ? selectedVerse : selectedChapter),
-        orElse: () =>
-            catalog!.recitations.firstWhere((r) => r.verseAudio == verse),
+        orElse: () => catalog!.approvedRecitations.firstWhere(
+          (r) => r.verseAudio == verse,
+        ),
       );
   Future<void> select(QuranRecitation recitation) async {
     if (recitation.verseAudio) {

@@ -13,6 +13,8 @@ import '../data/quran_repository.dart';
 import 'quran_reader.dart';
 import 'quran_widgets.dart';
 import 'quran_audio_widgets.dart';
+import 'quran_tafsir_text.dart';
+import '../../../core/localization/religious_translation_library.dart';
 
 class QuranExplanation extends StatefulWidget {
   const QuranExplanation({
@@ -91,7 +93,10 @@ class _QuranVerseInsightState extends State<QuranVerseInsight> {
         ],
       );
     }
-    _tafsir ??= widget.controller.content.tafsir(widget.verse.key, 91);
+    _tafsir ??= widget.controller.content.tafsir(
+      widget.verse.key,
+      mukhtasarTafsirSource,
+    );
     _meanings ??= widget.controller.content.meanings(widget.verse.key);
     return Column(
       children: [
@@ -102,7 +107,7 @@ class _QuranVerseInsightState extends State<QuranVerseInsight> {
             children: [
               Text(
                 LocalizationScope.maybeOf(context)?.showSourceNames == true
-                    ? context.quranLabel('التفسير • السعدي')
+                    ? context.tr('quran.tafsirSource.-1')
                     : context.quranLabel('تفسير الآية'),
                 style: qText(context, size: 16, weight: FontWeight.w800),
               ),
@@ -224,7 +229,7 @@ class _QuranVerseInsightState extends State<QuranVerseInsight> {
 class _QuranExplanationState extends State<QuranExplanation> {
   late QuranVerse verse;
   late bool meanings;
-  int source = 91;
+  int source = mukhtasarTafsirSource;
   late Future<Object> request;
   final scroll = ScrollController();
   String? _contentLocale;
@@ -262,6 +267,56 @@ class _QuranExplanationState extends State<QuranExplanation> {
       _load();
     });
     if (scroll.hasClients) scroll.jumpTo(0);
+  }
+
+  Future<void> _shareExplanation() async {
+    final currentVerse = verse;
+    final currentRequest = request;
+    try {
+      String explanation, title;
+      if (_contentLocale == 'ar') {
+        final text = await currentRequest;
+        if (text is! TafsirText) return;
+        explanation = text.text;
+        title = text.title;
+      } else {
+        final collection = await ReligiousTranslationLibrary.shared.load(
+          _contentLocale!,
+          'tafsir',
+        );
+        final content = PresentedSourceContent(
+          locale: _contentLocale!,
+          kind: 'tafsir',
+          source: collection.source,
+          records: collection.forVerse(currentVerse.key),
+        );
+        explanation = content.preview;
+        title = content.sourceName;
+      }
+      if (!mounted ||
+          currentVerse.key != verse.key ||
+          currentRequest != request) {
+        return;
+      }
+      if (explanation.trim().isEmpty) throw StateError('Empty tafsir');
+      await chooseContentShare(
+        context,
+        ShareCardContent.quran(
+          repo,
+          [currentVerse.key],
+          explanation: explanation,
+          explanationTitle: title,
+        ),
+        repository: repo,
+      );
+    } catch (_) {
+      if (mounted) {
+        qNotice(
+          context,
+          context.quranLabel('تعذّر تحميل التفسير؛ أعد المحاولة'),
+        );
+      }
+    }
   }
 
   @override
@@ -383,37 +438,44 @@ class _QuranExplanationState extends State<QuranExplanation> {
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton.icon(
-                  onPressed: () => chooseContentShare(
-                    context,
-                    ShareCardContent.quran(repo, [verse.key]),
-                    repository: repo,
-                  ),
+                  onPressed: !meanings
+                      ? _shareExplanation
+                      : () => chooseContentShare(
+                          context,
+                          ShareCardContent.quran(repo, [verse.key]),
+                          repository: repo,
+                        ),
                   icon: const Icon(Icons.share_outlined, size: 16),
                   label: Text(
-                    context.quranLabel('مشاركة الآية'),
+                    context.quranLabel(
+                      meanings ? 'مشاركة الآية' : 'مشاركة الآية والتفسير',
+                    ),
                     style: qText(context, size: 11, color: qAccent(context)),
                   ),
                 ),
               ),
               const SizedBox(height: 8),
               if (!meanings && _contentLocale == 'ar')
-                QSegments(
-                  labels: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
                     for (final entry in availableTafsirSources(source).entries)
-                      context.tr(
-                        'quran.tafsirSource.${entry.key}',
-                        fallback: entry.value,
+                      ChoiceChip(
+                        label: Text(
+                          context.tr(
+                            'quran.tafsirSource.${entry.key}',
+                            fallback: entry.value,
+                          ),
+                          style: qText(context, size: 12),
+                        ),
+                        selected: entry.key == source,
+                        onSelected: (_) => setState(() {
+                          source = entry.key;
+                          _load();
+                        }),
                       ),
                   ],
-                  selected: availableTafsirSources(
-                    source,
-                  ).keys.toList().indexOf(source),
-                  onSelect: (value) => setState(() {
-                    source = availableTafsirSources(
-                      source,
-                    ).keys.elementAt(value);
-                    _load();
-                  }),
                 ),
               if (meanings)
                 Align(
@@ -519,8 +581,19 @@ class _QuranExplanationState extends State<QuranExplanation> {
                                 ),
                               ),
                             const SizedBox(height: 14),
-                            Text(
-                              text.text,
+                            Text.rich(
+                              quranTafsirSpan(
+                                text.originalHtml,
+                                TextStyle(
+                                  fontFamily: 'AmiriQuran',
+                                  fontSize: 19,
+                                  height: 1.85,
+                                  color: AppPalette.of(context).dark
+                                      ? AppPalette.of(context).heading
+                                      : const Color(0xFF171D28),
+                                ),
+                                qAccent(context),
+                              ),
                               textDirection: contentTextDirection(text.text),
                               style: TextStyle(
                                 fontFamily: 'AmiriQuran',

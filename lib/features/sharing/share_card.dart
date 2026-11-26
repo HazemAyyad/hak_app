@@ -9,7 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../app_appearance.dart';
+import '../../core/branding/haq_logo.dart';
 import '../quran/data/quran_repository.dart';
+import '../quran/presentation/quran_ornaments.dart';
+import 'share_color_picker.dart';
+
+part 'quran_share_card.dart';
 
 enum ShareCardFormat { square, story }
 
@@ -26,8 +31,17 @@ class ShareCardContent {
     required this.attribution,
     this.verseKeys = const [],
     this.haqBranding = true,
+    this.heading,
+    this.reference,
+    this.explanation,
+    this.explanationTitle,
+    this.quranAyahs = const [],
   });
-  static const signature = 'تطبيق حق\nخير أقرب إليك';
+  static String get signature =>
+      'تمت المشاركة بواسطة تطبيق حق\nخير أقرب إليك'
+      '${publicUrl.isEmpty ? '' : '\n$publicUrl'}';
+  // Supply the public domain at release time after it has been approved.
+  static const publicUrl = String.fromEnvironment('HAQ_PUBLIC_URL');
 
   factory ShareCardContent.message(
     String text, {
@@ -35,16 +49,20 @@ class ShareCardContent {
     String attribution = 'خير أقرب إليك',
   }) => ShareCardContent(text: text, source: source, attribution: attribution);
 
-  factory ShareCardContent.adhkar(String text) => ShareCardContent(
-    text: text,
-    source: 'تطبيق حق',
-    attribution: 'خير أقرب إليك',
-    haqBranding: true,
-  );
+  factory ShareCardContent.adhkar(String text, {String? heading}) =>
+      ShareCardContent(
+        heading: heading,
+        text: text,
+        source: 'تطبيق حق',
+        attribution: 'خير أقرب إليك',
+        haqBranding: true,
+      );
   factory ShareCardContent.quran(
     QuranRepository repository,
-    List<String> keys,
-  ) {
+    List<String> keys, {
+    String? explanation,
+    String? explanationTitle,
+  }) {
     if (keys.isEmpty ||
         keys.toSet().length != keys.length ||
         !keys.every(repository.byKey.containsKey)) {
@@ -63,13 +81,33 @@ class ShareCardContent {
           'سورة ${repository.surah(first.surah).name} • ${verses.length == 1 ? 'الآية ${first.ayah}' : 'الآيات ${first.ayah}–${verses.last.ayah}'}',
       attribution: 'القرآن الكريم • Tanzil.net • ${repository.sourceUrl}',
       verseKeys: List.unmodifiable(keys),
+      heading: 'سورة ${repository.surah(first.surah).name}',
+      reference:
+          '[${repository.surah(first.surah).name}: ${_arabicNumber(first.ayah)}${verses.length == 1 ? '' : '–${_arabicNumber(verses.last.ayah)}'}]',
+      explanation: explanation,
+      explanationTitle: explanationTitle,
+      quranAyahs: List.unmodifiable(
+        verses.map((verse) => (text: verse.text, number: verse.ayah)),
+      ),
     );
   }
   final String text, source, attribution;
   final bool haqBranding;
   final List<String> verseKeys;
+  final String? heading, reference, explanation, explanationTitle;
+  final List<({String text, int number})> quranAyahs;
 
-  String get shareText => '$text\n\n$signature';
+  static String _arabicNumber(int value) => value
+      .toString()
+      .split('')
+      .map((digit) => '٠١٢٣٤٥٦٧٨٩'[int.parse(digit)])
+      .join();
+
+  String get shareText => reference == null
+      ? '${heading == null ? '' : '$heading\n\n'}$text\n\n$signature'
+      : '﴿$text﴾ $reference'
+            '${explanation == null ? '' : '\n\n${explanationTitle ?? 'التفسير'}\n$explanation'}'
+            '\n\nتمت المشاركة بواسطة تطبيق حق${publicUrl.isEmpty ? '' : '\n$publicUrl'}';
 }
 
 class ShareCardStyle {
@@ -78,21 +116,50 @@ class ShareCardStyle {
     this.theme = ShareCardTheme.ivory,
     this.font = 'AmiriQuran',
     this.fontSize = 64,
+    this.accent = const Color(0xFF007D85),
+    this.backgroundColor,
+    this.textColor,
   });
   final ShareCardFormat format;
   final ShareCardTheme theme;
   final String font;
   final double fontSize;
+  final Color accent;
+  final Color? backgroundColor, textColor;
+  Color paper({bool quran = false}) =>
+      backgroundColor ??
+      switch (theme) {
+        ShareCardTheme.ivory =>
+          quran ? const Color(0xFFFFF9EF) : const Color(0xFFFFFCF7),
+        ShareCardTheme.navy => const Color(0xFF102A43),
+        ShareCardTheme.teal => const Color(0xFF075C57),
+      };
+  Color ink({bool quran = false}) =>
+      textColor ??
+      (paper(quran: quran).computeLuminance() < .35
+          ? const Color(0xFFF7F7F2)
+          : quran
+          ? const Color(0xFF141410)
+          : const Color(0xFF102A43));
   ShareCardStyle copyWith({
     ShareCardFormat? format,
     ShareCardTheme? theme,
     String? font,
     double? fontSize,
+    Color? accent,
+    Color? backgroundColor,
+    Color? textColor,
+    bool resetColors = false,
   }) => ShareCardStyle(
     format: format ?? this.format,
     theme: theme ?? this.theme,
     font: font ?? this.font,
     fontSize: fontSize ?? this.fontSize,
+    accent: accent ?? this.accent,
+    backgroundColor: resetColors
+        ? null
+        : backgroundColor ?? this.backgroundColor,
+    textColor: resetColors ? null : textColor ?? this.textColor,
   );
 }
 
@@ -121,22 +188,23 @@ class ShareCardRenderer {
         style.fontSize > 100) {
       throw ArgumentError('Invalid share card');
     }
+    if (content.quranAyahs.isNotEmpty) {
+      return _QuranShareCardRenderer.render(content, style);
+    }
     final size = Size(
       1080,
       style.format == ShareCardFormat.square ? 1080 : 1920,
     );
     final recorder = ui.PictureRecorder(), canvas = Canvas(recorder);
-    final background = switch (style.theme) {
-      ShareCardTheme.ivory => const Color(0xFFFFFCF7),
-      ShareCardTheme.navy => const Color(0xFF102A43),
-      ShareCardTheme.teal => const Color(0xFF075C57),
-    };
-    final ink = style.theme == ShareCardTheme.ivory
-        ? const Color(0xFF102A43)
-        : const Color(0xFFFFFCF7);
+    final background = style.paper();
+    final ink = style.ink();
+    final dark = background.computeLuminance() < .35;
+    final accent = dark
+        ? Color.lerp(style.accent, Colors.white, .55)!
+        : style.accent;
     canvas.drawRect(Offset.zero & size, Paint()..color = background);
     final border = Paint()
-      ..color = const Color(0xFFC7A45A)
+      ..color = accent
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     canvas.drawRRect(
@@ -159,31 +227,20 @@ class ShareCardRenderer {
       textDirection: contentTextDirection(text),
     );
     final heading = painter(
-      'حق • خير أقرب إليك',
-      const TextStyle(
-        fontFamily: 'QuranUI',
-        fontSize: 26,
-        color: Color(0xFFC7A45A),
-      ),
+      content.heading ?? 'حق • خير أقرب إليك',
+      TextStyle(fontFamily: 'QuranUI', fontSize: 26, color: accent),
     )..layout(maxWidth: 900);
     if (content.haqBranding) {
-      final data = await rootBundle.load(
-        'assets/branding/haq_logo_transparent.png',
-      );
+      final data = await rootBundle.load(haqLogoAsset(darkBackground: dark));
       final codec = await ui.instantiateImageCodec(
         data.buffer.asUint8List(),
         targetWidth: 180,
       );
       final logo = (await codec.getNextFrame()).image;
-      final plate = RRect.fromRectAndRadius(
-        const Rect.fromLTWH(488, 66, 104, 104),
-        const Radius.circular(24),
-      );
-      canvas.drawRRect(plate, Paint()..color = const Color(0xFFFFFCF7));
       final rect = applyBoxFit(
         BoxFit.contain,
         Size(logo.width.toDouble(), logo.height.toDouble()),
-        const Size(86, 86),
+        const Size(104, 104),
       ).destination;
       canvas.drawImageRect(
         logo,
@@ -203,11 +260,13 @@ class ShareCardRenderer {
       Offset((1080 - heading.width) / 2, content.haqBranding ? 186 : 85),
     );
     final footer = painter(
-      'تطبيق حق',
+      'تمت المشاركة بواسطة تطبيق حق',
       TextStyle(fontFamily: 'QuranUI', fontSize: 28, color: ink),
     )..layout(maxWidth: 880);
     final attribution = painter(
-      'خير أقرب إليك',
+      ShareCardContent.publicUrl.isEmpty
+          ? 'خير أقرب إليك'
+          : ShareCardContent.publicUrl,
       TextStyle(
         fontFamily: 'QuranUI',
         fontSize: 16,
@@ -218,9 +277,10 @@ class ShareCardRenderer {
         bottom = size.height - 155 - footer.height - attribution.height;
     var fontSize = style.fontSize;
     TextPainter? text;
+    TextPainter? explanation;
     while (fontSize >= 18) {
       text = painter(
-        content.text,
+        '${content.text}${content.reference == null ? '' : '\n${content.reference}'}',
         TextStyle(
           fontFamily: style.font,
           fontSize: fontSize,
@@ -228,8 +288,34 @@ class ShareCardRenderer {
           height: 1.9,
         ),
       )..layout(maxWidth: 880);
-      if (text.height <= bottom - top) break;
+      if (content.explanation != null) {
+        explanation = TextPainter(
+          text: TextSpan(
+            style: TextStyle(
+              fontFamily: 'AmiriQuran',
+              fontSize: fontSize * .7,
+              height: 1.7,
+              color: ink,
+            ),
+            children: [
+              TextSpan(
+                text: '${content.explanationTitle ?? 'التفسير'}\n',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              TextSpan(text: content.explanation),
+            ],
+          ),
+          textDirection: contentTextDirection(content.explanation!),
+          textAlign: TextAlign.start,
+        )..layout(maxWidth: 820);
+      }
+      if (text.height + (explanation == null ? 0 : explanation.height + 80) <=
+          bottom - top) {
+        break;
+      }
       text.dispose();
+      explanation?.dispose();
+      explanation = null;
       text = null;
       fontSize -= 1;
     }
@@ -240,13 +326,22 @@ class ShareCardRenderer {
       recorder.endRecording().dispose();
       throw StateError('النص طويل لهذه البطاقة؛ اختر آيات أقل أو مقاس القصة');
     }
-    text.paint(
-      canvas,
-      Offset(
-        (size.width - text.width) / 2,
-        top + (bottom - top - text.height) / 2,
-      ),
-    );
+    final groupHeight =
+        text.height + (explanation == null ? 0 : explanation.height + 80);
+    final textTop = top + (bottom - top - groupHeight) / 2;
+    text.paint(canvas, Offset((size.width - text.width) / 2, textTop));
+    if (explanation != null) {
+      final explanationTop = textTop + text.height + 30;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(100, explanationTop, 880, explanation.height + 40),
+          const Radius.circular(18),
+        ),
+        Paint()..color = ink.withValues(alpha: .06),
+      );
+      explanation.paint(canvas, Offset(130, explanationTop + 20));
+      explanation.dispose();
+    }
     final ornamentY = size.height - 150 - footer.height - attribution.height;
     canvas.drawLine(
       Offset(350, ornamentY),
@@ -259,7 +354,7 @@ class ShareCardRenderer {
       ..lineTo(540, ornamentY + 8)
       ..lineTo(532, ornamentY)
       ..close();
-    canvas.drawPath(diamond, Paint()..color = const Color(0xFFC7A45A));
+    canvas.drawPath(diamond, Paint()..color = accent);
     footer.paint(
       canvas,
       Offset(
@@ -328,8 +423,9 @@ Future<void> chooseContentShare(
   );
   if (!context.mounted) return;
   if (choice == 'image') {
-    await Navigator.of(context).push(
+    await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/share/card'),
         builder: (_) =>
             ShareCardEditor(content: content, repository: repository),
       ),
@@ -381,6 +477,7 @@ class _ShareCardEditorState extends State<ShareCardEditor> {
   String? _error;
   bool _working = false;
   int _revision = 0;
+  Color? _lastAccent;
   @override
   void initState() {
     super.initState();
@@ -389,6 +486,18 @@ class _ShareCardEditorState extends State<ShareCardEditor> {
         content.verseKeys.first,
       ]);
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final appearance = Theme.of(context).extension<AppAccent>();
+    final accent = appearance == null || appearance.original
+        ? const Color(0xFF007D85)
+        : appearance.color.seed;
+    if (_lastAccent == accent) return;
+    _lastAccent = accent;
+    style = style.copyWith(accent: accent);
     unawaitedRender();
   }
 
@@ -422,6 +531,44 @@ class _ShareCardEditorState extends State<ShareCardEditor> {
   void _change(ShareCardStyle next) {
     style = next;
     unawaitedRender();
+  }
+
+  Widget _colorButton({required bool background}) {
+    final label = context.tr(
+      background ? 'sharing.backgroundColor' : 'sharing.textColor',
+    );
+    final quran = content.quranAyahs.isNotEmpty;
+    final color = background
+        ? style.paper(quran: quran)
+        : style.ink(quran: quran);
+    return OutlinedButton.icon(
+      key: ValueKey(background ? 'share-background-color' : 'share-text-color'),
+      icon: Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(color: Theme.of(context).colorScheme.outline),
+        ),
+      ),
+      label: Text(label),
+      onPressed: _working
+          ? null
+          : () async {
+              final selected = await chooseShareColor(
+                context,
+                initial: color,
+                title: label,
+              );
+              if (selected == null || !mounted) return;
+              _change(
+                background
+                    ? style.copyWith(backgroundColor: selected)
+                    : style.copyWith(textColor: selected),
+              );
+            },
+    );
   }
 
   Future<void> _export(bool save) async {
@@ -524,14 +671,14 @@ class _ShareCardEditorState extends State<ShareCardEditor> {
                   : (value) => _change(style.copyWith(format: value.single)),
             ),
             const SizedBox(height: 12),
-            if (first != null)
+            if (first != null && content.explanation == null)
               if (widget.content.verseKeys.length > 20)
                 Text(
                   context.sharingLabel(
                     'اختر نطاق الآيات للصورة؛ مشاركة النص تحتفظ بالنص الكامل.',
                   ),
                 ),
-            if (first != null)
+            if (first != null && content.explanation == null)
               Row(
                 children: [
                   Expanded(
@@ -593,10 +740,21 @@ class _ShareCardEditorState extends State<ShareCardEditor> {
                     selected: style.theme == theme,
                     onSelected: _working
                         ? null
-                        : (_) => _change(style.copyWith(theme: theme)),
+                        : (_) => _change(
+                            style.copyWith(theme: theme, resetColors: true),
+                          ),
                   ),
               ],
             ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: _colorButton(background: true)),
+                const SizedBox(width: 10),
+                Expanded(child: _colorButton(background: false)),
+              ],
+            ),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Text(context.sharingLabel('الخط')),

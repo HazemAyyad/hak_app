@@ -1,3 +1,4 @@
+import 'support/completed_section_guides.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -14,7 +15,7 @@ void main() {
   late AppAppearance appearance;
   late QuranController controller;
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({...completedSectionGuides});
     appearance = AppAppearance(await SharedPreferences.getInstance());
     FlutterSecureStorage.setMockInitialValues({});
     controller = QuranController(
@@ -172,6 +173,11 @@ void main() {
 
     expect(find.text('ضيف حق'), findsOneWidget);
     expect(find.text('الصلاة القادمة'), findsOneWidget);
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('القرآن الكريم'), findsOneWidget);
     expect(find.text('الرئيسية'), findsOneWidget);
   });

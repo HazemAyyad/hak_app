@@ -51,6 +51,9 @@ class PlaceCity {
     longitude: longitude,
     zone: zone,
     label: label.length > 100 ? label.substring(0, 100) : label,
+    city: name,
+    country: country.name,
+    countryCode: country.code,
   );
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_appearance.dart';
+import '../core/branding/haq_logo.dart';
 import '../core/localization/app_localization.dart';
 import 'feature_routes.dart';
 
@@ -16,9 +17,10 @@ String moreServiceImage(AppFeature feature) =>
       AppFeature.praise ||
       AppFeature.prophets => 'assets/religious/prayer.png',
       AppFeature.circles => 'assets/religious/hall.png',
+      AppFeature.smartReminders ||
       AppFeature.settings ||
       AppFeature.appearance ||
-      AppFeature.ourApps => 'assets/branding/haq_app_icon.png',
+      AppFeature.ourApps => haqLogoOnLight,
       AppFeature.statistics => 'assets/religious/open_quran.png',
       AppFeature.personalAdhkar ||
       AppFeature.istighfar ||
@@ -119,6 +121,8 @@ class _ServiceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final title = feature.localizedTitle(context, short: true);
+    final image = moreServiceImage(feature);
+    final usesHaqLogo = image == haqLogoOnLight;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
@@ -151,37 +155,46 @@ class _ServiceCard extends StatelessWidget {
                   top: 0,
                   bottom: 0,
                   start: 0,
-                  width: 128,
+                  width: usesHaqLogo ? 104 : 128,
                   child: ExcludeSemantics(
-                    child: Image.asset(
-                      moreServiceImage(feature),
-                      fit: BoxFit.cover,
-                      alignment: feature == AppFeature.sakinah
-                          ? Alignment.bottomLeft
-                          : Alignment.center,
-                    ),
+                    child: usesHaqLogo
+                        ? Center(
+                            child: Image.asset(
+                              haqLogoAsset(darkBackground: palette.dark),
+                              width: 68,
+                              height: 68,
+                            ),
+                          )
+                        : Image.asset(
+                            image,
+                            fit: BoxFit.cover,
+                            alignment: feature == AppFeature.sakinah
+                                ? Alignment.bottomLeft
+                                : Alignment.center,
+                          ),
                   ),
                 ),
-                Positioned.directional(
-                  textDirection: Directionality.of(context),
-                  top: 0,
-                  bottom: 0,
-                  start: 0,
-                  width: 146,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: AlignmentDirectional.centerStart,
-                        end: AlignmentDirectional.centerEnd,
-                        colors: [
-                          palette.surface.withValues(alpha: 0),
-                          palette.surface,
-                        ],
-                        stops: const [.3, .7],
+                if (!usesHaqLogo)
+                  Positioned.directional(
+                    textDirection: Directionality.of(context),
+                    top: 0,
+                    bottom: 0,
+                    start: 0,
+                    width: 146,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: AlignmentDirectional.centerStart,
+                          end: AlignmentDirectional.centerEnd,
+                          colors: [
+                            palette.surface.withValues(alpha: 0),
+                            palette.surface,
+                          ],
+                          stops: const [.3, .7],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 100),
                   child: Padding(

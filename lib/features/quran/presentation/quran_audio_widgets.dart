@@ -200,7 +200,11 @@ class QuranPlayerPanel extends StatelessWidget {
                           ),
                         ),
                         if (onReciter != null)
-                          const Icon(Icons.expand_more, size: 16, color: qNavy),
+                          Icon(
+                            Icons.expand_more,
+                            size: 16,
+                            color: AppPalette.of(context).heading,
+                          ),
                       ],
                     ),
                   ),
@@ -228,7 +232,11 @@ class QuranPlayerPanel extends StatelessWidget {
                 child: PopupMenuButton<String>(
                   tooltip: context.quranLabel('قائمة التشغيل وخيارات التلاوة'),
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.playlist_play, size: 23, color: qNavy),
+                  icon: Icon(
+                    Icons.playlist_play,
+                    size: 23,
+                    color: AppPalette.of(context).heading,
+                  ),
                   onSelected: (value) {
                     if (value == 'queue') _showQueue(context);
                     if (value == 'open') onOpen?.call();
@@ -585,11 +593,12 @@ class QuranPlayerPanel extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final showSeconds =
         rtl && (icon == Icons.replay_10 || icon == Icons.forward_10);
+    final palette = AppPalette.of(context);
     final color = onTap == null
-        ? null
+        ? palette.muted.withValues(alpha: .45)
         : active
         ? qAccent(context)
-        : qNavy;
+        : palette.heading;
     final glyph = Transform.flip(
       flipX:
           rtl &&
@@ -922,8 +931,8 @@ class _QuranSleepTimerButtonState extends State<QuranSleepTimerButton> {
           children: [
             Icon(
               widget.media.sleepTimerActive
-                  ? Icons.bedtime
-                  : Icons.bedtime_outlined,
+                  ? Icons.timer
+                  : Icons.timer_outlined,
               size: 20,
             ),
             if (remaining != null) ...[

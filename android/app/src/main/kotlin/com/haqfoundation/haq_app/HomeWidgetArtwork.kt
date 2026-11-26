@@ -11,7 +11,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.os.SystemClock
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
@@ -23,16 +22,26 @@ import android.widget.RemoteViews
 import kotlin.math.min
 
 internal class HomeWidgetArtwork(private val context: Context, private val data: WidgetData) {
-    private val navy = Color.rgb(16, 42, 67)
-    private val teal = Color.rgb(8, 103, 95)
-    private val gold = Color.rgb(199, 164, 90)
+    private val navy = shade(data.accentColor, .72f)
+    private val teal = shade(data.accentColor, .35f)
+    private val gold = tint(data.accentColor, .50f)
     private val ivory = Color.rgb(247, 242, 224)
     private val white = Color.rgb(255, 252, 247)
     private val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
         Configuration.UI_MODE_NIGHT_YES
     private val ink = if (night) ivory else navy
-    private val secondary = if (night) Color.rgb(182, 200, 209) else Color.rgb(79, 97, 109)
-    private val accent = if (night) gold else teal
+    private val secondary = if (night) tint(data.accentColor, .65f) else shade(data.accentColor, .48f)
+    private val accent = if (night) tint(data.accentColor, .45f) else data.accentColor
+    private fun shade(color: Int, amount: Float): Int = Color.rgb(
+        (Color.red(color) * (1 - amount)).toInt(),
+        (Color.green(color) * (1 - amount)).toInt(),
+        (Color.blue(color) * (1 - amount)).toInt(),
+    )
+    private fun tint(color: Int, amount: Float): Int = Color.rgb(
+        (Color.red(color) + (255 - Color.red(color)) * amount).toInt(),
+        (Color.green(color) + (255 - Color.green(color)) * amount).toInt(),
+        (Color.blue(color) + (255 - Color.blue(color)) * amount).toInt(),
+    )
 
     private val font by lazy {
         try {
@@ -42,6 +51,11 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
         }
     }
     private val bold by lazy { Typeface.create(font, Typeface.BOLD) }
+    private val haqLogo by lazy { BitmapFactory.decodeResource(context.resources, R.drawable.haq_launch_logo) }
+    private val haqTransparentLogo by lazy {
+        try { context.assets.open("flutter_assets/assets/branding/haq_logo_transparent.png").use(BitmapFactory::decodeStream) }
+        catch (_: Exception) { null }
+    }
     private val mosque by lazy {
         try {
             context.assets.open("flutter_assets/assets/religious/header_medina.png").use(BitmapFactory::decodeStream)
@@ -52,17 +66,33 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
 
     private data class Timer(val y: Float, val size: Float, val color: Int, val deadline: Long, val center: Float = .5f)
 
-    fun render(style: WidgetStyle, proposedWidth: Int, proposedHeight: Int): RemoteViews {
-        val width = (if (proposedWidth > 0) proposedWidth else style.width).coerceIn(92, 420)
-        val height = (if (proposedHeight > 0) proposedHeight else style.height).coerceIn(40, 410)
+    fun render(requestedStyle: WidgetStyle, proposedWidth: Int, proposedHeight: Int): RemoteViews {
+        val width = (if (proposedWidth > 0) proposedWidth else requestedStyle.width).coerceIn(92, 420)
+        val height = (if (proposedHeight > 0) proposedHeight else requestedStyle.height).coerceIn(40, 410)
+        val style = when {
+            requestedStyle == WidgetStyle.PRAYER_FULL && (height < 170 || width < 170) ->
+                if (width >= 200) WidgetStyle.PRAYER_WIDE else WidgetStyle.PRAYER_SMALL
+            requestedStyle in setOf(WidgetStyle.PRAYER_MEDIUM, WidgetStyle.PRAYER_BOARD, WidgetStyle.PRAYER_WIDE) && width < 170 ->
+                if (height < 80) WidgetStyle.NEXT_COUNTDOWN else WidgetStyle.PRAYER_SMALL
+            requestedStyle == WidgetStyle.PRAYER_BOARD && height < 125 -> WidgetStyle.NEXT_COUNTDOWN
+            requestedStyle == WidgetStyle.PRAYER_MEDIUM && height < 95 -> WidgetStyle.NEXT_COUNTDOWN
+            requestedStyle == WidgetStyle.PRAYER_RING && (height < 170 || width < 160) -> WidgetStyle.PRAYER_CIRCLE
+            else -> requestedStyle
+        }
         val density = context.resources.displayMetrics.density.coerceAtMost(2f)
         val bitmap = Bitmap.createBitmap((width * density).toInt(), (height * density).toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.scale(density, density)
         val card = Card(canvas, width.toFloat(), height.toFloat())
-        val next = data.nextPrayer
+        val next = data.displayedPrayer
         val spoken = mutableListOf<String>()
         val timer = when (style) {
+            WidgetStyle.HIJRI_MOON -> {
+                card.background()
+                card.moon()
+                spoken.add(data.hijriDate())
+                null
+            }
             WidgetStyle.DHIKR, WidgetStyle.DHIKR_BOLD -> {
                 val text = data.dhikr(style)
                 card.transparentText(text, style == WidgetStyle.DHIKR_BOLD)
@@ -102,9 +132,11 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
                 val prayer = if (style == WidgetStyle.IFTAR) data.iftar else next
                 val photograph = style in setOf(WidgetStyle.MOSQUE_SMALL, WidgetStyle.MOSQUE_WIDE, WidgetStyle.MOSQUE_LARGE)
                 val heading = if (style == WidgetStyle.IFTAR) data.word("الإفطار", "Iftar", "İftar")
+                    else if (data.countingUp) data.word("منذ صلاة", "Since", "Geçen süre")
                     else data.word("الصلاة القادمة", "Next prayer", "Sıradaki namaz")
-                if (style != WidgetStyle.NEXT_COMPACT) card.background(photograph)
+                if (style !in setOf(WidgetStyle.NEXT_COMPACT, WidgetStyle.PRAYER_BOARD)) card.background(photograph)
                 if (prayer == null) {
+                    if (style == WidgetStyle.PRAYER_BOARD) card.background()
                     val message = if (data.hasLocation) data.word("المواقيت غير متاحة", "Times unavailable", "Vakitler yok")
                         else data.word("حدّد موقعك في حق", "Set location in Haq", "Haq’ta konum seçin")
                     if (style == WidgetStyle.NEXT_COMPACT) card.transparentText(message, false)
@@ -123,14 +155,23 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
                     }
                     when (style) {
                         WidgetStyle.NEXT_COMPACT -> {
-                            card.transparentText("$name · $time", false)
-                            null
+                            card.transparentPrayer(name, time)
+                            Timer(height * .40f, min(23f, height * .24f), accent, prayer.time)
                         }
                         WidgetStyle.NEXT_COUNTDOWN -> {
-                            card.caption("$name · $time", height * .23f, 12f, ink)
-                            Timer(height * .46f, min(19f, height * .40f), accent, prayer.time)
+                            card.strip(name)
+                            Timer(height * .31f, min(24f, height * .38f), accent, prayer.time,
+                                if (data.rtl) .25f else .75f)
                         }
-                        WidgetStyle.PRAYER_SMALL, WidgetStyle.IFTAR -> {
+                        WidgetStyle.PRAYER_SMALL -> {
+                            card.small(name, time)
+                            Timer(height * .49f, min(19f, height * .18f), accent, prayer.time)
+                        }
+                        WidgetStyle.PRAYER_CIRCLE -> {
+                            card.circle(name, time)
+                            null
+                        }
+                        WidgetStyle.IFTAR -> {
                             val ended = style == WidgetStyle.IFTAR && prayer.time <= data.now
                             card.caption(heading, height * .17f, 10f, accent)
                             card.caption(if (style == WidgetStyle.IFTAR) time else name, height * .38f, 19f, ink, true)
@@ -146,19 +187,25 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
                         }
                         WidgetStyle.PRAYER_FULL -> {
                             card.full(name, time, heading, prayer.index)
-                            Timer(height * .30f, 12f, accent, prayer.time, if (data.rtl) .73f else .27f)
+                            val cell = data.today.indexOfFirst { it.index == prayer.index }
+                            val column = if (data.rtl) 2 - cell % 3 else cell % 3
+                            Timer(height * (.23f + (cell / 3) * .35f + .32f * .85f),
+                                9f, accent, prayer.time,
+                                (13f + (width - 26f) / 3f * (column + .5f)) / width)
                         }
                         WidgetStyle.PRAYER_MEDIUM -> {
-                            card.medium(name, time, heading, prayer.index)
-                            Timer(height * .65f, 16f, accent, prayer.time, if (data.rtl) .76f else .24f)
+                            card.timeline(prayer.index)
+                            Timer(height * .08f, min(13f, width * .045f), accent, prayer.time, .82f)
                         }
                         WidgetStyle.PRAYER_BOARD -> {
-                            card.board(name, time, prayer.index)
-                            null
+                            card.classic(name, prayer.index)
+                            Timer(height * .24f, min(26f, height * .23f), Color.WHITE, prayer.time,
+                                if (data.rtl) .25f else .75f)
                         }
                         WidgetStyle.PRAYER_WIDE -> {
                             card.wide(heading, name, prayer.index)
-                            null
+                            Timer(height * .23f, min(21f, height * .22f), accent, prayer.time,
+                                if (data.rtl) .25f else .75f)
                         }
                         WidgetStyle.MOSQUE_SMALL, WidgetStyle.MOSQUE_WIDE -> {
                             card.mosqueNext(name, time, heading, style == WidgetStyle.MOSQUE_WIDE)
@@ -177,17 +224,22 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
         return RemoteViews(context.packageName, R.layout.haq_home_widget).apply {
             setImageViewBitmap(R.id.haq_widget_image, bitmap)
             setContentDescription(R.id.haq_widget_root, spoken.filter { it.isNotBlank() }.joinToString(" · "))
-            setViewVisibility(R.id.haq_widget_timer, if (timer == null) View.GONE else View.VISIBLE)
+            setViewVisibility(R.id.haq_widget_timer_row, if (timer == null) View.GONE else View.VISIBLE)
             if (timer != null) {
                 val pixels = context.resources.displayMetrics.density
                 val shift = width * (timer.center * 2 - 1) * pixels
-                setViewPadding(R.id.haq_widget_timer, shift.coerceAtLeast(0f).toInt(), (timer.y * pixels).toInt(),
+                setViewPadding(R.id.haq_widget_timer_row, shift.coerceAtLeast(0f).toInt(), (timer.y * pixels).toInt(),
                     (-shift).coerceAtLeast(0f).toInt(), 0)
                 setTextViewTextSize(R.id.haq_widget_timer, TypedValue.COMPLEX_UNIT_SP, timer.size)
-                setTextColor(R.id.haq_widget_timer, timer.color)
-                setChronometerCountDown(R.id.haq_widget_timer, true)
-                val remaining = (timer.deadline - data.now).coerceAtLeast(0)
-                setChronometer(R.id.haq_widget_timer, SystemClock.elapsedRealtime() + remaining, null, true)
+                setTextViewTextSize(R.id.haq_widget_timer_sign, TypedValue.COMPLEX_UNIT_SP, timer.size)
+                val countingUp = data.countingUp && style != WidgetStyle.IFTAR
+                // The classic hero keeps a white clock in both directions;
+                // semantic red/grey emphasis belongs to the fixed notification.
+                val statusColor = if (style == WidgetStyle.PRAYER_BOARD) Color.WHITE else timer.color
+                setTextColor(R.id.haq_widget_timer, statusColor)
+                setTextColor(R.id.haq_widget_timer_sign, statusColor)
+                HaqPrayerClock.bind(this, R.id.haq_widget_timer, R.id.haq_widget_timer_sign,
+                    timer.deadline, data.now, countingUp)
             }
         }
     }
@@ -200,9 +252,17 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
             val rect = RectF(0f, 0f, w, h)
             val radius = min(20f, h * .24f)
             paint.shader = LinearGradient(0f, 0f, w, h,
-                if (photo || night) navy else white, if (photo || night) teal else ivory, Shader.TileMode.CLAMP)
+                if (photo || night) navy else Color.WHITE,
+                if (photo || night) teal else tint(data.accentColor, .95f), Shader.TileMode.CLAMP)
             canvas.drawRoundRect(rect, radius, radius, paint)
             paint.shader = null
+            if (!photo) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1f
+                paint.color = if (night) 0x334FB7A7 else 0x2247887A
+                canvas.drawRoundRect(RectF(.5f, .5f, w - .5f, h - .5f), radius, radius, paint)
+                paint.style = Paint.Style.FILL
+            }
             if (photo) {
                 mosque?.let { image ->
                     val path = android.graphics.Path().apply { addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW) }
@@ -255,6 +315,203 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
                 shadow = true, maxLines = 2)
         }
 
+        fun transparentPrayer(name: String, time: String) {
+            text("$name · $time", pad, h * .22f, w - pad * 2, min(20f, h * .20f), white, true, shadow = true)
+            text(data.city, pad, h * .82f, w - pad * 2, min(14f, h * .14f), white, true, shadow = true)
+        }
+
+        fun strip(name: String) {
+            val start = if (data.rtl) w * .52f else pad
+            text(name, start, h * .52f, w * .45f - pad, min(23f, h * .38f), ink, true)
+            if (h >= 55) caption(data.city, h * .10f, 8f, secondary)
+        }
+
+        fun small(name: String, time: String) {
+            caption(name, h * .22f, min(20f, w * .14f), ink, true)
+            caption(time, h * .39f, min(21f, w * .15f), ink)
+            paint.color = accent
+            canvas.drawRect(w * .28f, h * .73f, w * .72f, h * .73f + .8f, paint)
+            caption(data.city, h * .88f, min(11f, w * .09f), secondary)
+        }
+
+        private fun mark(x: Float, y: Float, radius: Float, color: Int) {
+            paint.color = color; paint.style = Paint.Style.FILL
+            canvas.drawCircle(x, y, radius, paint)
+        }
+
+        fun circle(name: String, time: String) {
+            val radius = min(w, h) * .41f
+            val x = w / 2; val y = h / 2
+            val previous = data.previousPrayer?.time
+            val next = data.nextPrayer?.time
+            val progress = if (previous == null || next == null || next <= previous) 0f
+                else ((data.now - previous).toDouble() / (next - previous)).coerceIn(0.0, 1.0).toFloat()
+            val arc = RectF(x - radius, y - radius, x + radius, y + radius)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = maxOf(2f, radius * .045f)
+            paint.color = if (night) 0x40FFFFFF else tint(data.accentColor, .78f)
+            canvas.drawOval(arc, paint)
+            paint.color = accent; paint.strokeCap = Paint.Cap.ROUND
+            canvas.drawArc(arc, -90f, progress * 360f, false, paint)
+            paint.strokeWidth = .6f; paint.color = if (night) 0x30FFFFFF else tint(data.accentColor, .82f)
+            canvas.drawCircle(x, y, radius * .82f, paint)
+            for (i in 0..3) {
+                val angle = i * Math.PI / 2
+                canvas.drawLine(x + kotlin.math.cos(angle).toFloat() * radius * .94f,
+                    y + kotlin.math.sin(angle).toFloat() * radius * .94f,
+                    x + kotlin.math.cos(angle).toFloat() * radius * 1.02f,
+                    y + kotlin.math.sin(angle).toFloat() * radius * 1.02f, paint)
+            }
+            val angle = Math.toRadians(progress * 360.0 - 90)
+            mark(x + kotlin.math.cos(angle).toFloat() * radius, y + kotlin.math.sin(angle).toFloat() * radius,
+                radius * .065f, accent)
+            caption(name, y - radius * .12f, min(19f, radius * .32f), ink, true)
+            caption(time, y + radius * .23f, min(23f, radius * .38f), ink, true)
+        }
+
+        fun moon() {
+            val x = w / 2; val y = h / 2
+            val radius = min(w, h) * .40f
+            val day = data.hijriDay
+            for (i in 0 until 30) {
+                val angle = i * Math.PI * 2 / 30 - Math.PI / 2
+                mark(x + kotlin.math.cos(angle).toFloat() * radius,
+                    y + kotlin.math.sin(angle).toFloat() * radius,
+                    if (i + 1 == day) radius * .05f else radius * .027f,
+                    if (i + 1 == day) accent else if (i < day) secondary else if (night) 0x50FFFFFF else tint(data.accentColor, .72f))
+            }
+            // Illustration follows the displayed Hijri day; it is not a moon-sighting calculation.
+            val moonRadius = radius * .43f
+            mark(x, y, moonRadius, if (night) 0xFF102A43.toInt() else tint(data.accentColor, .89f))
+            val phase = (day - 1) / 29.5
+            val shape = android.graphics.Path().apply {
+                val terminator = kotlin.math.cos(phase * 2 * Math.PI).toFloat() * moonRadius
+                val waxing = phase < .5
+                moveTo(x, y - moonRadius)
+                cubicTo(x + (if (waxing) moonRadius else -moonRadius) * 1.333f, y - moonRadius,
+                    x + (if (waxing) moonRadius else -moonRadius) * 1.333f, y + moonRadius, x, y + moonRadius)
+                cubicTo(x + (if (waxing) terminator else -terminator) * 1.333f, y + moonRadius,
+                    x + (if (waxing) terminator else -terminator) * 1.333f, y - moonRadius, x, y - moonRadius)
+            }
+            paint.color = tint(data.accentColor, .48f); canvas.drawPath(shape, paint)
+            caption(data.hijriYear.toString(), y - radius * .55f, min(13f, radius * .23f), ink, true)
+            caption(day.toString().padStart(2, '0'), y + radius * .025f, min(26f, radius * .48f), ink, true)
+            caption(data.hijriMonthLabel, y + radius * .58f, min(13f, radius * .24f), ink, true)
+        }
+
+        fun classic(name: String, index: Int) {
+            val start = min(h * .24f, 42f)
+            paint.color = if (night) navy else tint(data.accentColor, .96f)
+            canvas.drawRoundRect(0f, start, w, h, 16f, 16f, paint)
+            paint.shader = LinearGradient(w * .22f, 0f, w, start,
+                shade(data.accentColor, .35f), shade(data.accentColor, .55f), Shader.TileMode.CLAMP)
+            val cap = android.graphics.Path().apply {
+                moveTo(w * .22f, start);quadTo(w * .28f, 0f, w * .37f, 0f)
+                lineTo(w - 20f, 0f);quadTo(w, 0f, w, 20f);lineTo(w, start);close()
+            }
+            canvas.drawPath(cap, paint);paint.shader = null
+            val base = start + 1f
+            val domeX = min(43f, w * .15f)
+            val ornamentScale = min(1.4f, (start - 2f) / 23f)
+            val ornamentState = canvas.save()
+            canvas.translate(domeX, base)
+            canvas.scale(ornamentScale, ornamentScale)
+            paint.shader = LinearGradient(-25f, -23f, 15f, 0f,
+                shade(data.accentColor, .22f), shade(data.accentColor, .62f), Shader.TileMode.CLAMP)
+            val mosque = android.graphics.Path().apply {
+                moveTo(-15f, 0f);lineTo(-15f, -5f)
+                cubicTo(-15f, -12f, -4f, -15f, 0f, -22f)
+                cubicTo(4f, -15f, 15f, -12f, 15f, -5f)
+                lineTo(15f, 0f);close()
+            }
+            canvas.drawPath(mosque, paint)
+            canvas.drawRect(-27f, -14f, -23f, 0f, paint)
+            canvas.drawOval(-29f, -18f, -21f, -13f, paint)
+            canvas.drawRect(-26f, -23f, -24f, -17f, paint)
+            paint.shader = null
+            haqTransparentLogo?.let { logo ->
+                // Keep the complete approved mark, its proportions and transparency.
+                // The earlier Arabic-only crop cut through the logo and the dome edge.
+                val markPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    colorFilter = android.graphics.PorterDuffColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN)
+                }
+                val logoSize = 14f
+                canvas.drawBitmap(logo, null,
+                    RectF(-logoSize / 2, -logoSize - .5f, logoSize / 2, -.5f), markPaint)
+            }
+            canvas.restoreToCount(ornamentState)
+            paint.shader = LinearGradient(0f, start, 0f, h * .50f,
+                data.accentColor, tint(data.accentColor, .20f), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, start, w, h * .50f, paint);paint.shader = null
+            val info = if (data.rtl) w * .52f else pad
+            text(name, info, h * .34f, w * .45f - pad, min(26f, h * .23f), Color.WHITE, true)
+            text(data.city, w * .38f, start * .52f, w * .62f - pad, min(14f, start * .54f), Color.WHITE, true,
+                alignment = if (data.rtl) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE)
+            val span = w / 5
+            paint.shader = LinearGradient(0f, h * .50f, 0f, h * .62f,
+                tint(data.accentColor, .96f), tint(data.accentColor, .86f), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, h * .50f, w, h * .62f, paint); paint.shader = null
+            val previous = data.previousPrayer?.index
+            val next = data.nextPrayer?.index
+            data.five.forEachIndexed { i, original ->
+                val moment = if (original.index == next) data.nextPrayer ?: original else original
+                val x = (if (data.rtl) 4 - i else i) * span
+                val upcoming = moment.index == next
+                val current = moment.index == previous
+                if (upcoming || current) {
+                    paint.shader = LinearGradient(x, h * .50f, x, h * .62f,
+                        tint(data.accentColor, .12f), data.accentColor, Shader.TileMode.CLAMP)
+                    canvas.drawRect(x, h * .50f, x + span, h * .62f, paint)
+                    paint.shader = null
+                    text(if (upcoming) data.word("لاحقًا", "Next", "Sonraki") else data.word("الآن", "Now", "Şimdi"),
+                        x, h * .56f, span, min(10f, h * .08f), Color.WHITE, true)
+                }
+                if (upcoming) {
+                    paint.color = tint(data.accentColor, .15f)
+                    canvas.drawRect(x, h * .62f, x + span, h * .86f, paint)
+                }
+                val color = if (upcoming) Color.WHITE else ink
+                text(data.prayerName(moment.index), x, h * .69f, span, min(14f, span * .24f), color, upcoming)
+                text(data.clock24(moment.time), x, h * .81f, span, min(13f, span * .22f), color, upcoming)
+            }
+            val footer = canvas.save()
+            canvas.clipPath(android.graphics.Path().apply {
+                addRoundRect(RectF(0f, start, w, h), 16f, 16f, android.graphics.Path.Direction.CW)
+            })
+            paint.shader = LinearGradient(0f, h * .86f, w, h,
+                shade(data.accentColor, .35f), shade(data.accentColor, .48f), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, h * .86f, w, h, paint);paint.shader = null
+            val footerSize = min(11f, h * .076f)
+            text(data.numericDate(), 10f, h * .93f, w * .30f - 10f, footerSize, Color.WHITE, true,
+                alignment = Layout.Alignment.ALIGN_NORMAL)
+            text(data.weekday() + " " + data.hijriDate(), w * .33f, h * .93f, w * .67f - 10f,
+                footerSize, Color.WHITE, true, alignment = if (data.rtl) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE)
+            canvas.restoreToCount(footer)
+        }
+
+        fun timeline(index: Int) {
+            val day = java.text.SimpleDateFormat("dd", data.locale).apply { timeZone = data.zone }.format(java.util.Date(data.now))
+            text(day, pad, h * .10f, 30f, 24f, ink, true)
+            text(data.date(), pad + 35, h * .06f, w * .47f, 9f, ink)
+            text(data.hijriDate(), pad + 35, h * .15f, w * .47f, 8f, secondary)
+            val span = (w - 2 * pad) / 5
+            val y = h * .34f
+            paint.color = if (night) 0x50FFFFFF else tint(data.accentColor, .70f)
+            paint.strokeWidth = 1f
+            canvas.drawLine(pad + span / 2, y, w - pad - span / 2, y, paint)
+            data.five.forEachIndexed { i, original ->
+                val moment = if (original.index == index) data.displayedPrayer ?: original else original
+                val x = pad + (if (data.rtl) 4 - i else i) * span
+                val selected = moment.index == index
+                mark(x + span / 2, y, if (selected) 3f else 2.5f, if (selected) accent else secondary)
+                text(data.prayerName(moment.index), x, h * .50f, span, min(11f, span * .22f), if (selected) accent else ink, selected)
+                text(data.time(moment.time), x, h * .68f, span, min(10f, span * .20f), if (selected) accent else secondary, selected)
+            }
+            val sunrise = data.today.firstOrNull { it.index == 1 }
+            text(sunrise?.let { data.prayerName(1) + " " + data.time(it.time) }.orEmpty(), pad, h * .90f,
+                w * .50f, 9f, secondary)
+            text(data.city, w * .57f, h * .90f, w * .38f, 9f, secondary)
+        }
+
         fun stack(lines: List<String>, sizes: List<Float>, colors: List<Int>) {
             lines.forEachIndexed { index, label ->
                 caption(label, h * ((index + 1f) / (lines.size + 1)), sizes[index], colors[index], index > 0)
@@ -292,7 +549,7 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
         }
 
         private fun row(moment: WidgetPrayer, nextIndex: Int, x: Float, y: Float, width: Float, height: Float, onPhoto: Boolean = false) {
-            val selected = moment.index == nextIndex && moment.time == data.nextPrayer?.time
+            val selected = moment.index == nextIndex && moment.time == data.displayedPrayer?.time
             val size = min(if (width < 105) 9.5f else 12f, height * .78f)
             if (selected) {
                 paint.color = if (onPhoto) 0x55C7A45A else if (night) 0x443FB4A3 else 0x222A8C82
@@ -326,9 +583,10 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
             paint.strokeCap = Paint.Cap.ROUND
             paint.color = if (night) 0x44F7F2E0 else 0x332A8C82
             canvas.drawOval(arc, paint)
-            val prior = data.today.lastOrNull { it.time < data.now }?.time
-            val fraction = if (prior == null) .24f else
-                ((data.now - prior).toDouble() / (prayer.time - prior)).coerceIn(.04, .99).toFloat()
+            val prior = data.previousPrayer?.time
+            val end = data.nextPrayer?.time
+            val fraction = if (prior == null || end == null || end <= prior) .24f else
+                ((data.now - prior).toDouble() / (end - prior)).coerceIn(.04, .99).toFloat()
             paint.color = gold
             canvas.drawArc(arc, -90f, fraction * 360, false, paint)
             paint.style = Paint.Style.FILL
@@ -339,21 +597,72 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
         }
 
         fun full(name: String, time: String, title: String, index: Int) {
-            val half = (w - pad * 2 - 8) / 2
-            paint.color = if (night) 0x25102A43 else 0xDFFFFFFF.toInt()
-            canvas.drawRoundRect(pad, 9f, pad + half, h * .40f, 10f, 10f, paint)
-            canvas.drawRoundRect(w - pad - half, 9f, w - pad, h * .40f, 10f, 10f, paint)
-            val first = if (data.rtl) w - pad - half else pad
-            val second = if (data.rtl) pad else w - pad - half
-            text(title, first + 2, h * .12f, half - 4, 9f, accent)
-            text(name, first + 2, h * .21f, half - 4, 15f, ink, true)
-            text(time, first + 2, h * .27f, half - 4, 9f, ink)
-            text(data.city, second + 2, h * .12f, half - 4, 9f, accent)
-            text(data.date(), second + 2, h * .21f, half - 4, 11f, ink, true)
-            text(data.hijriDate(), second + 2, h * .29f, half - 4, 9f, secondary)
-            val items = data.today + data.extras
-            rows(items.take(5), index, first, h * .43f, half, h * .51f)
-            rows(items.drop(5), index, second, h * .43f, half, h * .41f)
+            val day = java.text.SimpleDateFormat("dd", data.locale).apply { timeZone = data.zone }.format(java.util.Date(data.now))
+            text(day, pad, h * .105f, 35f, 26f, accent, true)
+            text(data.date(), pad + 43, h * .075f, w - 2 * pad - 43, 10f, ink, true,
+                alignment = if (data.rtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
+            text(data.hijriDate(), pad + 43, h * .14f, w - 2 * pad - 43, 9f, secondary,
+                alignment = if (data.rtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
+            paint.color = if (night) 0x30FFFFFF else tint(data.accentColor, .80f)
+            canvas.drawRect(pad, h * .195f, w - pad, h * .195f + .65f, paint)
+            val gap = 6f
+            val cellW = (w - 2 * pad - 2 * gap) / 3
+            val top = h * .23f
+            val cellH = h * .32f
+            data.today.map { if (it.index == index) data.displayedPrayer ?: it else it }.forEachIndexed { i, prayer ->
+                val column = if (data.rtl) 2 - i % 3 else i % 3
+                val x = pad + column * (cellW + gap)
+                val y = top + (i / 3) * (cellH + gap)
+                val selected = prayer.index == index && prayer.time == data.displayedPrayer?.time
+                paint.color = if (selected) { if (night) navy else tint(data.accentColor, .94f) }
+                    else if (night) 0x10FFFFFF else 0xAFFFFFFF.toInt()
+                canvas.drawRoundRect(x, y, x + cellW, y + cellH, 10f, 10f, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = if (selected) 1.3f else .6f
+                paint.color = if (selected) accent else if (night) 0x30FFFFFF else tint(data.accentColor, .78f)
+                canvas.drawRoundRect(x, y, x + cellW, y + cellH, 10f, 10f, paint)
+                paint.style = Paint.Style.FILL
+                val foreground = if (selected) accent else ink
+                val detail = if (selected) accent else secondary
+                prayerIcon(prayer.index, x + cellW / 2, y + cellH * .24f,
+                    min(6f, cellH * .1f), if (selected) foreground else accent)
+                text(data.prayerLabel(prayer), x + 3, y + cellH * .51f, cellW - 6,
+                    min(11f, cellW * .18f), foreground, true)
+                text(data.time(prayer.time), x + 3, y + cellH * .68f, cellW - 6,
+                    min(11f, cellW * .18f), detail)
+            }
+            caption(data.city, h * .96f, 8f, secondary)
+            brand(pad, h * .935f, min(17f, h * .06f))
+        }
+
+        private fun brand(x: Float, y: Float, size: Float) {
+            haqLogo?.let { canvas.drawBitmap(it, null, RectF(x, y, x + size, y + size), paint) }
+        }
+
+        private fun prayerIcon(index: Int, x: Float, y: Float, radius: Float, color: Int) {
+            paint.color = color
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.3f
+            if (index == 5 || index == 0) {
+                val crescent = android.graphics.Path().apply {
+                    moveTo(x + radius * .4f, y - radius)
+                    cubicTo(x - radius * 1.5f, y - radius, x - radius * 1.5f, y + radius, x + radius * .4f, y + radius)
+                    cubicTo(x - radius * .6f, y + radius * .35f, x - radius * .6f, y - radius * .35f, x + radius * .4f, y - radius)
+                }
+                canvas.drawPath(crescent, paint)
+            } else {
+                canvas.drawCircle(x, y, radius * .57f, paint)
+                for (ray in 0..7) {
+                    val a = ray * Math.PI / 4
+                    canvas.drawLine(x + kotlin.math.cos(a).toFloat() * radius * .8f,
+                        y + kotlin.math.sin(a).toFloat() * radius * .8f,
+                        x + kotlin.math.cos(a).toFloat() * radius * 1.12f,
+                        y + kotlin.math.sin(a).toFloat() * radius * 1.12f, paint)
+                }
+                if (index == 1 || index == 4) canvas.drawLine(x - radius * 1.4f,
+                    y + radius * .7f, x + radius * 1.4f, y + radius * .7f, paint)
+            }
+            paint.style = Paint.Style.FILL
         }
 
         fun medium(name: String, time: String, title: String, index: Int) {
@@ -371,18 +680,33 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
         }
 
         fun wide(title: String, name: String, index: Int) {
-            caption("$title · $name", h * .18f, 12f, accent, true)
-            val span = (w - 2 * pad) / 5
-            data.five.forEachIndexed { i, moment ->
-                val x = pad + (if (data.rtl) 4 - i else i) * span
-                val selected = moment.index == index && moment.time == data.nextPrayer?.time
+            val infoX = if (data.rtl) w * .50f else pad
+            text(name, infoX, h * .23f, w * .45f - pad, min(19f, h * .23f), ink, true)
+            val large = h >= 100
+            if (large) {
+                caption(data.city, h * .08f, 8f, secondary)
+                brand(pad, h * .025f, min(17f, h * .13f))
+                paint.color = if (night) 0x30FFFFFF else tint(data.accentColor, .80f)
+                canvas.drawRect(pad, h * .44f, w - pad, h * .44f + .6f, paint)
+            }
+            val moments = data.today.map { if (it.index == index) data.displayedPrayer ?: it else it }
+            val span = (w - 2 * pad) / maxOf(1, moments.size)
+            moments.forEachIndexed { i, moment ->
+                val x = pad + (if (data.rtl) moments.lastIndex - i else i) * span
+                val selected = moment.index == index && moment.time == data.displayedPrayer?.time
                 if (selected) {
-                    paint.color = if (night) 0x443FB4A3 else 0x222A8C82
-                    canvas.drawRoundRect(x + 2, h * .30f, x + span - 2, h * .86f, 8f, 8f, paint)
+                    paint.color = accent
+                    canvas.drawRoundRect(x + 1, h * .425f, x + span - 1, h * .45f, 1f, 1f, paint)
                 }
-                val size = min(10f, span * .23f)
-                text(data.prayerName(moment.index), x, h * .48f, span, size, ink, selected)
-                text(data.time(moment.time), x, h * .69f, span, size, accent, selected)
+                val size = min(10f, span * .21f)
+                val color = if (selected) accent else ink
+                text(data.prayerName(moment.index), x, h * .54f, span, size, color, selected)
+                text(data.time(moment.time), x, h * .71f, span, size * .9f, color, selected)
+            }
+            if (large) {
+                val half = (w - 2 * pad) / 2
+                text(data.hijriDate(), pad, h * .93f, half, 8f, secondary)
+                text(data.date(), pad + half, h * .93f, half, 8f, secondary)
             }
         }
 

@@ -80,6 +80,8 @@ class LocaleFormats {
   )..useNativeDigits = false).format(value);
 
   // Gregorian dates only. Hijri dates retain the app's separate verified calendar.
+  String weekday(DateTime value) => DateFormat.EEEE(_dateLocale).format(value);
+
   String gregorianDate(DateTime value) =>
       (DateFormat.yMMMd(_dateLocale)..useNativeDigits = false).format(value);
 

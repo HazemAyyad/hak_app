@@ -1,5 +1,6 @@
 import '../../../app_loading.dart';
 import 'dart:async';
+import '../../settings/presentation/smart_reminders_link.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,7 +37,7 @@ PresentedSourceContent? _tasbihMeaning(
   final index = defaults.indexWhere(
     (original) => original.id == item.id && original.text == item.text,
   );
-  if (index < 0) {
+  if (index < 0 || index > 2) {
     return null; // Personal or edited text is never translated by matching its words.
   }
   final source = ContentPresentationScope.libraryOf(
@@ -800,6 +801,8 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (widget.controller != null)
+                  SmartRemindersLink(controller: widget.controller!),
                 for (final (key, label, value) in [
                   (
                     'haptic',

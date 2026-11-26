@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'personal_ruqya_panel.dart';
+import '../data/sahih_hadith_repository.dart';
+import '../../quran/data/quran_repository.dart' show normalizeQuranSearch;
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 import 'religious_interface.dart';
@@ -94,7 +97,22 @@ class ReligiousHostState extends State<ReligiousHost> {
     );
   }
 
-  void openItem(ReligiousItem item) => _push(
+  Future<void> openItem(ReligiousItem item) async {
+    if (item.id.startsWith('sahih-') && item.text.isEmpty) {
+      try {
+        final loaded = await SahihHadithRepository.instance.item(item.id);
+        if (!mounted || !widget.active) return;
+        catalog.byId[item.id] = loaded;
+        _openLoadedItem(loaded);
+      } catch (_) {
+        if (mounted) message(context, 'تعذّر تحميل الحديث؛ أعد المحاولة');
+      }
+    } else {
+      _openLoadedItem(item);
+    }
+  }
+
+  void _openLoadedItem(ReligiousItem item) => _push(
     item.type == 'playlist'
         ? _ReligiousListeningPage(host: this, item: item)
         : _ReligiousDetailsPage(host: this, item: item),
@@ -720,7 +738,9 @@ class _ReligiousPlayer extends StatelessWidget {
                       onTap: () => media.skip(-1),
                     ),
                     ReligiousRoundButton(
-                      icon: Icons.bedtime_outlined,
+                      icon: media.sleepTimerActive
+                          ? Icons.timer
+                          : Icons.timer_outlined,
                       label: context.religiousLabel('مؤقت النوم'),
                       onTap: () => chooseAudioTimer(context, media),
                     ),

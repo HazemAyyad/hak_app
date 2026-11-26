@@ -59,6 +59,7 @@ dependencies:
   timezone: 0.11.2
   hijri: 3.0.1
   google_sign_in: 7.2.0
+  flutter_facebook_auth: 7.3.2
   file_selector: 1.1.0
   mobile_scanner: 7.5.0
   qr_flutter: 4.1.0
@@ -114,7 +115,6 @@ flutter:
     - assets/prayer/reminders/pn-current/
     - assets/prayer/reminders/pn-old/
     - assets/prayer/reminders/pn-general/
-    - assets/branding/haq_app_icon.png
     - assets/branding/haq_logo_transparent.png
     - assets/branding/haq_splash_logo.png
     - assets/branding/haq_logo_light.png
@@ -125,6 +125,7 @@ flutter:
     - assets/home/
     - assets/navigation/
     - assets/religious/
+    - assets/religious/sahih/
     - assets/animations/
     - assets/prayer_places/
     - assets/fonts/UthmanicHafs-LICENSE.txt
@@ -161,13 +162,12 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: assets/branding/haq_app_icon.png
-  image_path_ios: assets/branding/haq_app_icon_ios.png
-  adaptive_icon_background: "#102A43"
+  adaptive_icon_background: "#FFFFFF"
   # Use only the transparent mark; Android supplies the outer icon shape.
-  adaptive_icon_foreground: assets/branding/haq_logo_light.png
+  adaptive_icon_foreground: assets/branding/haq_splash_logo.png
   adaptive_icon_foreground_inset: 16
   remove_alpha_ios: true
-  background_color_ios: "#102A43"
+  background_color_ios: "#FFFFFF"
 
   # To add assets to your application, add an assets section, like this:
   # assets:

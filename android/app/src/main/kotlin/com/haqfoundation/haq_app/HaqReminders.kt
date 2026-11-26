@@ -86,7 +86,9 @@ object HaqReminders {
             "pending" to jobs(plan(c)).size, "speech" to true,
             "exact" to (Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()),
             "fullScreen" to (Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()),
-            "failed" to prefs(c).getBoolean("scheduleError", false))
+            "failed" to prefs(c).getBoolean("scheduleError", false),
+            "lastPrayerDelivery" to prefs(c).getString("lastPrayerDelivery", "").orEmpty(),
+            "lastPlaybackStop" to prefs(c).getString("lastPlaybackStop", "").orEmpty())
     }
     /** Explicit debug-only test through the real persisted AlarmManager path. */
     fun schedulePrayerTest(c: Context, kind: String, voice: String, variant: String,
@@ -254,7 +256,13 @@ object HaqReminders {
         val exact = !job.has("interval") && (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
         // Explicit times selected by the user can wake their alarm surface.
         // Repeating smart dhikr keeps the battery-friendly inexact schedule.
-        if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(c, job.getString("id"), action, at))
+        if (exact && HaqAdhanRules.prayerAlarmClock(job)) {
+            // Prayer audio is an explicit user alarm. AlarmClock avoids Doze's
+            // per-app idle quota when a pre-prayer reminder just fired.
+            alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at, open(c, "prayer", plan(c).optString("scope"))),
+                pending(c, job.getString("id"), action, at))
+        }
+        else if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(c, job.getString("id"), action, at))
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(c, job.getString("id"), action, at))
     }
     fun restore(c: Context) {
@@ -349,6 +357,17 @@ object HaqReminders {
             val timely = occurrence && HaqAdhanRules.timely(at, System.currentTimeMillis())
             val exact = Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
             val adhan = event.action in listOf("fire", "snoozed") && timely && exact && allowed(c) && HaqAdhanRules.alarmJob(job)
+            if (HaqAdhanRules.prayerAlarmClock(job)) {
+                val outcome = when {
+                    !occurrence -> "stale-occurrence"
+                    !timely -> "delayed-delivery"
+                    !exact -> "exact-alarm-permission"
+                    !allowed(c) -> "notifications-disabled"
+                    else -> "delivered"
+                }
+                prefs(c).edit().putString("lastPrayerDelivery", outcome)
+                    .putLong("lastPrayerDeliveryAt", System.currentTimeMillis()).apply()
+            }
             var started = false
             if (adhan) {
                 try {
@@ -372,6 +391,9 @@ object HaqReminders {
 /** No network, arbitrary file path or religious text in the alarm intent.
  * A persisted current plan is revalidated before the downloaded audio starts. */
 object HaqAdhanRules {
+    fun openAdhanScreen(job: JSONObject, foreground: Boolean, overlayAllowed: Boolean, locked: Boolean): Boolean =
+        job.optString("route") == "prayer" && job.optString("alertMode") == "adhan" &&
+            job.optBoolean("showAdhanScreen", true) && (foreground || (overlayAllowed && !locked))
     /** Updating interface labels must not interrupt an active, same-account
      * recording. A changed schedule, permission-sensitive mode, volume or
      * selected scripture still requires cancellation. */
@@ -405,6 +427,8 @@ object HaqAdhanRules {
         job.optString("alertMode") == "dhikr" && it in listOf("morning", "evening", "sleep") && job.optString("voice") == "dhikr-$it"
     }
     fun alarmJob(job: JSONObject) = dhikrKind(job) != null || (job.has("at") && job.optString("alertMode") in listOf("adhan", "reminderVoice"))
+    fun prayerAlarmClock(job: JSONObject) = job.has("at") && !job.has("interval") &&
+        job.optString("alertMode") in listOf("adhan", "reminderVoice") && job.optString("route") == "prayer"
     fun occurrence(job: JSONObject, at: Long) = at > 0 && HaqReminders.next(job, at - 1) == at
     fun receipt(job: JSONObject, revision: String, at: Long) = "${job.getString("id")}:$revision:$at"
     fun voiceId(id: String) = id in listOf("alafasy", "nafees", "mustafa", "zahrani") || Regex("archive-[0-9a-f]{16}|nusuk-[1-9][0-9]*|custom-[0-9a-f]{32}").matches(id)
@@ -469,11 +493,19 @@ class HaqAdhanService : Service(), SensorEventListener {
     private var player: MediaPlayer? = null
     private var prepared = false
     private var testPlayback = false
+    private var screenNotification: Notification? = null
+    fun screenDisplayed() {
+        screenNotification?.let { getSystemService(NotificationManager::class.java).notify(ID, it) }
+    }
     private var dhikrPlayback = false
     private var dhikrIndex = 0
     private var dhikrTotal = 0
     fun dhikrProgress(): Pair<Int, Int>? = if (dhikrPlayback) dhikrIndex to dhikrTotal else null
-    fun traceStop(reason: String) { if (testPlayback) android.util.Log.i("HaqReminderTest", "Stop reason=$reason") }
+    fun traceStop(reason: String) {
+        HaqReminders.prefs(this).edit().putString("lastPlaybackStop", reason)
+            .putLong("lastPlaybackStopAt", System.currentTimeMillis()).apply()
+        if (testPlayback) android.util.Log.i("HaqReminderTest", "Stop reason=$reason")
+    }
     fun advanceTestRecording() {
         require(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         check(testPlayback && dhikrPlayback && prepared)
@@ -489,8 +521,25 @@ class HaqAdhanService : Service(), SensorEventListener {
     private var volume: ContentObserver? = null
     private var originalVolume = -1
     private var playbackVolume = -1
-    private var originalMusicVolume = -1
     private var legacyFocus: AudioManager.OnAudioFocusChangeListener? = null
+    private var playbackGain = 1f
+    private var playbackTimeout: Runnable? = null
+    private var resumeTimeout: (() -> Unit)? = null
+
+    private val audioFocus = HaqPlaybackFocus(
+        volume = { ducked ->
+            val gain = playbackGain * if (ducked) .25f else 1f
+            player?.setVolume(gain, gain)
+        },
+        pause = {
+            if (prepared) player?.pause()
+            playbackTimeout?.let { handler.removeCallbacks(it) }
+        },
+        resume = {
+            if (prepared) { player?.start(); resumeTimeout?.invoke() }
+        },
+        stop = { traceStop("audio-focus-permanent"); stopSelf() },
+    )
     private var activeId: String? = null
     private var faceDownSince = 0L
     private var stopOnFlip = true
@@ -583,6 +632,19 @@ class HaqAdhanService : Service(), SensorEventListener {
         val screen = PendingIntent.getActivity(this, ID, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, ID, Intent(this, HaqAdhanService::class.java).setAction("stop"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if (!humanReminder && dhikr == null) {
+            val manager = getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(
+                "haq_adhan_screen_active", HaqReminders.ui(this, "native.channel.adhanControls", "أزرار تشغيل الأذان"),
+                NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
+            val quiet = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "haq_adhan_screen_active") else Notification.Builder(this)
+            screenNotification = HaqReminders.brand(this, quiet).setContentTitle(job.optString("title"))
+                .setContentText(HaqReminders.ui(this, "native.stopAdhan", "إيقاف الأذان"))
+                .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(screen).setDeleteIntent(stop)
+                .setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_SERVICE)
+                .addAction(Notification.Action.Builder(null, HaqReminders.ui(this, "native.stopAdhan", "إيقاف الأذان"), stop).build())
+                .build()
+        } else screenNotification = null
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, if (dhikr != null) "haq_dhikr_alarm" else "haq_adhan_playback") else Notification.Builder(this)
         HaqReminders.brand(this, builder).setContentTitle(job.optString("title"))
             .setContentText(if (stopOnFlip) HaqReminders.ui(this@HaqAdhanService, "native.stopHint", "المس للإيقاف، أو اقلب الهاتف على وجهه")
@@ -594,24 +656,38 @@ class HaqAdhanService : Service(), SensorEventListener {
             Intent(this, HaqReminderReceiver::class.java).setAction("snooze").setData(Uri.parse("haq-reminder://job/${Uri.encode(job.getString("id"))}"))
                 .putExtra("id", job.getString("id")).putExtra("revision", p.optString("revision")), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
         if (Build.VERSION.SDK_INT < 26) builder.setPriority(Notification.PRIORITY_HIGH)
+        if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         if (!humanReminder && job.optBoolean("showAdhanScreen", true) && (Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent())) {
             builder.setFullScreenIntent(screen, true)
         }
         try {
             startForeground(ID, builder.build())
+            // Android normally keeps full-screen intents as heads-up notices
+            // while the phone is in use. Honour the opted-in adhan screen only
+            // with an existing foreground/overlay launch exemption.
+            if (HaqAdhanRules.openAdhanScreen(job, MainActivity.foreground,
+                    Settings.canDrawOverlays(this), getSystemService(KeyguardManager::class.java).isKeyguardLocked)) {
+                try {
+                    startActivity(launch)
+                    HaqReminders.prefs(this).edit().putString("lastScreenRequest", "foreground")
+                        .putLong("lastScreenRequestAt", System.currentTimeMillis()).apply()
+                } catch (error: RuntimeException) {
+                    android.util.Log.w("HaqAdhanScreen", "Screen launch unavailable; alarm notification remains available", error)
+                }
+            }
             if(humanReminder) HaqReminders.show(this,JSONObject(job.toString()).put("alertMode","silent"))
             if(testPlayback) android.util.Log.i("HaqPrayerTest","Started ${job.optString("alertMode")} voice=$voice")
             player?.release()
             val audioManager = getSystemService(AudioManager::class.java)
             val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
-            val listener = AudioManager.OnAudioFocusChangeListener { change -> if (change <= 0) { traceStop("audio-focus-$change"); stopSelf() } }
+            val listener = AudioManager.OnAudioFocusChangeListener(audioFocus::change)
             legacyFocus = listener
             val granted = if (Build.VERSION.SDK_INT >= 26) {
                 focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs)
                     .setOnAudioFocusChangeListener(listener).build()
                 audioManager.requestAudioFocus(focus!!)
             } else audioManager.requestAudioFocus(listener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-            if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { stopSelf(); return START_NOT_STICKY }
+            if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { traceStop("audio-focus-denied"); stopSelf(); return START_NOT_STICKY }
             wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "haq:adhan").apply { acquire(if(dhikrPlayback) dhikrLimit else 360000L) }
             if (stopOnFlip) {
                 sensor = getSystemService(SENSOR_SERVICE) as SensorManager
@@ -626,11 +702,12 @@ class HaqAdhanService : Service(), SensorEventListener {
                     HaqAdhanRules.targetVolume(audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM), job.optInt("volume", 100)), 0); managedVolume = true } catch (_: SecurityException) { }
             }
             playbackVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-            originalMusicVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             if (stopOnKeys) volume = object : ContentObserver(handler) {
                 override fun onChange(selfChange: Boolean) {
                     val now = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-                    if (now != playbackVolume || audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != originalMusicVolume) { traceStop("volume-change"); stopSelf() }
+                    // Other apps can change their media stream during notifications.
+                    // Only the alarm stream belongs to this playback.
+                    if (now != playbackVolume) { traceStop("volume-change"); stopSelf() }
                 }
             }.also { contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, it) }
             if (!registered) {
@@ -639,8 +716,9 @@ class HaqAdhanService : Service(), SensorEventListener {
                 registered = true
             }
             val queue = HaqDhikrQueue(recordingFiles.map { it.path })
-            val preparationTimeout = Runnable { stopSelf() }
-            val trackTimeout = Runnable { stopSelf() }
+            val preparationTimeout = Runnable { traceStop("preparation-timeout"); stopSelf() }
+            val trackTimeout = Runnable { traceStop("playback-limit"); stopSelf() }
+            playbackTimeout = trackTimeout
             fun playNext() {
                 if (current !== this || activeId != job.getString("id")) return
                 val path = queue.next() ?: run { stopSelf(); return }
@@ -650,12 +728,13 @@ class HaqAdhanService : Service(), SensorEventListener {
                 dhikrIndex = queue.index
                 player = MediaPlayer().apply {
                     setAudioAttributes(attrs)
-                    val gain = if (humanReminder || managedVolume) 1f else job.optInt("volume",100).coerceIn(0,100)/100f
+                    playbackGain = if (humanReminder || managedVolume) 1f else job.optInt("volume",100).coerceIn(0,100)/100f
+                    val gain = playbackGain * if (audioFocus.ducked) .25f else 1f
                     setVolume(gain, gain)
                     setDataSource(path)
                     setOnCompletionListener { completed ->
                         if (player === completed && current === this@HaqAdhanService) {
-                            if (dhikrPlayback) playNext() else stopSelf()
+                            if (dhikrPlayback) playNext() else { traceStop("completed"); stopSelf() }
                         }
                     }
                     setOnErrorListener { _, what, extra -> traceStop("media-error-$what-$extra"); HaqReminders.prefs(this@HaqAdhanService).edit().putBoolean("scheduleError", true).apply(); stopSelf(); true }
@@ -663,10 +742,15 @@ class HaqAdhanService : Service(), SensorEventListener {
                         if (player !== it || current !== this@HaqAdhanService) return@setOnPreparedListener
                         handler.removeCallbacks(preparationTimeout)
                         prepared = true
-                        it.start()
+                        if (!audioFocus.paused) it.start()
                         if(testPlayback) android.util.Log.i("HaqReminderTest", "Audio playing mode=${job.optString("alertMode")} track=${queue.index}/${recordingFiles.size-1} file=${File(path).name} duration=${it.duration} volume=${job.optInt("volume",100)}")
                         val limit = if (dhikrPlayback) it.duration.toLong() + 5000 else HaqAdhanRules.playbackLimit(humanReminder, job.optBoolean("fullAdhan"), useShortRecording, it.duration, job.optString("reminderVariant"))
-                        handler.postDelayed(trackTimeout, limit)
+                        resumeTimeout = {
+                            handler.removeCallbacks(trackTimeout)
+                            val remaining = (it.duration - it.currentPosition).toLong().coerceAtLeast(0)
+                            handler.postDelayed(trackTimeout, minOf(limit, remaining + 5000))
+                        }
+                        if (!audioFocus.paused) handler.postDelayed(trackTimeout, limit)
                     }
                     prepareAsync()
                 }
@@ -687,6 +771,8 @@ class HaqAdhanService : Service(), SensorEventListener {
     }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     override fun onDestroy() {
+        audioFocus.close()
+        resumeTimeout = null
         handler.removeCallbacksAndMessages(null)
         sensor?.unregisterListener(this)
         volume?.let { contentResolver.unregisterContentObserver(it) }
@@ -751,6 +837,9 @@ class HaqAdhanActivity : Activity() {
         super.onCreate(state)
         actionBar?.hide()
         if(HaqAdhanService.current==null) { finish();return }
+        HaqAdhanService.current?.screenDisplayed()
+        HaqReminders.prefs(this).edit().putLong("lastScreenShownAt", System.currentTimeMillis()).apply()
+        android.util.Log.i("HaqAdhanScreen", "Adhan screen displayed")
         dhikr = intent.getStringExtra("dhikr")?.takeIf { it in listOf("morning", "evening", "sleep") }
         window.addFlags(LayoutParams.FLAG_SHOW_WHEN_LOCKED or LayoutParams.FLAG_TURN_SCREEN_ON)
         if (dhikr == null) window.addFlags(LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -772,14 +861,19 @@ class HaqAdhanActivity : Activity() {
             if(Build.VERSION.SDK_INT>=26)view.setAutoSizeTextTypeUniformWithConfiguration(min,max,1,android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;setPadding(dp(18),dp(12),dp(18),dp(12)) }
-        val header=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
-        fun icon(value:String,label:String,action:()->Unit)=Button(this).apply {
-            text=value;contentDescription=label;setTextColor(Color.WHITE);setBackgroundColor(Color.TRANSPARENT);setOnClickListener { action() }
+        val header=LinearLayout(this).apply {
+            gravity=Gravity.CENTER_VERTICAL;setPadding(dp(4),dp(4),dp(4),dp(4))
+            background=GradientDrawable().apply { setColor(0xED102A43.toInt());cornerRadius=dp(16).toFloat() }
         }
-        header.addView(icon("×",if(dhikr != null) HaqReminders.ui(this@HaqAdhanActivity, "native.stopDhikr", "إيقاف التذكير") else HaqReminders.ui(this@HaqAdhanActivity, "native.stopAdhan", "إيقاف الأذان"),::stop),LinearLayout.LayoutParams(dp(48),dp(48)))
+        fun icon(settings:Boolean,label:String,action:()->Unit)=ImageButton(this).apply {
+            contentDescription=label;setImageDrawable(HaqAdhanControlIcon(settings));setPadding(dp(12),dp(12),dp(12),dp(12))
+            background=GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(navy);setStroke(dp(1),0xFF8DD8CD.toInt()) }
+            setOnClickListener { action() }
+        }
+        header.addView(icon(false,if(dhikr != null) HaqReminders.ui(this@HaqAdhanActivity, "native.stopDhikr", "إيقاف التذكير") else HaqReminders.ui(this@HaqAdhanActivity, "native.stopAdhan", "إيقاف الأذان"),::stop),LinearLayout.LayoutParams(dp(48),dp(48)))
         header.addView(text(if(dhikr != null) HaqReminders.ui(this@HaqAdhanActivity, "native.headerDhikr", "حق · تذكير الأذكار") else HaqReminders.ui(this@HaqAdhanActivity, "native.headerPrayer", "حق · نداء الصلاة"),16f).apply { maxLines=1;autosize(this,12,16) },LinearLayout.LayoutParams(0,dp(48),1f))
-        header.addView(icon("⚙",if(dhikr != null) HaqReminders.ui(this@HaqAdhanActivity, "native.reminderSettings", "إعدادات التذكير") else HaqReminders.ui(this@HaqAdhanActivity, "native.prayerSettings", "إعدادات الأذان")) { open(if(dhikr != null) "settings" else "prayer-settings") },LinearLayout.LayoutParams(dp(48),dp(48)))
-        content.addView(header,LinearLayout.LayoutParams(-1,dp(48)))
+        header.addView(icon(true,if(dhikr != null) HaqReminders.ui(this@HaqAdhanActivity, "native.reminderSettings", "إعدادات التذكير") else HaqReminders.ui(this@HaqAdhanActivity, "native.prayerSettings", "إعدادات الأذان")) { open(if(dhikr != null) "settings" else "prayer-settings") },LinearLayout.LayoutParams(dp(48),dp(48)))
+        content.addView(header,LinearLayout.LayoutParams(-1,dp(56)))
         content.addView(text(intent.getStringExtra("title") ?: HaqReminders.ui(this@HaqAdhanActivity, "native.prayerTime", "حان وقت الصلاة"),24f,gold).apply { maxLines=2;autosize(this,15,24) },
             LinearLayout.LayoutParams(-1,dp(if(compact)44 else 56)))
         val logo=ImageView(this).apply {
@@ -1128,6 +1222,27 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                             activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${activity.packageName}")))
                         }
                         result.success(null)
+                    }
+                    "autoStartSettings" -> {
+                        // MIUI/HyperOS autostart is separate from lock-screen permissions.
+                        // The OS owns this switch; opening its page does not imply a grant.
+                        val candidates = listOf(
+                            Intent("miui.intent.action.OP_AUTO_START").setPackage("com.miui.securitycenter"),
+                            Intent().setComponent(ComponentName("com.miui.securitycenter",
+                                "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:${activity.packageName}")),
+                        )
+                        var opened = false
+                        for (intent in candidates) {
+                            try {
+                                activity.startActivity(intent)
+                                opened = true
+                                break
+                            } catch (_: Exception) { }
+                        }
+                        if (opened) result.success(null)
+                        else result.error("unavailable", "Background autostart settings are unavailable", null)
                     }
                     "communityMessage" -> {
                         val scope = call.argument<String>("scope") ?: error("Missing scope")

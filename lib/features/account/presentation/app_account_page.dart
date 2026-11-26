@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_localization.dart';
 import '../data/app_session.dart';
 import '../data/google_account.dart';
+import '../data/facebook_account.dart';
 
 class LinkAccountPage extends StatefulWidget {
   const LinkAccountPage({super.key, required this.session});
@@ -22,14 +23,25 @@ class _LinkAccountPageState extends State<LinkAccountPage> {
     super.dispose();
   }
 
+  bool get _usesSocial =>
+      widget.session.religious.profile?['password_enabled'] == false;
   bool get _usesGoogle =>
       widget.session.areas.contains('religious') &&
-      widget.session.religious.profile?['password_enabled'] == false;
+      widget.session.religious.profile?['password_enabled'] == false &&
+      widget.session.religious.profile?['google_linked'] == true;
 
   Future<void> _link() async {
     if (!_form.currentState!.validate()) return;
     final areas = widget.session.areas;
     if (areas.length != 1) return;
+    FacebookCredential? facebook;
+    if (_usesSocial && !_usesGoogle) {
+      facebook = await HaqFacebookAccount.credential(
+        widget.session.religious.dio,
+        fresh: true,
+      );
+      if (!mounted || facebook == null) return;
+    }
     String? google;
     if (_usesGoogle) {
       google = await HaqGoogleAccount.token(fresh: true);
@@ -41,6 +53,8 @@ class _LinkAccountPageState extends State<LinkAccountPage> {
       _password.text,
       _currentPassword.text,
       currentGoogleToken: google,
+      currentFacebookToken: facebook?.token,
+      currentFacebookNonce: facebook?.nonce,
     );
     if (!mounted) return;
     _password.clear();
@@ -60,7 +74,7 @@ class _LinkAccountPageState extends State<LinkAccountPage> {
           children: [
             Text(context.tr('account.linkHelp')),
             const SizedBox(height: 12),
-            if (!_usesGoogle)
+            if (!_usesSocial)
               TextFormField(
                 controller: _currentPassword,
                 obscureText: true,

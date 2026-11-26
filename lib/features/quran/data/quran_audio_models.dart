@@ -108,6 +108,31 @@ class QuranAudioTrack {
 class QuranAudioCatalog {
   QuranAudioCatalog(this._recitations);
   final List<QuranRecitation> _recitations;
+  static const approvedChapterIds = [
+    'mp3quran:118',
+    'mp3quran:30',
+    'mp3quran:112',
+    'mp3quran:102',
+    'mp3quran:107',
+    'mp3quran:62',
+    'mp3quran:92',
+    'mp3quran:53',
+  ];
+  static const approvedVerseIds = [
+    'everyayah:husary',
+    'everyayah:ghamdi',
+    'everyayah:minshawi',
+    'everyayah:maher',
+    'everyayah:juhany',
+    'everyayah:yasser-dosari',
+    'everyayah:abdulbasit',
+  ];
+  // Keep the complete catalog for existing downloads; expose only the approved
+  // identities for new selections. Luhaydan currently has full-surah audio only.
+  List<QuranRecitation> get approvedRecitations => [
+    for (final id in [...approvedChapterIds, ...approvedVerseIds])
+      ..._recitations.where((entry) => entry.id == id),
+  ];
   List<QuranRecitation> get recitations => [
     ..._recitations,
     for (final row in ManagedAudioRegistry.entries)

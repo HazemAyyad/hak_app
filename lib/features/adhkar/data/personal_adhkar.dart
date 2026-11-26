@@ -29,6 +29,7 @@ class PersonalAdhkar {
     required String target,
     String source = '',
     String preface = '',
+    String benefit = '',
     PersonalDhikrGroup? addToGroup,
   }) async {
     _owner();
@@ -40,6 +41,7 @@ class PersonalAdhkar {
       target: number,
       source: source,
       preface: preface,
+      benefit: benefit,
     );
     if (addToGroup == null) {
       await activity.store.save(scope, entry);

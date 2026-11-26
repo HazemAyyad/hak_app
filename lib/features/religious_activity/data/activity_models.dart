@@ -125,12 +125,14 @@ class PersonalDhikr extends PersonalEntity {
     required int target,
     String source = '',
     String preface = '',
-  }) : text = _text(text, 10000),
+    String benefit = '',
+  }) : benefit = _text(benefit, 2000, empty: true),
+       text = _text(text, 10000),
        target = _number(target, 1, 1000000),
        source = _text(source, 500, empty: true),
        preface = _text(preface, 500, empty: true),
        super(id);
-  final String text, source, preface;
+  final String text, source, preface, benefit;
   final int target;
   @override
   PersonalEntityKind get kind => PersonalEntityKind.dhikr;
@@ -141,6 +143,7 @@ class PersonalDhikr extends PersonalEntity {
     'target': target,
     'source': source,
     if (preface.isNotEmpty) 'preface': preface,
+    if (benefit.isNotEmpty) 'benefit': benefit,
   };
   factory PersonalDhikr.fromJson(Map<String, dynamic> data) => PersonalDhikr(
     id: data['id'] as String,
@@ -148,6 +151,7 @@ class PersonalDhikr extends PersonalEntity {
     target: _number(data['target'], 1, 1000000),
     source: _text(data['source'], 500, empty: true),
     preface: _text(data['preface'] ?? '', 500, empty: true),
+    benefit: _text(data['benefit'] ?? '', 2000, empty: true),
   );
 }
 
@@ -341,7 +345,7 @@ class PersonalTasbih extends PersonalEntity {
     required int goal,
     required String epoch,
     String benefit = '',
-    this.style = TasbihStyle.classic,
+    this.style = TasbihStyle.circular,
     int order = 0,
   }) : text = _text(text, 1000),
        benefit = _text(benefit, 2000, empty: true),

@@ -279,15 +279,16 @@ void main() {
     },
   );
   test(
-    'horizontal count clamps at zero, stays on the same item and undo restores last tap',
+    'horizontal counting advances at the exact target and stale taps never count the next item',
     () async {
       await twoEntries();
       final c = await open();
       final first = c.current;
       await Future.wait(List.generate(8, (_) => c.count(first.id)));
       expect(c.remaining(first.id), 0);
-      expect(c.cursor, 0);
+      expect(c.cursor, 1);
       expect(c.completed, isFalse);
+      expect(c.remaining(c.current.id), c.current.target);
       expect(
         (await store.events(
           'guest',

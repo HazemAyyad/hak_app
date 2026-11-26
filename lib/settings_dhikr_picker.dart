@@ -17,7 +17,28 @@ class _DhikrContentPicker extends StatefulWidget {
 class _DhikrContentPickerState extends State<_DhikrContentPicker> {
   late final selected = widget.initial.toSet();
   final search = TextEditingController();
-  late final entries = widget.content.entries.toList();
+  late final entries = widget.content.entries.toList()
+    ..sort((a, b) {
+      const common = [
+        'سبحان الله',
+        'الحمد لله',
+        'لا إله إلا الله',
+        'الله أكبر',
+        'أستغفر الله',
+        'لا حول ولا قوة',
+      ];
+      int rank(String text) {
+        final value = _dhikrSearch(text);
+        for (var i = 0; i < common.length; i++) {
+          if (value.startsWith(_dhikrSearch(common[i])) && value.length < 160)
+            return i;
+        }
+        return 100 + value.length;
+      }
+
+      final order = rank(a.value).compareTo(rank(b.value));
+      return order == 0 ? a.key.compareTo(b.key) : order;
+    });
   late final normalized = {
     for (final e in entries) e.key: _dhikrSearch(e.value),
   };

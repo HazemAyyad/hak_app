@@ -1,3 +1,4 @@
+import 'support/completed_section_guides.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -142,7 +143,7 @@ void main() {
     }
   });
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({...completedSectionGuides});
     FlutterSecureStorage.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     directory = await Directory.systemTemp.createTemp('quran_screens_test_');
@@ -243,6 +244,8 @@ void main() {
               )
               .first,
         );
+        await Scrollable.ensureVisible(tester.element(sources), alignment: .5);
+        await tester.pumpAndSettle();
         await tester.tap(sources);
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsOneWidget);
@@ -437,7 +440,7 @@ void main() {
       await showApp(tester, size: const Size(320, 900), language: 'en');
       await controller.audio.initialize();
       final recitation = controller.audio.catalog!.recitations.firstWhere(
-        (entry) => entry.id == 'mp3quran:123',
+        (entry) => entry.id == 'mp3quran:118',
       );
       final originalTrack = recitation
           .track(controller.repository!, 1)
@@ -467,10 +470,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('View all'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'ALAFASI');
+      await tester.enterText(find.byType(TextField), 'HUSSARY');
       await tester.pumpAndSettle();
-      expect(find.text('Mishary Alafasi'), findsOneWidget);
-      await tester.tap(find.text('Mishary Alafasi'));
+      expect(find.text('Mahmoud Khalil Al-Hussary'), findsOneWidget);
+      await tester.tap(find.text('Mahmoud Khalil Al-Hussary'));
       await tester.pumpAndSettle();
       expect(controller.audio.selectedChapter, recitation.id);
       expect(

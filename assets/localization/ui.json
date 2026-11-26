@@ -1,4 +1,479 @@
 {
+  "requested.smart": {
+    "ar": "التنبيهات الذكية",
+    "en": "Smart reminders",
+    "tr": "Akıllı hatırlatıcılar"
+  },
+  "requested.duration": {
+    "ar": "مدة القراءة",
+    "en": "Reading time",
+    "tr": "Okuma süresi"
+  },
+  "requested.howTo": {
+    "ar": "طريقة الاستخدام",
+    "en": "How to use",
+    "tr": "Nasıl kullanılır"
+  },
+  "requested.guideDirectory": {
+    "ar": "دليل أقسام حق",
+    "en": "Haq section guide",
+    "tr": "Hak bölüm rehberi"
+  },
+  "requested.guideHelp": {
+    "ar": "دليل الأقسام",
+    "en": "Section guide",
+    "tr": "Bölüm rehberi"
+  },
+  "requested.hijriCorrection": {
+    "ar": "تصحيح التاريخ الهجري",
+    "en": "Hijri date correction",
+    "tr": "Hicri tarih düzeltmesi"
+  },
+  "requested.hijriHelp": {
+    "ar": "تقديم أو تأخير التاريخ حتى ثلاثة أيام",
+    "en": "Move the date up to three days forward or back",
+    "tr": "Tarihi en fazla üç gün ileri veya geri alın"
+  },
+  "requested.previousDay": {
+    "ar": "اليوم السابق",
+    "en": "Previous day",
+    "tr": "Önceki gün"
+  },
+  "requested.nextDay": {
+    "ar": "اليوم التالي",
+    "en": "Next day",
+    "tr": "Sonraki gün"
+  },
+  "requested.addRecording": {
+    "ar": "إضافة صوت من جهازك",
+    "en": "Add audio from your device",
+    "tr": "Cihazından ses ekle"
+  },
+  "requested.addDua": {
+    "ar": "إضافة دعاء شخصي",
+    "en": "Add a personal supplication",
+    "tr": "Kişisel dua ekle"
+  },
+  "requested.editDua": {
+    "ar": "تعديل دعائك",
+    "en": "Edit your supplication",
+    "tr": "Duanı düzenle"
+  },
+  "requested.duaText": {
+    "ar": "نص الدعاء",
+    "en": "Supplication text",
+    "tr": "Dua metni"
+  },
+  "requested.enterDua": {
+    "ar": "اكتب الدعاء",
+    "en": "Enter the supplication",
+    "tr": "Duayı yazın"
+  },
+  "requested.optionalSource": {
+    "ar": "المصدر أو الملاحظة (اختياري)",
+    "en": "Source or note (optional)",
+    "tr": "Kaynak veya not (isteğe bağlı)"
+  },
+  "requested.personalDua": {
+    "ar": "دعاء شخصي",
+    "en": "Personal supplication",
+    "tr": "Kişisel dua"
+  },
+  "requested.deleteDua": {
+    "ar": "حذف الدعاء الشخصي؟",
+    "en": "Delete this personal supplication?",
+    "tr": "Kişisel dua silinsin mi?"
+  },
+  "requested.addPhoto": {
+    "ar": "إضافة أو تغيير الصورة",
+    "en": "Add or change photo",
+    "tr": "Fotoğraf ekle veya değiştir"
+  },
+  "requested.removePhoto": {
+    "ar": "إزالة الصورة",
+    "en": "Remove photo",
+    "tr": "Fotoğrafı kaldır"
+  },
+  "requested.facebookTitle": {
+    "ar": "الدخول باستخدام Facebook",
+    "en": "Sign in with Facebook",
+    "tr": "Facebook ile giriş yap"
+  },
+  "requested.facebookContinue": {
+    "ar": "المتابعة باستخدام Facebook",
+    "en": "Continue with Facebook",
+    "tr": "Facebook ile devam et"
+  },
+  "requested.facebookLink": {
+    "ar": "ربط حساب Facebook",
+    "en": "Link Facebook account",
+    "tr": "Facebook hesabını bağla"
+  },
+  "requested.virtue": {
+    "ar": "فضل الذكر وثوابه (اختياري)",
+    "en": "Virtue and reward (optional)",
+    "tr": "Fazilet ve sevap (isteğe bağlı)"
+  },
+  "requested.removeFromGroup": {
+    "ar": "إزالة من المجموعة",
+    "en": "Remove from this group",
+    "tr": "Bu gruptan kaldır"
+  },
+  "requested.removeDhikr": {
+    "ar": "إزالة الذكر من هذه المجموعة؟",
+    "en": "Remove this remembrance from the group?",
+    "tr": "Bu zikir gruptan kaldırılsın mı?"
+  },
+  "requested.keepHistory": {
+    "ar": "يبقى المصدر وتاريخ قراءتك محفوظين.",
+    "en": "The source and your reading history stay saved.",
+    "tr": "Kaynak ve okuma geçmişin korunur."
+  },
+  "requested.focused": {
+    "ar": "قراءة مركّزة",
+    "en": "Focused reading",
+    "tr": "Odaklı okuma"
+  },
+  "requested.autoAdvance": {
+    "ar": "الانتقال تلقائيًا عند اكتمال العدد",
+    "en": "Advance when the count is complete",
+    "tr": "Sayı tamamlanınca ilerle"
+  },
+  "requested.readingDark": {
+    "ar": "الوضع الداكن أثناء القراءة",
+    "en": "Dark mode while reading",
+    "tr": "Okurken koyu mod"
+  },
+  "requested.display": {
+    "ar": "عرض الأذكار وطريقة القراءة",
+    "en": "Remembrance display and reading",
+    "tr": "Zikir görünümü ve okuma"
+  },
+  "requested.khatmaReminder": {
+    "ar": "تذكير يومي بالختمة",
+    "en": "Daily khatma reminder",
+    "tr": "Günlük hatim hatırlatıcısı"
+  },
+  "requested.khatmaHelp": {
+    "ar": "اختر خطتك، ثم افتح الورد وحدّد آخر آية قرأتها من زر العلامة لحفظ تقدمك.",
+    "en": "Choose your plan, open your daily reading and mark the last verse you read to save progress.",
+    "tr": "Planını seç, günlük okumayı aç ve ilerlemeyi kaydetmek için son okuduğun ayeti işaretle."
+  },
+  "requested.surahsSaved": {
+    "ar": "السور والمحفوظات",
+    "en": "Surahs and saved verses",
+    "tr": "Sureler ve kaydedilen ayetler"
+  },
+  "requested.noSavedVerses": {
+    "ar": "لا توجد آيات محفوظة",
+    "en": "No saved verses",
+    "tr": "Kaydedilen ayet yok"
+  },
+  "requested.sahihTitle": {
+    "ar": "أحاديث من صحيحي البخاري ومسلم",
+    "en": "Hadiths from Sahih al-Bukhari and Muslim",
+    "tr": "Sahih-i Buhari ve Müslim’den hadisler"
+  },
+  "requested.sahihSource": {
+    "ar": "موسوعة الأحاديث النبوية HadeethEnc • مجموعة مختارة من الصحيحين، وليست كامل الكتابين",
+    "en": "HadeethEnc • Selected hadiths from the two Sahih collections, not the complete books",
+    "tr": "HadeethEnc • İki sahih kitaptan seçilmiş hadisler; kitapların tamamı değildir"
+  },
+  "requested.loadMore": {
+    "ar": "تحميل المزيد",
+    "en": "Load more",
+    "tr": "Daha fazla yükle"
+  },
+  "requested.hadithEnd": {
+    "ar": "وصلت إلى نهاية الأحاديث",
+    "en": "You have reached the end",
+    "tr": "Listenin sonuna ulaştınız"
+  },
+  "feature.smartReminders": {
+    "ar": "التنبيهات الذكية",
+    "en": "Smart reminders",
+    "tr": "Akıllı hatırlatıcılar"
+  },
+  "settings.smartReminders": {
+    "ar": "التنبيهات الذكية",
+    "en": "Smart reminders",
+    "tr": "Akıllı hatırlatıcılar"
+  },
+  "reading.duration": {
+    "ar": "مدة القراءة",
+    "en": "Reading time",
+    "tr": "Okuma süresi"
+  },
+  "guide.howTo": {
+    "ar": "طريقة الاستخدام",
+    "en": "How to use",
+    "tr": "Nasıl kullanılır"
+  },
+  "guide.generic": {
+    "ar": "تصفح {title} واختر المادة لقراءتها. تتوفر خيارات الحفظ والنسخ والمشاركة بحسب المحتوى. ارجع من السهم أو زر الهاتف، ويمكنك إعادة الشرح من دليل الأقسام.",
+    "en": "Browse {title} and open an item to read it. Save, copy and share options depend on the content. Use Back to return, and revisit this introduction in the section guide.",
+    "tr": "{title} bölümünü gezip okumak için bir içerik açın. Kaydetme, kopyalama ve paylaşma seçenekleri içeriğe bağlıdır. Geri düğmesiyle dönün; bu açıklamayı bölüm rehberinde yeniden açabilirsiniz."
+  },
+  "guide.quran": {
+    "ar": "اختر سورة أو ابحث عن آية. افتح قائمة السور والعلامات من أعلى القارئ، واضغط مطولًا على الآية للتفسير والحفظ والمشاركة. يمكنك اختيار القارئ من المشغّل، والتبديل بين الصفحة الكاملة وعرض الشاشة أفقيًا.",
+    "en": "Choose a surah or search for a verse. Open the top menu for surahs, bookmarks and favorites. Long press a verse for tafsir and sharing. Choose a reciter in the player. In landscape, switch between a full page and screen-width reading.",
+    "tr": "Bir sure seçin veya ayet arayın. Üst menüden sureleri, işaretleri ve favorileri açın. Tefsir ve paylaşım için ayete uzun basın. Oynatıcıdan kâri seçin. Yatay görünümde tam sayfa ile ekran genişliği arasında geçiş yapın."
+  },
+  "guide.adhkar": {
+    "ar": "اختر مجموعتك، والمس نص الذكر أو عدّاده لإنجاز تكرار. عند اكتمال العدد ينتقل القارئ إلى الذكر التالي مع اهتزاز إذا فعّلته. تقدمك محفوظ، ويمكنك إضافة أذكارك أو إزالة ذكر من مجموعتك من قائمة الخيارات.",
+    "en": "Choose a group and tap the text or counter to count. The reader advances when the target is complete; vibration follows your setting. Progress is saved. Add personal remembrances or remove an item from your group using its menu.",
+    "tr": "Bir grup seçin; saymak için metne veya sayaca dokunun. Hedef tamamlanınca okuyucu ilerler. Titreşim ayarınıza bağlıdır. İlerleme kaydedilir. Menüden kişisel zikir ekleyebilir veya gruptan çıkarabilirsiniz."
+  },
+  "guide.tasbih": {
+    "ar": "اختر ذكرًا والمس العداد للزيادة. اضغط مطولًا للتراجع. يمكنك تغيير الشكل والهدف وإضافة ذكر، وفتح التنبيهات الذكية من الإعدادات. لا يتغير إجمالك عند تغيير شكل المسبحة.",
+    "en": "Choose a remembrance and tap to count. Long press to undo. Change the shape and target, add your own text, or open smart reminders from settings. Changing the shape keeps your totals.",
+    "tr": "Bir zikir seçip saymak için dokunun. Geri almak için uzun basın. Şekli ve hedefi değiştirin, kişisel zikir ekleyin veya ayarlardan akıllı hatırlatıcıları açın. Şekli değiştirmek toplamı değiştirmez."
+  },
+  "guide.khatma": {
+    "ar": "ابدأ بخطة وحدد عدد الأيام والتذكير. افتح وردك للقراءة، ثم استخدم علامة القراءة لتحديد آخر آية قرأتها. تصفح الصفحات وحده لا يسجل إنجازًا. يمكنك الخروج ومتابعة الورد لاحقًا.",
+    "en": "Create a reading plan and choose its duration and reminder. Open your daily portion, then mark the last verse you read. Browsing pages alone does not record completion. You can leave and continue later.",
+    "tr": "Bir okuma planı oluşturup süre ve hatırlatıcı seçin. Günlük bölümü açın ve son okuduğunuz ayeti işaretleyin. Yalnızca sayfaları gezmek ilerleme kaydetmez. Çıkıp daha sonra devam edebilirsiniz."
+  },
+  "guide.sakinah": {
+    "ar": "اختر تمرين التنفس والمدة. تتسع الدائرة للشهيق وتصغر للزفير، وتثبت عند الحبس. زر المعلومات يشرح كل نمط. المس الشاشة لإيقاف التمرين أو متابعته، ويمكن تخصيص أزمنة التنفس من الإعدادات.",
+    "en": "Choose a breathing pattern and duration. The circle grows for inhaling, shrinks for exhaling and stays still while holding. The information button explains each pattern. Tap to pause or resume; use custom settings to change the phase durations.",
+    "tr": "Nefes biçimi ve süre seçin. Daire nefes alırken büyür, verirken küçülür ve tutarken sabit kalır. Bilgi düğmesi her biçimi açıklar. Duraklatmak veya sürdürmek için dokunun; özel ayarlardan aşama sürelerini değiştirin."
+  },
+  "guide.ruqya": {
+    "ar": "اقرأ الآيات والأدعية أو شغّل التسجيلات المتاحة. يمكنك إضافة أدعيتك الشخصية لكل مجموعة، وتبقى منفصلة عن النصوص المعتمدة. زر المؤقت يوقف الاستماع بعد المدة المختارة.",
+    "en": "Read the verses and supplications or play available recordings. Add your personal supplications to each group; they stay separate from the sourced text. The timer stops listening after the selected time.",
+    "tr": "Ayet ve duaları okuyun veya kayıtları dinleyin. Her gruba kişisel dua ekleyebilirsiniz; bunlar kaynaklı metinden ayrı tutulur. Zamanlayıcı seçilen süre sonunda dinlemeyi durdurur."
+  },
+  "guide.hadith": {
+    "ar": "تصفح أحاديث صحيحي البخاري ومسلم. تُعرض دفعة أولى ويُحمّل المزيد عند التمرير. افتح الحديث لقراءة المتن والشرح والتخريج، ويمكنك البحث والحفظ والمشاركة.",
+    "en": "Read selected hadiths from Sahih al-Bukhari and Muslim. More load as you scroll. Open a hadith for its text, explanation and reference. Search, save and share using the available controls.",
+    "tr": "Sahih-i Buhari ve Müslim’den seçilen hadisleri okuyun. Kaydırdıkça yeni hadisler yüklenir. Metin, açıklama ve kaynak için hadisi açın. Araçları kullanarak arayın, kaydedin ve paylaşın."
+  },
+  "guide.qibla": {
+    "ar": "حدد موقعك أولًا، وأبعد الهاتف عن المغناطيس والمعادن. حرّكه على شكل 8 للمعايرة. اتجاه الحساس وسيلة مساعدة، ويمكن الرجوع إلى الخريطة ومراجعة دقة الموقع.",
+    "en": "Set your location and keep the phone away from magnets and metal. Move it in a figure eight to calibrate. Check the location and map when the heading is unreliable.",
+    "tr": "Konumunuzu ayarlayın ve telefonu mıknatıslarla metalden uzak tutun. Kalibrasyon için sekiz şeklinde hareket ettirin. Yön güvenilir değilse konum ve haritayı kontrol edin."
+  },
+  "quran.landscape.page": {
+    "ar": "صفحة كاملة",
+    "en": "Full page",
+    "tr": "Tam sayfa"
+  },
+  "quran.landscape.reflow": {
+    "ar": "بعرض الشاشة",
+    "en": "Screen width",
+    "tr": "Ekran genişliği"
+  },
+  "quran.landscape.switchToPage": {
+    "ar": "التبديل إلى صفحة كاملة",
+    "en": "Switch to full page",
+    "tr": "Tam sayfaya geç"
+  },
+  "quran.landscape.switchToReflow": {
+    "ar": "التبديل إلى القراءة بعرض الشاشة",
+    "en": "Switch to screen-width reading",
+    "tr": "Ekran genişliğinde okumaya geç"
+  },
+  "sharing.backgroundColor": {
+    "ar": "لون الخلفية",
+    "en": "Background color",
+    "tr": "Arka plan rengi"
+  },
+  "sharing.textColor": {
+    "ar": "لون النص",
+    "en": "Text color",
+    "tr": "Metin rengi"
+  },
+  "sharing.appColors": {
+    "ar": "ألوان حق",
+    "en": "Haq colors",
+    "tr": "Hak renkleri"
+  },
+  "sharing.customColor": {
+    "ar": "لون مخصص",
+    "en": "Custom color",
+    "tr": "Özel renk"
+  },
+  "sharing.hue": {
+    "ar": "اللون",
+    "en": "Hue",
+    "tr": "Ton"
+  },
+  "sharing.saturation": {
+    "ar": "التشبّع",
+    "en": "Saturation",
+    "tr": "Doygunluk"
+  },
+  "sharing.brightness": {
+    "ar": "الإضاءة",
+    "en": "Brightness",
+    "tr": "Parlaklık"
+  },
+  "sharing.hexColor": {
+    "ar": "رمز اللون",
+    "en": "Hex color",
+    "tr": "Renk kodu"
+  },
+  "sharing.invalidColor": {
+    "ar": "أدخل رمز لون من ست خانات",
+    "en": "Enter a six-digit color code",
+    "tr": "Altı haneli bir renk kodu girin"
+  },
+  "sharing.applyColor": {
+    "ar": "اعتماد اللون",
+    "en": "Apply color",
+    "tr": "Rengi uygula"
+  },
+  "prayer.automaticMethodHelp": {
+    "ar": "الطريقة المختارة للموقع: {method}. يمكنك اختيار طريقة أخرى أو ضبط العصر والدقائق يدويًا.",
+    "en": "Method for this location: {method}. You can choose another method or adjust Asr and minutes manually.",
+    "tr": "Bu konum için yöntem: {method}. Başka bir yöntem seçebilir, ikindi ve dakikaları elle ayarlayabilirsiniz."
+  },
+  "prayer.method.automatic": {
+    "ar": "تلقائي حسب الموقع",
+    "en": "Automatic by location",
+    "tr": "Konuma göre otomatik"
+  },
+  "prayer.method.palestine": {
+    "ar": "فلسطين",
+    "en": "Palestine",
+    "tr": "Filistin"
+  },
+  "prayer.method.qatar": {
+    "ar": "قطر",
+    "en": "Qatar",
+    "tr": "Katar"
+  },
+  "prayer.method.turkey": {
+    "ar": "تركيا",
+    "en": "Türkiye",
+    "tr": "Türkiye"
+  },
+  "prayer.method.singapore": {
+    "ar": "سنغافورة",
+    "en": "Singapore",
+    "tr": "Singapur"
+  },
+  "prayer.method.indonesia": {
+    "ar": "إندونيسيا",
+    "en": "Indonesia",
+    "tr": "Endonezya"
+  },
+  "prayer.method.morocco": {
+    "ar": "المغرب",
+    "en": "Morocco",
+    "tr": "Fas"
+  },
+  "prayer.method.algeria": {
+    "ar": "الجزائر",
+    "en": "Algeria",
+    "tr": "Cezayir"
+  },
+  "prayer.method.tunisia": {
+    "ar": "تونس",
+    "en": "Tunisia",
+    "tr": "Tunus"
+  },
+  "prayer.method.france": {
+    "ar": "فرنسا",
+    "en": "France",
+    "tr": "Fransa"
+  },
+  "prayer.method.russia": {
+    "ar": "روسيا",
+    "en": "Russia",
+    "tr": "Rusya"
+  },
+  "native.channel.adhanControls": {
+    "ar": "أزرار تشغيل الأذان",
+    "en": "Adhan playback controls",
+    "tr": "Ezan çalma denetimleri"
+  },
+  "prayer.backgroundAutostart": {
+    "ar": "التشغيل التلقائي بالخلفية",
+    "en": "Background autostart",
+    "tr": "Arka planda otomatik başlatma"
+  },
+  "prayer.backgroundAutostartHelp": {
+    "ar": "فعّل حق في قائمة التشغيل التلقائي للمساعدة على وصول الأذان بعد إعادة تشغيل الهاتف أو إغلاق التطبيق. يُضبط هذا الخيار من إعدادات الجهاز.",
+    "en": "Enable Haq in the autostart list to help prayer alerts work after restarting your phone or closing the app. This option is controlled in device settings.",
+    "tr": "Telefon yeniden başlatıldığında veya uygulama kapatıldığında ezan bildirimlerine yardımcı olmak için otomatik başlatma listesinde Haq’ı etkinleştirin. Bu seçenek cihaz ayarlarından yönetilir."
+  },
+  "prayer.backgroundBattery": {
+    "ar": "استهلاك البطارية بالخلفية",
+    "en": "Background battery usage",
+    "tr": "Arka plan pil kullanımı"
+  },
+  "prayer.backgroundBatteryHelp": {
+    "ar": "اسمح لحق بالعمل دون تقييد البطارية لتحسين وصول تنبيهات الصلاة عند قفل الشاشة.",
+    "en": "Allow unrestricted battery usage for Haq to improve prayer alert delivery while the screen is locked.",
+    "tr": "Ekran kilitliyken namaz bildirimlerinin ulaşmasına yardımcı olmak için Haq’ın pil kullanımını kısıtlamayın."
+  },
+  "quran.label.shareVerseTafsir": {
+    "ar": "مشاركة الآية والتفسير",
+    "en": "Share verse and tafsir",
+    "tr": "Ayet ve tefsiri paylaş"
+  },
+  "quran.label.tafsirLoadFailed": {
+    "ar": "تعذّر تحميل التفسير؛ أعد المحاولة",
+    "en": "Unable to load tafsir. Please try again.",
+    "tr": "Tefsir yüklenemedi. Lütfen tekrar deneyin."
+  },
+  "quran.label.verseRecitation": {
+    "ar": "تلاوة آية بآية",
+    "en": "Verse by verse",
+    "tr": "Ayet ayet"
+  },
+  "quran.label.chapterRecitation": {
+    "ar": "تلاوة سورة كاملة",
+    "en": "Full surah",
+    "tr": "Tam sure"
+  },
+  "quran.label.luhaydanChapterOnly": {
+    "ar": "اللحيدان متاح في تلاوة السورة كاملة",
+    "en": "Al-Luhaydan is available for full surahs",
+    "tr": "El-Luhaydan tam sureler için kullanılabilir"
+  },
+  "quran.label.paperIvory": {
+    "ar": "عاجي",
+    "en": "Ivory",
+    "tr": "Fildişi"
+  },
+  "quran.label.paperNavy": {
+    "ar": "كحلي",
+    "en": "Navy",
+    "tr": "Lacivert"
+  },
+  "quran.tafsirSource.-1": {
+    "ar": "المختصر في تفسير القرآن الكريم",
+    "en": "Al-Mukhtasar",
+    "tr": "El-Muhtasar"
+  },
+  "quran.tafsirSource.16": {
+    "ar": "التفسير الميسر",
+    "en": "Al-Muyassar",
+    "tr": "El-Müyesser"
+  },
+  "quran.recitation.everyayah:husary.name": {
+    "ar": "محمود خليل الحصري",
+    "en": "Mahmoud Khalil Al-Husary",
+    "tr": "Mahmud Halil el-Husari"
+  },
+  "quran.recitation.everyayah:ghamdi.name": {
+    "ar": "سعد الغامدي",
+    "en": "Saad Al-Ghamdi",
+    "tr": "Saad el-Gamidi"
+  },
+  "quran.recitation.everyayah:minshawi.name": {
+    "ar": "محمد صديق المنشاوي",
+    "en": "Muhammad Siddiq Al-Minshawi",
+    "tr": "Muhammed Sıddık el-Minşavi"
+  },
+  "quran.recitation.everyayah:juhany.name": {
+    "ar": "عبدالله الجهني",
+    "en": "Abdullah Al-Juhany",
+    "tr": "Abdullah el-Cüheni"
+  },
   "settings.dhikrReading.title": {
     "ar": "قراءة الأذكار",
     "en": "Adhkar readings",
@@ -195,49 +670,49 @@
     "tr": "Haq sesleri"
   },
   "prayer.reminderSound.prayerNow": {
-    "ar": "PRAYER NOW — الحالي",
-    "en": "PRAYER NOW — current",
-    "tr": "PRAYER NOW — güncel"
+    "ar": "تطبيق حق — الحالي",
+    "en": "Haq — current",
+    "tr": "Hak — güncel"
   },
   "prayer.reminderSound.prayerNowOld": {
-    "ar": "PRAYER NOW — القديم",
-    "en": "PRAYER NOW — classic",
-    "tr": "PRAYER NOW — klasik"
+    "ar": "تطبيق حق — القديم",
+    "en": "Haq — classic",
+    "tr": "Hak — klasik"
   },
   "prayer.reminderSound.intro": {
-    "ar": "PRAYER NOW — مقدمة الأذان",
-    "en": "PRAYER NOW — adhan intro",
-    "tr": "PRAYER NOW — ezan girişi"
+    "ar": "تطبيق حق — مقدمة الأذان",
+    "en": "Haq — adhan intro",
+    "tr": "Hak — ezan girişi"
   },
   "prayer.reminderSound.yarab": {
-    "ar": "PRAYER NOW — يا رب",
-    "en": "PRAYER NOW — Ya Rabb",
-    "tr": "PRAYER NOW — Ya Rab"
+    "ar": "تطبيق حق — يا رب",
+    "en": "Haq — Ya Rabb",
+    "tr": "Hak — Ya Rab"
   },
   "prayer.reminderSound.yarabRoad": {
-    "ar": "PRAYER NOW — يا رب (٢)",
-    "en": "PRAYER NOW — Ya Rabb (2)",
-    "tr": "PRAYER NOW — Ya Rab (2)"
+    "ar": "تطبيق حق — يا رب (٢)",
+    "en": "Haq — Ya Rabb (2)",
+    "tr": "Hak — Ya Rab (2)"
   },
   "prayer.reminderSound.salaty": {
-    "ar": "PRAYER NOW — صلاتي",
-    "en": "PRAYER NOW — Salaty",
-    "tr": "PRAYER NOW — Salaty"
+    "ar": "تطبيق حق — صلاتي",
+    "en": "Haq — Salaty",
+    "tr": "Hak — Salaty"
   },
   "prayer.reminderSound.light": {
-    "ar": "PRAYER NOW — نغمة خفيفة",
-    "en": "PRAYER NOW — soft tone",
-    "tr": "PRAYER NOW — hafif ton"
+    "ar": "تطبيق حق — نغمة خفيفة",
+    "en": "Haq — soft tone",
+    "tr": "Hak — hafif ton"
   },
   "prayer.reminderSound.knock": {
-    "ar": "PRAYER NOW — نغمة طرق",
-    "en": "PRAYER NOW — knocking tone",
-    "tr": "PRAYER NOW — kapı sesi"
+    "ar": "تطبيق حق — نغمة طرق",
+    "en": "Haq — knocking tone",
+    "tr": "Hak — kapı sesi"
   },
   "prayer.reminderSound.wake": {
-    "ar": "PRAYER NOW — الصلاة خير من النوم",
-    "en": "PRAYER NOW — prayer is better than sleep",
-    "tr": "PRAYER NOW — namaz uykudan hayırlıdır"
+    "ar": "تطبيق حق — الصلاة خير من النوم",
+    "en": "Haq — prayer is better than sleep",
+    "tr": "Hak — namaz uykudan hayırlıdır"
   },
   "prayer.reminderSound.offlineNotice": {
     "ar": "هذه الأصوات عربية ومضمّنة للعمل دون إنترنت. في الخيارين الحالي والقديم يُستخدم صوت الجمعة بدل الظهر يوم الجمعة. تسجيلك الخاص، إن أضفته لهذا الخيار، له الأولوية.",
@@ -13925,9 +14400,9 @@
     "tr": "Bu bildirim eylemi kaydedilemedi. Uygulamada Haq mesajlarını açın."
   },
   "community.online": {
-      "ar": "الموجودون الآن {count}",
-      "en": "Here now: {count}",
-      "tr": "Şu anda burada: {count}"
+    "ar": "الموجودون الآن {count}",
+    "en": "Here now: {count}",
+    "tr": "Şu anda burada: {count}"
   },
   "community.circleSummary": {
     "ar": "{participants} مشاركين • {total} من {goal}",
@@ -16153,5 +16628,10 @@
     "ar": "تصفير",
     "en": "Reset",
     "tr": "Sıfırla"
+  },
+  "home.nextPrayer": {
+    "ar": "الصلاة القادمة",
+    "en": "Next prayer",
+    "tr": "Sonraki namaz"
   }
 }

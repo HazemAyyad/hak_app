@@ -96,179 +96,200 @@ class _HadithLibraryPage extends StatefulWidget {
 
 class _HadithLibraryPageState extends State<_HadithLibraryPage> {
   final _search = TextEditingController();
-  String _category = 'hadith';
+  final _scroll = ScrollController();
+  final _repo = SahihHadithRepository.instance;
+  List<Map<String, dynamic>> _index = [];
+  final _items = <ReligiousItem>[];
+  List<Map<String, dynamic>> _matches = [];
+  bool _busy = true;
+  String? _error;
+  int _generation = 0;
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_nearEnd);
+    _initialize();
+  }
+
+  void _nearEnd() {
+    if (_scroll.hasClients && _scroll.position.extentAfter < 700) _next();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      final data = await _repo.index();
+      if (!mounted) return;
+      _index = (data['items'] as List)
+          .map((r) => Map<String, dynamic>.from(r as Map))
+          .toList();
+      _reset();
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _error = 'تعذّر تحميل فهرس الأحاديث';
+        });
+    }
+  }
+
+  void _reset() {
+    _generation++;
+    final needle = normalizeQuranSearch(_search.text);
+    _matches = _index
+        .where(
+          (row) =>
+              widget.host.catalog.byId.containsKey(row['id']) &&
+              (needle.isEmpty ||
+                  normalizeQuranSearch(
+                    '${row['search']} ${row['source']}',
+                  ).contains(needle)),
+        )
+        .toList();
+    setState(() {
+      _items.clear();
+      _busy = false;
+      _error = null;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _next();
+  }
+
+  Future<void> _next() async {
+    if (_busy || _items.length >= _matches.length) return;
+    final generation = _generation;
+    final rows = _matches.skip(_items.length).take(20).toList();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final items = await Future.wait(
+        rows.map((row) async {
+          final editorial = widget.host.catalog.byId[row['id']];
+          return editorial != null && editorial.text.isNotEmpty
+              ? editorial
+              : await _repo.item(row['id'] as String);
+        }),
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _items.addAll(items);
+        for (final item in items) {
+          widget.host.catalog.byId[item.id] = item;
+        }
+        _busy = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _nearEnd();
+      });
+    } catch (_) {
+      if (mounted && generation == _generation)
+        setState(() {
+          _busy = false;
+          _error = 'تعذّر تحميل الدفعة؛ أعد المحاولة';
+        });
+    }
+  }
+
   @override
   void dispose() {
+    _generation++;
+    _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
 
-  void _sources() => showDialog<void>(
-    context: context,
-    useRootNavigator: false,
-    builder: (context) => AlertDialog(
-      title: Text(context.religiousLabel('مصادر مكتبة الحديث')),
-      content: SingleChildScrollView(
-        child: SelectableText(context.tr('religious.hadithSources')),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.religiousLabel('إغلاق')),
-        ),
-      ],
-    ),
-  );
   @override
-  Widget build(BuildContext context) {
-    final host = widget.host,
-        items = religiousSearch(
-          context,
-          widget.host.catalog,
-          category: _category,
-          query: _search.text,
-        );
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        ReligiousHeader(
-          title: context.religiousLabel('الأحاديث النبوية'),
-          subtitle: context.religiousLabel('المتن والشرح والمصدر'),
-          image: 'reading',
-          onBack: host.back,
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 110),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+  Widget build(BuildContext context) => ListView.builder(
+    controller: _scroll,
+    padding: const EdgeInsets.only(bottom: 110),
+    itemCount: _items.length + 2,
+    itemBuilder: (context, index) {
+      if (index == 0)
+        return Column(
+          children: [
+            ReligiousHeader(
+              title: 'الأحاديث النبوية',
+              subtitle: 'أحاديث من صحيحي البخاري ومسلم',
+              image: 'reading',
+              onBack: widget.host.back,
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: ReligiousSearch(
-                      controller: _search,
-                      hint: context.religiousLabel('ابحث في الأحاديث…'),
-                      onChanged: (_) => setState(() {}),
-                    ),
+                  ReligiousSearch(
+                    controller: _search,
+                    hint: 'ابحث في الأحاديث…',
+                    onChanged: (_) => _reset(),
                   ),
-                  IconButton(
-                    onPressed: _sources,
-                    icon: const Icon(Icons.info_outline),
-                    tooltip: context.religiousLabel('مصدر الأحاديث'),
+                  const SizedBox(height: 8),
+                  Text(
+                    'موسوعة الأحاديث النبوية HadeethEnc • مجموعة مختارة من الصحيحين، وليست كامل الكتابين',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  Text('${_items.length} من ${_matches.length}'),
                 ],
               ),
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    ReligiousPill(
-                      text: context.tr(
-                        'religious.allCount',
-                        args: {
-                          'count': religiousNumber(
-                            context,
-                            host.catalog.search(category: 'hadith').length,
-                          ),
-                        },
+            ),
+          ],
+        );
+      if (index == _items.length + 1)
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: _busy
+                ? const CircularProgressIndicator()
+                : _error != null
+                ? TextButton(
+                    onPressed: _index.isEmpty ? _initialize : _next,
+                    child: Text(_error!),
+                  )
+                : _matches.isEmpty
+                ? const Text('لا توجد أحاديث مطابقة')
+                : _items.length < _matches.length
+                ? TextButton(
+                    onPressed: _next,
+                    child: Text(
+                      context.tr(
+                        'requested.loadMore',
+                        fallback: 'تحميل المزيد',
                       ),
-                      selected: _category == 'hadith',
-                      onTap: () => setState(() => _category = 'hadith'),
                     ),
-                    for (final category in host.catalog.children('hadith'))
-                      ReligiousPill(
-                        text: context.tr(
-                          'religious.categoryCount',
-                          args: {
-                            'title': category.interfaceTitle(context),
-                            'count': religiousNumber(
-                              context,
-                              host.catalog.search(category: category.id).length,
-                            ),
-                          },
-                        ),
-                        selected: _category == category.id,
-                        onTap: () => setState(() => _category = category.id),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (items.isEmpty)
-                ReligiousEmpty(
-                  text: context.religiousLabel('لا توجد أحاديث مطابقة'),
-                  icon: Icons.search_off,
-                ),
-              for (final item in items)
-                ReligiousCard(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  onTap: () => host._push(
-                    _ReligiousDetailsPage(
-                      host: host,
-                      item: item,
-                      hadithTabs: true,
+                  )
+                : Text(
+                    context.tr(
+                      'requested.hadithEnd',
+                      fallback: 'وصلت إلى نهاية الأحاديث',
                     ),
-                    '/religious/hadith/${item.id}',
                   ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: AppPalette.of(context).notice,
-                        child: Text(
-                          religiousNumber(
-                            context,
-                            item.number > 0
-                                ? item.number
-                                : items.indexOf(item) + 1,
-                          ),
-                          style: rText(context, 14),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.displayTitle(context),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textDirection: contentTextDirection(
-                                item.displayTitle(context),
-                              ),
-                              style: rText(
-                                context,
-                                15,
-                                weight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              item.displaySource(context),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: rText(
-                                context,
-                                10,
-                                color: ReligiousColors(context).muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_left,
-                        textDirection: TextDirection.ltr,
-                        color: rAccent(context),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+          ),
+        );
+      final item = _items[index - 1];
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: ReligiousCard(
+          margin: const EdgeInsets.only(bottom: 10),
+          onTap: () => widget.host._push(
+            _ReligiousDetailsPage(
+              host: widget.host,
+              item: item,
+              hadithTabs: true,
+            ),
+            '/religious/hadith/${item.id}',
+          ),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              item.displayTitle(context),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(item.displaySource(context)),
+            trailing: const Icon(Icons.chevron_left),
           ),
         ),
-      ],
-    );
-  }
+      );
+    },
+  );
 }

@@ -103,7 +103,9 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
   String? token, error, lastSync;
   bool busy = false, syncing = false, _applying = false, _disposed = false;
   bool maintenance = false, sessionExpired = false;
-  bool googleAvailable = false, recoveryAvailable = false;
+  bool googleAvailable = false,
+      recoveryAvailable = false,
+      facebookAvailable = false;
   Timer? _timer, _retry;
   Future<void> _writes = Future.value();
   Future<void> _credentialWrites = Future.value();
@@ -154,9 +156,11 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
               )).data!['data']
               as Map;
       googleAvailable = data['google'] == true;
+      facebookAvailable = data['facebook'] == true;
       recoveryAvailable = data['recovery'] == true;
     } catch (_) {
       googleAvailable = false;
+      facebookAvailable = false;
       recoveryAvailable = false;
     }
     _emit();
@@ -219,6 +223,7 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
     'preferences': {
       'mode': controller.mode.name,
       'pageDirection': controller.pageDirection.name,
+      'landscapeLayout': controller.landscapeLayout.name,
       'fontSize': controller.fontSize,
       'font': controller.scriptFont.name,
       'pageFont': controller.pageFont?.name ?? 'original',
@@ -361,6 +366,95 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  Future<bool> facebook(
+    String accessToken, {
+    String? nonce,
+    String? username,
+    bool mergeGuest = true,
+    bool link = false,
+  }) async {
+    if (busy || maintenance) return false;
+    busy = true;
+    error = null;
+    _emit();
+    final owner = profile?['id'], credential = token;
+    try {
+      final response = await dio.post<Map<String, dynamic>>(
+        '/religious/account/facebook${link ? '/link' : ''}',
+        data: {
+          'access_token': accessToken,
+          'nonce': ?nonce,
+          'username': ?username,
+        },
+        options: Options(
+          headers: {if (link) 'Authorization': 'Bearer $credential'},
+        ),
+      );
+      if (_disposed || profile?['id'] != owner || token != credential)
+        return false;
+      final data = Map<String, dynamic>.from(response.data!['data'] as Map);
+      if (link) {
+        profile = data;
+        await controller.preferences!.setString(
+          'quran.account.profile',
+          jsonEncode(profile),
+        );
+      } else {
+        await acceptSession(data, guest: entities(), mergeGuest: mergeGuest);
+      }
+      return true;
+    } catch (e) {
+      error = _message(e);
+      return false;
+    } finally {
+      busy = false;
+      _emit();
+    }
+  }
+
+  Future<bool> updatePhoto({
+    List<int>? bytes,
+    String filename = 'profile.jpg',
+  }) async {
+    if (busy || maintenance || profile == null || token == null) return false;
+    busy = true;
+    error = null;
+    _emit();
+    final owner = profile!['id'], credential = token;
+    try {
+      final response = bytes == null
+          ? await dio.delete<Map<String, dynamic>>(
+              '/religious/account/profile/photo',
+              options: Options(
+                headers: {'Authorization': 'Bearer $credential'},
+              ),
+            )
+          : await dio.post<Map<String, dynamic>>(
+              '/religious/account/profile/photo',
+              data: FormData.fromMap({
+                'photo': MultipartFile.fromBytes(bytes, filename: filename),
+              }),
+              options: Options(
+                headers: {'Authorization': 'Bearer $credential'},
+              ),
+            );
+      if (_disposed || profile?['id'] != owner || token != credential)
+        return false;
+      profile = Map<String, dynamic>.from(response.data!['data'] as Map);
+      await controller.preferences!.setString(
+        'quran.account.profile',
+        jsonEncode(profile),
+      );
+      return true;
+    } catch (e) {
+      error = _message(e);
+      return false;
+    } finally {
+      busy = false;
+      _emit();
+    }
+  }
+
   Future<bool> updateProfile(String username, String name) async {
     if (busy || maintenance || profile == null || token == null) return false;
     busy = true;
@@ -430,7 +524,12 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> deleteAccount({String? password, String? googleToken}) async {
+  Future<bool> deleteAccount({
+    String? password,
+    String? googleToken,
+    String? facebookToken,
+    String? facebookNonce,
+  }) async {
     if (busy || maintenance || token == null || profile == null) return false;
     busy = true;
     error = null;
@@ -443,6 +542,8 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
           'confirmation': 'DELETE',
           'password': password,
           'id_token': googleToken,
+          'facebook_token': ?facebookToken,
+          'facebook_nonce': ?facebookNonce,
         },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );

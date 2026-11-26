@@ -1,1 +1,2 @@
+#include "Facebook.xcconfig"
 #include "Generated.xcconfig"

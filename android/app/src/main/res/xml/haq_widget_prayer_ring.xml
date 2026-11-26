@@ -7,6 +7,9 @@
     android:initialLayout="@layout/haq_home_widget"
     android:previewImage="@drawable/haq_preview_prayer_ring"
     android:description="@string/haq_widget_prayer_ring"
-    android:resizeMode="none"
+    android:resizeMode="horizontal|vertical"
+    android:minResizeWidth="105dp"
+    android:minResizeHeight="40dp"
     android:updatePeriodMillis="0"
+    android:widgetFeatures="hide_from_picker"
     android:widgetCategory="home_screen" />

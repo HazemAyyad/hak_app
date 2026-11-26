@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:html/parser.dart' as html;
 import 'package:path_provider/path_provider.dart';
 
@@ -13,7 +14,14 @@ import 'bundled_mushaf.dart';
 import 'quran_font_appearance.dart';
 import '../../admin/data/managed_audio.dart';
 
+Uint8List _prepareQuranFont((Uint8List, QuranPageFont) input) =>
+    quranFontAppearance(input.$1, input.$2);
+
+// Reserved local ID: QuranEnc's Mukhtasar is not a Quran.com resource ID.
+const mukhtasarTafsirSource = -1;
 const _bundledTafsirSources = <int, String>{
+  mukhtasarTafsirSource: 'المختصر في تفسير القرآن الكريم',
+  16: 'التفسير الميسر',
   91: 'تفسير السعدي',
   15: 'تفسير الطبري',
   14: 'تفسير ابن كثير',
@@ -27,6 +35,8 @@ Map<int, String> get tafsirSources => {
 Map<int, String> availableTafsirSources(int selected) => {
   for (final entry in tafsirSources.entries)
     if (entry.key == selected ||
+        entry.key == mukhtasarTafsirSource ||
+        entry.key == 16 ||
         ManagedReferenceRegistry.tafsirs.isEmpty ||
         ManagedReferenceRegistry.tafsirs.any(
           (row) => row['id'] == '${entry.key}' && row['published'] == true,
@@ -295,6 +305,10 @@ class QuranContent {
     if (uri.host == 'quranenc.com' && pieces.contains('arabic_seraj')) {
       route = 'meanings/${pieces[pieces.length - 2]}/${pieces.last}';
     }
+    if (uri.host == 'quranenc.com' && pieces.contains('arabic_mokhtasar')) {
+      route =
+          'tafsirs/$mukhtasarTafsirSource/${pieces[pieces.length - 2]}/${pieces.last}';
+    }
     return route == null
         ? null
         : '${apiBase!.replaceAll(RegExp(r'/+$'), '')}/v1/quran/content/$route';
@@ -345,7 +359,7 @@ class QuranContent {
       );
     }
     final fontBytes = ByteData.sublistView(
-      quranFontAppearance(bytes, appearance),
+      await compute(_prepareQuranFont, (bytes, appearance)),
     );
     final family = MushafPageData.fontFor(page, appearance);
     await (FontLoader(family)..addFont(Future.value(fontBytes))).load();
@@ -396,6 +410,20 @@ class QuranContent {
 
   Future<TafsirText> tafsir(String key, int source) async {
     if (!tafsirSources.containsKey(source)) throw ArgumentError.value(source);
+    if (source == mukhtasarTafsirSource) {
+      final parts = key.split(':');
+      return _validated(
+        'https://quranenc.com/api/v1/translation/aya/arabic_mokhtasar/${parts[0]}/${parts[1]}',
+        (payload) {
+          final data = payload['result'] as Map<String, dynamic>;
+          final text = data['translation'] as String;
+          if ('${data['sura']}:${data['aya']}' != key || text.trim().isEmpty) {
+            throw const FormatException('Mukhtasar verse mismatch');
+          }
+          return TafsirText(source, tafsirSources[source]!, text, [key]);
+        },
+      );
+    }
     return _validated(
       'https://api.quran.com/api/v4/tafsirs/$source/by_ayah/$key',
       (payload) {

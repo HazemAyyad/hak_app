@@ -1,3 +1,4 @@
+import 'support/completed_section_guides.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -69,7 +70,7 @@ void main() {
     }
   });
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({...completedSectionGuides});
     FlutterSecureStorage.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     appearance = AppAppearance(preferences);

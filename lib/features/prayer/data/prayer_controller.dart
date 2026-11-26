@@ -57,14 +57,7 @@ class PrayerController extends ChangeNotifier {
   String? _day;
   String _appLanguage = 'ar';
   InterfaceMessages messages = InterfaceMessages.bundled('ar');
-  String get reminderVariant =>
-      config.reminderSound.variant ??
-      ((config.reminderLanguage == 'auto'
-                  ? _appLanguage
-                  : config.reminderLanguage) ==
-              'en'
-          ? 'en'
-          : config.reminderDialect.assetKey);
+  String get reminderVariant => config.reminderSound.variant ?? 'pn-current';
 
   String reminderVariantFor(PrayerName prayer, DateTime time) {
     final variant = reminderVariant;
@@ -195,6 +188,8 @@ class PrayerController extends ChangeNotifier {
     final context = _hijriContext;
     return prayerHijriDate(context.date, correction: context.offset);
   }
+
+  DateTime get localNow => _hijriContext.date;
 
   ({int day, int month, int year})? get hijriParts {
     final context = _hijriContext;
@@ -366,6 +361,7 @@ class PrayerController extends ChangeNotifier {
         label: label.length > 100 ? label.substring(0, 100) : label,
         city: validNames || nearbyDistrict != null ? city : null,
         country: validNames || nearbyDistrict != null ? country : null,
+        countryCode: name('countryCode') ?? nearbyDistrict?.country.code,
         district: district,
         approximateName: approximateName,
         fromDevice: true,

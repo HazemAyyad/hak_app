@@ -113,7 +113,7 @@ class ReligiousCatalog {
       throw const FormatException('Invalid religious catalog identities');
     }
     for (final item in items) {
-      if (item.text.isEmpty ||
+      if ((item.text.isEmpty && !item.id.startsWith('sahih-')) ||
           item.source.isEmpty ||
           !item.categories.every(byCategory.containsKey)) {
         throw const FormatException(
@@ -155,10 +155,21 @@ class ReligiousCatalog {
       }
     }
   }
-  static Future<ReligiousCatalog> load() async => ReligiousCatalog.fromJson(
-    jsonDecode(await rootBundle.loadString('assets/religious/catalog.json'))
-        as Map<String, dynamic>,
-  );
+  static Future<ReligiousCatalog> load() async {
+    final data =
+        jsonDecode(await rootBundle.loadString('assets/religious/catalog.json'))
+            as Map<String, dynamic>;
+    final sahih =
+        jsonDecode(
+              await rootBundle.loadString('assets/religious/sahih/index.json'),
+            )
+            as Map;
+    return ReligiousCatalog.fromJson({
+      ...data,
+      'items': [...data['items'] as List, ...sahih['items'] as List],
+    });
+  }
+
   final String version;
   final String sourceVersion;
   final Map<String, dynamic> _raw;
@@ -193,6 +204,21 @@ class ReligiousCatalog {
   /// Keep new bundled features with an old server/cache, preserving editorial
   /// changes and never resurrecting unpublished legacy item IDs.
   ReligiousCatalog extendLegacy(Map<String, dynamic> candidate) {
+    if (!candidate.containsKey('sahih_source_sha256')) {
+      final known = {
+        for (final row in candidate['items'] as List) (row as Map)['id'],
+      };
+      candidate = {
+        ...candidate,
+        'items': [
+          ...candidate['items'] as List,
+          for (final row in _raw['items'] as List)
+            if ((row['id'] as String).startsWith('sahih-') &&
+                !known.contains(row['id']))
+              row,
+        ],
+      };
+    }
     if ((candidate['schema_version'] as int? ?? 1) >= 2 ||
         _raw['bundled_extensions'] == null) {
       return ReligiousCatalog.fromJson(candidate);

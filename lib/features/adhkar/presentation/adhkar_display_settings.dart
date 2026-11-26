@@ -47,7 +47,11 @@ Future<T?> _showAdhkarDisplaySettings<T>(
                   children: [
                     Expanded(
                       child: Text(
-                        title ?? context.adhkarLabel('عرض الأذكار والجلسة'),
+                        title ??
+                            context.tr(
+                              'requested.display',
+                              fallback: 'عرض الأذكار وطريقة القراءة',
+                            ),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
@@ -74,7 +78,7 @@ Future<T?> _showAdhkarDisplaySettings<T>(
                         for (final (mode, label) in [
                           (DhikrReadingMode.cards, 'أفقي'),
                           (DhikrReadingMode.list, 'عمودي'),
-                          (DhikrReadingMode.focus, 'جلسة'),
+                          (DhikrReadingMode.focus, 'قراءة مركّزة'),
                         ])
                           ChoiceChip(
                             key: ValueKey('adhkar-mode-${mode.name}'),
@@ -144,13 +148,19 @@ Future<T?> _showAdhkarDisplaySettings<T>(
                     const Divider(),
                     toggle(
                       'auto',
-                      context.adhkarLabel('الانتقال التلقائي في الجلسة'),
+                      context.tr(
+                        'requested.autoAdvance',
+                        fallback: 'الانتقال تلقائيًا عند اكتمال العدد',
+                      ),
                       settings.autoAdvance,
                       (v) => settings.autoAdvance = v,
                     ),
                     toggle(
                       'dim',
-                      context.adhkarLabel('الوضع الخافت أثناء الجلسة'),
+                      context.tr(
+                        'requested.readingDark',
+                        fallback: 'الوضع الداكن أثناء القراءة',
+                      ),
                       settings.dim,
                       (v) => settings.dim = v,
                     ),

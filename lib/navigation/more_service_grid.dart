@@ -61,6 +61,7 @@ const moreServiceGroups = <(String, List<AppFeature>)>[
       AppFeature.mosques,
       AppFeature.assistant,
       AppFeature.subscription,
+      AppFeature.smartReminders,
       AppFeature.ourApps,
     ],
   ),

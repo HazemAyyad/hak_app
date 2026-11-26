@@ -5,7 +5,9 @@ class PrayerSettingsPage extends StatefulWidget {
     super.key,
     required this.controller,
     this.initialLocationChoice,
+    this.embedded = false,
   });
+  final bool embedded;
   final String? initialLocationChoice;
   final PrayerController controller;
   @override
@@ -196,12 +198,19 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
     final owner = _scope;
     setState(() => _saving = true);
     try {
+      final draftPlace = _draft.location;
+      final samePoint =
+          hasLocation &&
+          draftPlace != null &&
+          double.parse(_numericInput(_lat.text)) == draftPlace.latitude &&
+          double.parse(_numericInput(_lng.text)) == draftPlace.longitude;
       final place = hasLocation
           ? PrayerLocation(
               latitude: double.parse(_numericInput(_lat.text)),
               longitude: double.parse(_numericInput(_lng.text)),
               zone: _zone,
               label: _label.text.trim(),
+              countryCode: samePoint ? draftPlace.countryCode : null,
             )
           : null;
       final old = widget.controller.config.location;
@@ -356,517 +365,430 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection:
-        LocalizationScope.maybeOf(context)?.language.direction ??
-        TextDirection.rtl,
-    child: Scaffold(
-      backgroundColor: AppPalette.of(context).background,
-      body: ListenableBuilder(
-        listenable: widget.controller,
-        builder: (context, _) => CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: SettingsHeader(
-                title: context.prayerLabel('الموقع وحساب المواقيت'),
-                subtitle: context.prayerLabel('المدينة والدولة وطريقة الحساب'),
-                icon: Icons.location_on_outlined,
+  Widget _settingsForm(BuildContext context) => Form(
+    key: _form,
+    child: Column(
+      children: [
+        _panel(context, HijriCorrectionControl(controller: widget.controller)),
+        if (widget.controller.error case final error?) _notice(context, error),
+        _panel(
+          context,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                context.prayerLabel('الموقع المعتمد'),
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
               ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
-              sliver: SliverToBoxAdapter(
-                child: Form(
-                  key: _form,
-                  child: Column(
-                    children: [
-                      if (widget.controller.error case final error?)
-                        _notice(context, error),
-                      _panel(
-                        context,
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              context.prayerLabel('الموقع المعتمد'),
-                              style: TextStyle(
-                                fontSize: 21,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (widget.controller.config.location
-                                case final location?)
-                              Text(
-                                location.city != null &&
-                                        location.country != null
-                                    ? '${location.city}، ${location.country}'
-                                    : location.label,
-                                key: const ValueKey('saved-prayer-place'),
-                                style: TextStyle(
-                                  color: AppPalette.of(context).tealHeading,
-                                ),
-                              ),
-                            const SizedBox(height: 10),
-                            FilledButton.icon(
-                              onPressed: widget.controller.locating || _saving
-                                  ? null
-                                  : _locate,
-                              icon: widget.controller.locating
-                                  ? const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : Icon(
-                                      widget.controller.config.location == null
-                                          ? Icons.my_location
-                                          : Icons.refresh,
-                                    ),
-                              label: Text(
-                                widget.controller.locating
-                                    ? context.prayerLabel('جارٍ تحديد الموقع…')
-                                    : widget.controller.config.location == null
-                                    ? context.prayerLabel(
-                                        'تحديد موقع الجهاز بإذن منك',
-                                      )
-                                    : context.prayerLabel('تحديث موقع الجهاز'),
-                              ),
-                            ),
-                            if (widget.controller.locationErrorCode ==
-                                    'denied' ||
-                                widget.controller.locationErrorCode ==
-                                    'disabled')
-                              TextButton(
-                                onPressed:
-                                    widget.controller.locationErrorCode ==
-                                            'disabled' &&
-                                        defaultTargetPlatform ==
-                                            TargetPlatform.android
-                                    ? _locate
-                                    : widget.controller.openSettings,
-                                child: Text(
-                                  context.tr('prayer.openLocationSettings'),
-                                ),
-                              ),
-                            if (widget.controller.locationNotice
-                                case final notice?)
-                              Text(
-                                notice,
-                                style: TextStyle(
-                                  color: AppPalette.of(context).tealHeading,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            Text(
-                              context.prayerLabel(
-                                'لتسمية المدينة والدولة نستخدم خدمة الأماكن في نظام الجهاز. قد تحتاج إلى الإنترنت.',
-                              ),
-                              style: TextStyle(
-                                color: AppPalette.of(context).muted,
-                                fontSize: 11,
-                              ),
-                            ),
-                            TextButton(
-                              onPressed:
-                                  widget.controller.locationErrorCode ==
-                                          'disabled' &&
-                                      defaultTargetPlatform ==
-                                          TargetPlatform.android
-                                  ? _locate
-                                  : widget.controller.openSettings,
-                              child: Text(
-                                context.prayerLabel(
-                                  'فتح أذونات الموقع في الجهاز',
-                                ),
-                              ),
-                            ),
-                            if (widget.controller.config.location
-                                case final place?)
-                              if (place.fromDevice)
-                                Text(
-                                  context.tr(
-                                    'prayer.lastMeasurement',
-                                    args: {
-                                      'date': place.measuredAt == null
-                                          ? context.prayerLabel('غير متاح')
-                                          : LocalizationScope.maybeOf(
-                                                  context,
-                                                )?.formats.gregorianDateTime(
-                                                  place.measuredAt!.toLocal(),
-                                                ) ??
-                                                place.measuredAt!
-                                                    .toLocal()
-                                                    .toString()
-                                                    .split('.')
-                                                    .first,
-                                      'accuracy':
-                                          LocalizationScope.maybeOf(
-                                            context,
-                                          )?.formats.number(
-                                            place.accuracy?.round() ?? 0,
-                                          ) ??
-                                          '${place.accuracy?.round() ?? 0}',
-                                    },
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppPalette.of(context).muted,
-                                  ),
-                                ),
-                            const SizedBox(height: 8),
-                            if (_draft.location case final place?)
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: Icon(
-                                  Icons.place_outlined,
-                                  color: AppPalette.of(context).tealHeading,
-                                ),
-                                title: Text(place.label),
-                                subtitle: Text(
-                                  place.zone,
-                                  textDirection: TextDirection.ltr,
-                                ),
-                              ),
-                            Text(
-                              context.prayerLabel('الاختيار اليدوي'),
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 8),
-                            OutlinedButton.icon(
-                              onPressed: () => _pickLocation(map: false),
-                              icon: const Icon(Icons.search),
-                              label: Text(
-                                context.prayerLabel('بحث عن دولة أو مدينة'),
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () => _pickLocation(map: true),
-                              icon: const Icon(Icons.map_outlined),
-                              label: Text(
-                                context.prayerLabel('تحديد نقطة على الخريطة'),
-                              ),
-                            ),
-                            Text(
-                              context.prayerLabel(
-                                'بعد اختيار الموقع اضغط «حفظ إعدادات الصلاة».',
-                              ),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppPalette.of(context).muted,
-                              ),
-                            ),
-                            ExpansionTile(
-                              tilePadding: EdgeInsets.zero,
-                              title: Text(
-                                context.prayerLabel(
-                                  'ضبط الإحداثيات والمنطقة الزمنية يدويًا',
-                                ),
-                                style: TextStyle(fontSize: 12),
-                              ),
-                              children: [
-                                TextFormField(
-                                  controller: _label,
-                                  decoration: InputDecoration(
-                                    labelText: context.prayerLabel(
-                                      'اسم الموقع اليدوي',
-                                    ),
-                                  ),
-                                  maxLength: 100,
-                                  validator: (v) =>
-                                      v == null || v.trim().isEmpty
-                                      ? context.prayerLabel('اكتب اسماً للموقع')
-                                      : null,
-                                ),
-                                for (final entry in [
-                                  (
-                                    _lat,
-                                    context.prayerLabel(
-                                      'خط العرض (-90 إلى 90)',
-                                    ),
-                                    90,
-                                  ),
-                                  (
-                                    _lng,
-                                    context.prayerLabel(
-                                      'خط الطول (-180 إلى 180)',
-                                    ),
-                                    180,
-                                  ),
-                                ])
-                                  TextFormField(
-                                    controller: entry.$1,
-                                    textDirection: TextDirection.ltr,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          decimal: true,
-                                          signed: true,
-                                        ),
-                                    decoration: InputDecoration(
-                                      labelText: context.prayerLabel(entry.$2),
-                                    ),
-                                    validator: (value) {
-                                      final n = _angle(value ?? '');
-                                      return n == null ||
-                                              !n.isFinite ||
-                                              n.abs() > entry.$3
-                                          ? context.prayerLabel(
-                                              'أدخل إحداثية صحيحة',
-                                            )
-                                          : null;
-                                    },
-                                  ),
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    context.prayerLabel(
-                                      'المنطقة الزمنية للموقع',
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    _zone,
-                                    textDirection: TextDirection.ltr,
-                                  ),
-                                  trailing: const Icon(Icons.chevron_left),
-                                  onTap: _pickZone,
-                                ),
-                                TextButton(
-                                  onPressed: () async {
-                                    final owner = _scope;
-                                    final state = await widget.controller
-                                        .deviceStatus();
-                                    final zone = state['zone'];
-                                    if (mounted &&
-                                        owner == _scope &&
-                                        zone is String &&
-                                        tz.timeZoneDatabase.locations
-                                            .containsKey(zone)) {
-                                      setState(() => _zone = zone);
-                                    }
-                                  },
-                                  child: Text(
-                                    context.prayerLabel(
-                                      'استخدام المنطقة الزمنية الحالية للجهاز',
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+              if (widget.controller.config.location case final location?)
+                Text(
+                  location.city != null && location.country != null
+                      ? '${location.city}، ${location.country}'
+                      : location.label,
+                  key: const ValueKey('saved-prayer-place'),
+                  style: TextStyle(color: AppPalette.of(context).tealHeading),
+                ),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: widget.controller.locating || _saving
+                    ? null
+                    : _locate,
+                icon: widget.controller.locating
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        widget.controller.config.location == null
+                            ? Icons.my_location
+                            : Icons.refresh,
                       ),
-                      _panel(
-                        context,
-                        Column(
-                          children: [
-                            DropdownButtonFormField<PrayerMethod>(
-                              initialValue: _draft.method,
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                labelText: context.prayerLabel('طريقة الحساب'),
-                              ),
-                              items: [
-                                for (final method in PrayerMethod.values)
-                                  DropdownMenuItem(
-                                    value: method,
-                                    child: Text(method.displayLabel(context)),
-                                  ),
-                              ],
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(
-                                    () =>
-                                        _draft = _draft.copyWith(method: value),
-                                  );
-                                }
-                              },
-                            ),
-                            if (_draft.method == PrayerMethod.custom) ...[
-                              _calculationField(_fajrAngle, 'prayer.fajrAngle'),
-                              _calculationField(_ishaAngle, 'prayer.ishaAngle'),
-                              _calculationField(
-                                _ishaInterval,
-                                'prayer.ishaInterval',
-                                interval: true,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(context.tr('prayer.ishaIntervalHelp')),
-                            ],
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                context.prayerLabel('حساب العصر الحنفي'),
-                              ),
-                              subtitle: Text(
-                                context.prayerLabel(
-                                  'عند الإيقاف يستخدم حساب العصر الشافعي',
-                                ),
-                              ),
-                              value: _draft.hanafi,
-                              onChanged: (v) => setState(
-                                () => _draft = _draft.copyWith(hanafi: v),
-                              ),
-                            ),
-                            DropdownButtonFormField<String>(
-                              initialValue: _draft.highLatitude,
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                labelText: context.prayerLabel(
-                                  'خطوط العرض العالية',
-                                ),
-                              ),
-                              items: [
-                                for (final e in {
-                                  'recommended': context.prayerLabel(
-                                    'القاعدة الموصى بها للموقع',
-                                  ),
-                                  'middle': context.prayerLabel('منتصف الليل'),
-                                  'seventh': context.prayerLabel('سُبع الليل'),
-                                  'angle': context.prayerLabel(
-                                    'حسب زاوية الشفق',
-                                  ),
-                                }.entries)
-                                  DropdownMenuItem(
-                                    value: e.key,
-                                    child: Text(e.value),
-                                  ),
-                              ],
-                              onChanged: (v) {
-                                if (v != null) {
-                                  setState(
-                                    () => _draft = _draft.copyWith(
-                                      highLatitude: v,
-                                    ),
-                                  );
-                                }
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              context.prayerLabel(
-                                'الطرق حسابية وقد تختلف عن التوقيت الرسمي. أم القرى: يمكن زيادة تصحيح العشاء 30 دقيقة في رمضان حسب اعتمادك المحلي.',
-                              ),
-                              style: TextStyle(fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _panel(
-                        context,
-                        Column(
-                          children: [
-                            Text(
-                              context.prayerLabel('تصحيح المواقيت بالدقائق'),
-                              style: TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            for (final prayer in PrayerName.values)
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(prayer.displayLabel(context)),
-                                  ),
-                                  IconButton(
-                                    tooltip: context.tr(
-                                      'prayer.subtractMinute',
-                                      args: {
-                                        'prayer': prayer.displayLabel(context),
-                                      },
-                                    ),
-                                    onPressed: () => _setOffset(
-                                      prayer,
-                                      (_draft.adjustments[prayer.name] ?? 0) -
-                                          1,
-                                    ),
-                                    icon: const Icon(
-                                      Icons.remove_circle_outline,
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => _editOffset(prayer),
-                                    child: Text(
-                                      '${_draft.adjustments[prayer.name] ?? 0}',
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: context.tr(
-                                      'prayer.addMinute',
-                                      args: {
-                                        'prayer': prayer.displayLabel(context),
-                                      },
-                                    ),
-                                    onPressed: () => _setOffset(
-                                      prayer,
-                                      (_draft.adjustments[prayer.name] ?? 0) +
-                                          1,
-                                    ),
-                                    icon: const Icon(Icons.add_circle_outline),
-                                  ),
-                                ],
-                              ),
-                          ],
-                        ),
-                      ),
-                      FilledButton.icon(
-                        onPressed: _saving || widget.controller.locating
-                            ? null
-                            : _save,
-                        icon: const Icon(Icons.check),
-                        label: Text(
-                          _saving
-                              ? context.prayerLabel('جارٍ الحفظ…')
-                              : context.prayerLabel('حفظ إعدادات الصلاة'),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () async {
-                          final owner = _scope;
-                          final yes = await showDialog<bool>(
-                            context: context,
-                            builder: (context) => AlertDialog(
-                              title: Text(
-                                context.prayerLabel(
-                                  'مسح الموقع وإعدادات الصلاة؟',
-                                ),
-                              ),
-                              content: Text(
-                                context.prayerLabel(
-                                  'تلغي تذكيرات الصلاة لهذا الحساب وتبقى بقية بياناتك محفوظة.',
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () =>
-                                      Navigator.pop(context, false),
-                                  child: Text(context.prayerLabel('إلغاء')),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(context, true),
-                                  child: Text(context.prayerLabel('مسح')),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (mounted && yes == true && owner == _scope) {
-                            await widget.controller.reset();
-                            if (mounted) setState(_fill);
-                          }
-                        },
-                        child: Text(
-                          context.prayerLabel('مسح الموقع وإعدادات هذا القسم'),
-                        ),
-                      ),
-                    ],
-                  ),
+                label: Text(
+                  widget.controller.locating
+                      ? context.prayerLabel('جارٍ تحديد الموقع…')
+                      : widget.controller.config.location == null
+                      ? context.prayerLabel('تحديد موقع الجهاز بإذن منك')
+                      : context.prayerLabel('تحديث موقع الجهاز'),
                 ),
               ),
-            ),
-          ],
+              if (widget.controller.locationErrorCode == 'denied' ||
+                  widget.controller.locationErrorCode == 'disabled')
+                TextButton(
+                  onPressed:
+                      widget.controller.locationErrorCode == 'disabled' &&
+                          defaultTargetPlatform == TargetPlatform.android
+                      ? _locate
+                      : widget.controller.openSettings,
+                  child: Text(context.tr('prayer.openLocationSettings')),
+                ),
+              if (widget.controller.locationNotice case final notice?)
+                Text(
+                  notice,
+                  style: TextStyle(
+                    color: AppPalette.of(context).tealHeading,
+                    fontSize: 12,
+                  ),
+                ),
+              Text(
+                context.prayerLabel(
+                  'لتسمية المدينة والدولة نستخدم خدمة الأماكن في نظام الجهاز. قد تحتاج إلى الإنترنت.',
+                ),
+                style: TextStyle(
+                  color: AppPalette.of(context).muted,
+                  fontSize: 11,
+                ),
+              ),
+              TextButton(
+                onPressed:
+                    widget.controller.locationErrorCode == 'disabled' &&
+                        defaultTargetPlatform == TargetPlatform.android
+                    ? _locate
+                    : widget.controller.openSettings,
+                child: Text(context.prayerLabel('فتح أذونات الموقع في الجهاز')),
+              ),
+              if (widget.controller.config.location case final place?)
+                if (place.fromDevice)
+                  Text(
+                    context.tr(
+                      'prayer.lastMeasurement',
+                      args: {
+                        'date': place.measuredAt == null
+                            ? context.prayerLabel('غير متاح')
+                            : LocalizationScope.maybeOf(
+                                    context,
+                                  )?.formats.gregorianDateTime(
+                                    place.measuredAt!.toLocal(),
+                                  ) ??
+                                  place.measuredAt!
+                                      .toLocal()
+                                      .toString()
+                                      .split('.')
+                                      .first,
+                        'accuracy':
+                            LocalizationScope.maybeOf(
+                              context,
+                            )?.formats.number(place.accuracy?.round() ?? 0) ??
+                            '${place.accuracy?.round() ?? 0}',
+                      },
+                    ),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppPalette.of(context).muted,
+                    ),
+                  ),
+              const SizedBox(height: 8),
+              if (_draft.location case final place?)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.place_outlined,
+                    color: AppPalette.of(context).tealHeading,
+                  ),
+                  title: Text(place.label),
+                  subtitle: Text(place.zone, textDirection: TextDirection.ltr),
+                ),
+              Text(
+                context.prayerLabel('الاختيار اليدوي'),
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _pickLocation(map: false),
+                icon: const Icon(Icons.search),
+                label: Text(context.prayerLabel('بحث عن دولة أو مدينة')),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _pickLocation(map: true),
+                icon: const Icon(Icons.map_outlined),
+                label: Text(context.prayerLabel('تحديد نقطة على الخريطة')),
+              ),
+              Text(
+                context.prayerLabel(
+                  'بعد اختيار الموقع اضغط «حفظ إعدادات الصلاة».',
+                ),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppPalette.of(context).muted,
+                ),
+              ),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text(
+                  context.prayerLabel('ضبط الإحداثيات والمنطقة الزمنية يدويًا'),
+                  style: TextStyle(fontSize: 12),
+                ),
+                children: [
+                  TextFormField(
+                    controller: _label,
+                    decoration: InputDecoration(
+                      labelText: context.prayerLabel('اسم الموقع اليدوي'),
+                    ),
+                    maxLength: 100,
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? context.prayerLabel('اكتب اسماً للموقع')
+                        : null,
+                  ),
+                  for (final entry in [
+                    (_lat, context.prayerLabel('خط العرض (-90 إلى 90)'), 90),
+                    (_lng, context.prayerLabel('خط الطول (-180 إلى 180)'), 180),
+                  ])
+                    TextFormField(
+                      controller: entry.$1,
+                      textDirection: TextDirection.ltr,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: context.prayerLabel(entry.$2),
+                      ),
+                      validator: (value) {
+                        final n = _angle(value ?? '');
+                        return n == null || !n.isFinite || n.abs() > entry.$3
+                            ? context.prayerLabel('أدخل إحداثية صحيحة')
+                            : null;
+                      },
+                    ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(context.prayerLabel('المنطقة الزمنية للموقع')),
+                    subtitle: Text(_zone, textDirection: TextDirection.ltr),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: _pickZone,
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final owner = _scope;
+                      final state = await widget.controller.deviceStatus();
+                      final zone = state['zone'];
+                      if (mounted &&
+                          owner == _scope &&
+                          zone is String &&
+                          tz.timeZoneDatabase.locations.containsKey(zone)) {
+                        setState(() => _zone = zone);
+                      }
+                    },
+                    child: Text(
+                      context.prayerLabel(
+                        'استخدام المنطقة الزمنية الحالية للجهاز',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
+        _panel(
+          context,
+          Column(
+            children: [
+              DropdownButtonFormField<PrayerMethod>(
+                initialValue: _draft.method,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: context.prayerLabel('طريقة الحساب'),
+                ),
+                items: [
+                  for (final method in PrayerMethod.values)
+                    DropdownMenuItem(
+                      value: method,
+                      child: Text(method.displayLabel(context)),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _draft = _draft.copyWith(method: value));
+                  }
+                },
+              ),
+              if (_draft.method == PrayerMethod.automatic)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 8),
+                  child: Text(
+                    context.tr(
+                      'prayer.automaticMethodHelp',
+                      args: {
+                        'method': _draft.method
+                            .resolve(_draft.location)
+                            .displayLabel(context),
+                      },
+                    ),
+                  ),
+                ),
+              if (_draft.method == PrayerMethod.custom) ...[
+                _calculationField(_fajrAngle, 'prayer.fajrAngle'),
+                _calculationField(_ishaAngle, 'prayer.ishaAngle'),
+                _calculationField(
+                  _ishaInterval,
+                  'prayer.ishaInterval',
+                  interval: true,
+                ),
+                const SizedBox(height: 8),
+                Text(context.tr('prayer.ishaIntervalHelp')),
+              ],
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(context.prayerLabel('حساب العصر الحنفي')),
+                subtitle: Text(
+                  context.prayerLabel('عند الإيقاف يستخدم حساب العصر الشافعي'),
+                ),
+                value: _draft.hanafi,
+                onChanged: (v) =>
+                    setState(() => _draft = _draft.copyWith(hanafi: v)),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _draft.highLatitude,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: context.prayerLabel('خطوط العرض العالية'),
+                ),
+                items: [
+                  for (final e in {
+                    'recommended': context.prayerLabel(
+                      'القاعدة الموصى بها للموقع',
+                    ),
+                    'middle': context.prayerLabel('منتصف الليل'),
+                    'seventh': context.prayerLabel('سُبع الليل'),
+                    'angle': context.prayerLabel('حسب زاوية الشفق'),
+                  }.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _draft = _draft.copyWith(highLatitude: v));
+                  }
+                },
+              ),
+              const SizedBox(height: 12),
+              Text(
+                context.prayerLabel(
+                  'الطرق حسابية وقد تختلف عن التوقيت الرسمي. أم القرى: يمكن زيادة تصحيح العشاء 30 دقيقة في رمضان حسب اعتمادك المحلي.',
+                ),
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        _panel(
+          context,
+          Column(
+            children: [
+              Text(
+                context.prayerLabel('تصحيح المواقيت بالدقائق'),
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+              ),
+              for (final prayer in PrayerName.values)
+                Row(
+                  children: [
+                    Expanded(child: Text(prayer.displayLabel(context))),
+                    IconButton(
+                      tooltip: context.tr(
+                        'prayer.subtractMinute',
+                        args: {'prayer': prayer.displayLabel(context)},
+                      ),
+                      onPressed: () => _setOffset(
+                        prayer,
+                        (_draft.adjustments[prayer.name] ?? 0) - 1,
+                      ),
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                    TextButton(
+                      onPressed: () => _editOffset(prayer),
+                      child: Text('${_draft.adjustments[prayer.name] ?? 0}'),
+                    ),
+                    IconButton(
+                      tooltip: context.tr(
+                        'prayer.addMinute',
+                        args: {'prayer': prayer.displayLabel(context)},
+                      ),
+                      onPressed: () => _setOffset(
+                        prayer,
+                        (_draft.adjustments[prayer.name] ?? 0) + 1,
+                      ),
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: _saving || widget.controller.locating ? null : _save,
+          icon: const Icon(Icons.check),
+          label: Text(
+            _saving
+                ? context.prayerLabel('جارٍ الحفظ…')
+                : context.prayerLabel('حفظ إعدادات الصلاة'),
+          ),
+        ),
+        TextButton(
+          onPressed: () async {
+            final owner = _scope;
+            final yes = await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: Text(context.prayerLabel('مسح الموقع وإعدادات الصلاة؟')),
+                content: Text(
+                  context.prayerLabel(
+                    'تلغي تذكيرات الصلاة لهذا الحساب وتبقى بقية بياناتك محفوظة.',
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: Text(context.prayerLabel('إلغاء')),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(context.prayerLabel('مسح')),
+                  ),
+                ],
+              ),
+            );
+            if (mounted && yes == true && owner == _scope) {
+              await widget.controller.reset();
+              if (mounted) setState(_fill);
+            }
+          },
+          child: Text(context.prayerLabel('مسح الموقع وإعدادات هذا القسم')),
+        ),
+      ],
     ),
   );
+
+  @override
+  Widget build(BuildContext context) => widget.embedded
+      ? ListenableBuilder(
+          listenable: widget.controller,
+          builder: (context, _) => _settingsForm(context),
+        )
+      : Directionality(
+          textDirection:
+              LocalizationScope.maybeOf(context)?.language.direction ??
+              TextDirection.rtl,
+          child: Scaffold(
+            backgroundColor: AppPalette.of(context).background,
+            body: ListenableBuilder(
+              listenable: widget.controller,
+              builder: (context, _) => CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: SettingsHeader(
+                      title: context.prayerLabel('الموقع وحساب المواقيت'),
+                      subtitle: context.prayerLabel(
+                        'المدينة والدولة وطريقة الحساب',
+                      ),
+                      icon: Icons.location_on_outlined,
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+                    sliver: SliverToBoxAdapter(child: _settingsForm(context)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
 }

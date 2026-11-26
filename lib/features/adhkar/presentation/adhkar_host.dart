@@ -1,5 +1,8 @@
 import '../../../app_loading.dart';
 import 'dart:async';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import '../../../core/presentation/reading_duration_badge.dart';
+import '../../settings/presentation/smart_reminders_link.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/device/haq_vibration.dart';
@@ -425,6 +428,7 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
         if (currentScope() == scope) await settings.save(preferences, scope);
       },
       beforeSettings: (context) => [
+        SmartRemindersLink(controller: host.widget.controller),
         TextFormField(
           key: const ValueKey('adhkar-search'),
           initialValue: query,

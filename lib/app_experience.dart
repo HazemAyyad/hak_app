@@ -54,7 +54,11 @@ class AppExperienceController extends ChangeNotifier {
     return bottomBarVisible && (root?.length ?? 0) <= 1;
   }
 
+  bool get _editingShare =>
+      _routes['root']?.lastOrNull?.settings.name == '/share/card';
+
   bool get needsDecision =>
+      !_editingShare &&
       _media != null &&
       (_media!.playing || _media!.buffering) &&
       _origin != location &&
@@ -73,6 +77,7 @@ class AppExperienceController extends ChangeNotifier {
         route is Route &&
         (route.settings.name?.startsWith('/quran/read/') ?? false);
     return _media != null &&
+        !_editingShare &&
         isDocked(_media!) &&
         _popups == 0 &&
         !readingQuran &&

@@ -517,63 +517,78 @@ class _PrayerTimeRow extends StatelessWidget {
         color: next ? p.paleTeal : Colors.transparent,
         borderRadius: BorderRadius.circular(18),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              moment.name.displayLabel(context),
-              style: TextStyle(
-                fontWeight: next ? FontWeight.bold : FontWeight.normal,
-                color: p.heading,
-              ),
+      child: InkWell(
+        key: ValueKey('prayer-row-${moment.name.name}'),
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => PrayerAlertPage(
+              controller: controller,
+              prayer: moment.name,
+              beforeAudio: beforeAudio,
+              enableReminders: enableReminders,
             ),
           ),
-          IconButton(
-            tooltip: context.tr(
-              'prayer.alertFor',
-              fallback: 'إعدادات ${moment.name.label}',
-              args: {'prayer': moment.name.displayLabel(context)},
-            ),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => PrayerAlertPage(
-                  controller: controller,
-                  prayer: moment.name,
-                  beforeAudio: beforeAudio,
-                  enableReminders: enableReminders,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                moment.name.displayLabel(context),
+                style: TextStyle(
+                  fontWeight: next ? FontWeight.bold : FontWeight.normal,
+                  color: p.heading,
                 ),
               ),
             ),
-            icon: Icon(
-              !enabled
-                  ? Icons.notifications_off_outlined
-                  : switch (alert.mode) {
-                      PrayerAlertMode.adhan => Icons.volume_up_outlined,
-                      PrayerAlertMode.chime =>
-                        Icons.notifications_active_outlined,
-                      PrayerAlertMode.vibration => Icons.vibration,
-                      PrayerAlertMode.silent => Icons.notifications_none,
-                    },
-              color: enabled ? p.tealHeading : p.muted,
-              size: 20,
-            ),
-          ),
-          Expanded(
-            child: Text(
-              LocalizationScope.maybeOf(
-                    context,
-                  )?.formats.clock12(moment.time) ??
-                  prayerClockLabel(moment.time),
-              textAlign: TextAlign.end,
-              textDirection: TextDirection.ltr,
-              style: TextStyle(
-                color: p.heading,
-                fontWeight: next ? FontWeight.bold : FontWeight.normal,
+            IconButton(
+              tooltip: context.tr(
+                'prayer.alertFor',
+                fallback: 'إعدادات ${moment.name.label}',
+                args: {'prayer': moment.name.displayLabel(context)},
+              ),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => PrayerAlertPage(
+                    controller: controller,
+                    prayer: moment.name,
+                    beforeAudio: beforeAudio,
+                    enableReminders: enableReminders,
+                  ),
+                ),
+              ),
+              icon: Icon(
+                !enabled
+                    ? Icons.notifications_off_outlined
+                    : switch (alert.mode) {
+                        PrayerAlertMode.adhan => Icons.volume_up_outlined,
+                        PrayerAlertMode.chime =>
+                          Icons.notifications_active_outlined,
+                        PrayerAlertMode.vibration => Icons.vibration,
+                        PrayerAlertMode.silent => Icons.notifications_none,
+                      },
+                color: enabled ? p.tealHeading : p.muted,
+                size: 20,
               ),
             ),
-          ),
-        ],
+            Expanded(
+              child: Text(
+                LocalizationScope.maybeOf(
+                      context,
+                    )?.formats.clock12(moment.time) ??
+                    prayerClockLabel(moment.time),
+                textAlign: TextAlign.end,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                  color: p.heading,
+                  fontWeight: next ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 import 'prayer_labels.dart';
+import 'hijri_correction_control.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -174,9 +175,9 @@ class PrayerPage extends StatelessWidget {
                       fallback:
                           'طريقة الحساب: ${controller.config.method.label}. المواقيت محسوبة وليست جدولاً رسمياً للمسجد. راجعها مع الجهة المحلية وعدّل الفروق عند الحاجة.',
                       args: {
-                        'method': controller.config.method.displayLabel(
-                          context,
-                        ),
+                        'method': controller.config.method
+                            .resolve(controller.config.location)
+                            .displayLabel(context),
                       },
                     ),
                   ),

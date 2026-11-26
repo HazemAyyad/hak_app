@@ -296,6 +296,8 @@ class AppSession extends ChangeNotifier {
     String password,
     String currentPassword, {
     String? currentGoogleToken,
+    String? currentFacebookToken,
+    String? currentFacebookNonce,
   }) async {
     if (busy || !verified || _token == null || areas.length != 1) return false;
     busy = true;
@@ -314,6 +316,8 @@ class AppSession extends ChangeNotifier {
           'password': password,
           'current_password': currentPassword,
           'current_id_token': ?currentGoogleToken,
+          'current_facebook_token': ?currentFacebookToken,
+          'current_facebook_nonce': ?currentFacebookNonce,
           'device': await deviceInfo(),
         },
       );

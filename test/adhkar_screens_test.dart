@@ -1,3 +1,5 @@
+import 'support/completed_section_guides.dart';
+import 'package:haq_app/features/adhkar/data/adhkar_preferences.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
@@ -88,7 +90,7 @@ void main() {
   });
   setUp(() async {
     visible = ValueNotifier(true);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({...completedSectionGuides});
     FlutterSecureStorage.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     appearance = AppAppearance(prefs);
@@ -431,7 +433,7 @@ void main() {
               find.byKey(const ValueKey('adhkar-tools')).evaluate().isNotEmpty,
         );
         await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
-        expect(find.text('عرض الأذكار والجلسة'), findsOneWidget);
+        expect(find.text('عرض الأذكار وطريقة القراءة'), findsOneWidget);
         expect(find.byType(Slider), findsOneWidget);
         expect(find.byKey(const ValueKey('adhkar-mode-cards')), findsOneWidget);
         await tap(tester, find.byKey(const ValueKey('adhkar-setting-every')));
@@ -530,7 +532,7 @@ void main() {
   });
 
   testWidgets(
-    'text taps count immediately, long press selects, and tap advances after zero',
+    'text taps count immediately, long press selects, and the exact target advances automatically',
     (tester) async {
       final messenger = tester.binding.defaultBinaryMessenger;
       final vibration = <MethodCall>[];
@@ -591,15 +593,15 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
       expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
-      await until(
-        tester,
-        () => find
-            .descendant(of: counter, matching: find.text('0'))
-            .evaluate()
-            .isNotEmpty,
-      );
-      await tester.tap(text);
       await until(tester, () => find.text('ذكر ثان').evaluate().isNotEmpty);
+      expect(counter, findsNothing);
+      final saved = await store.events('guest');
+      expect(
+        saved
+            .where((e) => e.subjectId == id && e.kind == ActivityKind.count)
+            .length,
+        3,
+      );
       expect(vibration, hasLength(1));
       expect(vibration.single.method, 'pulse');
       expect(vibration.single.arguments, {'strong': true});
@@ -853,6 +855,8 @@ void main() {
   testWidgets(
     'English text and reward share one page scroll with a pinned live counter',
     (tester) async {
+      final display = AdhkarPreferences()..autoAdvance = false;
+      await display.save(await SharedPreferences.getInstance(), 'guest');
       final localization = AppLocalization(
         await SharedPreferences.getInstance(),
       );
@@ -1449,7 +1453,7 @@ void main() {
       );
       await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
 
-      expect(find.text('عرض الأذكار والجلسة'), findsOneWidget);
+      expect(find.text('عرض الأذكار وطريقة القراءة'), findsOneWidget);
       await capture(tester, 'settings-narrow-dark');
       await tap(tester, find.byKey(const ValueKey('adhkar-settings-close')));
       await tester.binding.handlePopRoute();

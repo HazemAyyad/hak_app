@@ -367,7 +367,7 @@ void main() {
         false,
       );
       expect(c.config.reminderLanguage, 'ar');
-      expect(c.reminderVariant, startsWith('ar'));
+      expect(c.reminderVariant, 'pn-current');
     },
   );
   test(

@@ -11,6 +11,7 @@ class _AdhkarReader extends StatefulWidget {
 class _AdhkarReaderState extends State<_AdhkarReader>
     with WidgetsBindingObserver, RouteAware {
   final volume = AdhkarVolumeControls();
+  final _listScroll = ItemScrollController();
   bool _allowPop = false,
       _completionShown = false,
       _resumed = true,
@@ -256,6 +257,24 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     } else if (c.settings.hapticEvery) {
       unawaited(HaqVibration.light());
     }
+    if (c.settings.mode == DhikrReadingMode.list &&
+        c.settings.autoAdvance &&
+        c.current.id != item.id &&
+        _listScroll.isAttached) {
+      final entries = c.items
+          .where(
+            (entry) => !c.settings.hideCompleted || c.remaining(entry.id) > 0,
+          )
+          .toList();
+      final index = entries.indexWhere((entry) => entry.id == c.current.id);
+      if (index >= 0)
+        unawaited(
+          _listScroll.scrollTo(
+            index: index,
+            duration: const Duration(milliseconds: 250),
+          ),
+        );
+    }
   }
 
   Future<void> _favorite([DhikrEntry? item]) async {
@@ -270,7 +289,10 @@ class _AdhkarReaderState extends State<_AdhkarReader>
   void _share(DhikrEntry item) {
     unawaited(
       _overlay(
-        () => chooseContentShare(context, ShareCardContent.adhkar(item.text)),
+        () => chooseContentShare(
+          context,
+          ShareCardContent.adhkar(item.text),
+        ),
       ),
     );
   }
@@ -396,6 +418,26 @@ class _AdhkarReaderState extends State<_AdhkarReader>
               _editDhikrDialog(context, PersonalAdhkar(c.activity), item: item),
         );
         if (edited == true && item.personal) await _reopen();
+      case 'removeFromGroup':
+        final model = _editableGroup;
+        if (model != null &&
+            await _overlay(
+                  () => _confirm(
+                    context,
+                    'إزالة الذكر من هذه المجموعة؟',
+                    'يبقى المصدر وتاريخ قراءتك محفوظين.',
+                    accept: 'إزالة',
+                  ),
+                ) ==
+                true) {
+          await PersonalAdhkar(c.activity).saveGroup(
+            id: model.id,
+            title: model.title,
+            order: model.order,
+            items: model.itemIds.where((id) => id != item.id).toList(),
+          );
+          await _reopen();
+        }
       case 'delete':
         if (item.personal &&
             await _overlay(
@@ -476,6 +518,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
               ? context.adhkarLabel('تعديل الذكر الشخصي')
               : context.adhkarLabel('حفظ نسخة شخصية'),
         ),
+        if (_editableGroup != null) ('removeFromGroup', 'إزالة من المجموعة'),
         if (item.personal) ('delete', context.adhkarLabel('حذف الذكر الشخصي')),
         if (c.group.id != 'personal:all')
           ('group', context.adhkarLabel('تعديل المجموعة وترتيب الأذكار')),
@@ -490,6 +533,9 @@ class _AdhkarReaderState extends State<_AdhkarReader>
       settings: c.settings,
       onSave: c.saveSettings,
       volumeSupported: volume.supported,
+      beforeSettings: (_) => [
+        SmartRemindersLink(controller: widget.host.widget.controller),
+      ],
     ),
   );
 
@@ -530,15 +576,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                     : null,
                 child: _readingText(context, item),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _card(
-          context,
-          padding: EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            children: [
+              const SizedBox(height: 16),
               Semantics(
                 button: true,
                 label: context.tr(
@@ -596,7 +634,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                     LinearProgressIndicator(
                       key: ValueKey('item-progress-${item.id}'),
                       value: 1 - remaining / c.session.targets[item.id]!,
-                      minHeight: 4,
+                      minHeight: 7,
                       color: colors.tealHeading,
                       backgroundColor: colors.border,
                     ),
@@ -683,14 +721,6 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                           'تغيّر الحساب أو اليوم؛ ارجع لفتح أذكارك الحالية',
                         ),
                   ),
-                if (c.activity.syncError case final message?)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: Text(
-                      message,
-                      style: TextStyle(color: colors.muted, fontSize: 11),
-                    ),
-                  ),
                 if (c.completed)
                   Padding(
                     padding: const EdgeInsets.all(12),
@@ -699,8 +729,12 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                     ),
                   ),
                 Expanded(
-                  child: ListView.builder(
+                  child: ScrollablePositionedList.builder(
                     key: PageStorageKey('reader-${c.session.id}-list'),
+                    itemScrollController: _listScroll,
+                    initialScrollIndex: entries.isEmpty
+                        ? 0
+                        : c.cursor.clamp(0, entries.length - 1),
                     padding: const EdgeInsets.all(16),
                     itemCount: entries.length,
                     itemBuilder: (context, index) => Padding(
@@ -724,6 +758,14 @@ class _AdhkarReaderState extends State<_AdhkarReader>
           ? Theme(
               data: Theme.of(context).copyWith(
                 brightness: Brightness.dark,
+                extensions: [
+                  AppAccent(
+                    Theme.of(context).extension<AppAccent>()?.color ??
+                        AppColor.haq,
+                    Brightness.dark,
+                    darkStyle: AppDarkStyle.black,
+                  ),
+                ],
                 colorScheme: ColorScheme.fromSeed(
                   seedColor: const Color(0xFF278B83),
                   brightness: Brightness.dark,

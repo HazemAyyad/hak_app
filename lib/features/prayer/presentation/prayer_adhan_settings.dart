@@ -23,6 +23,7 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
   Map<String, dynamic> device = {};
   bool busy = false;
   int? volumeDraft;
+  final _locationForm = GlobalKey();
   String? volumeOwner;
   PrayerController get c => widget.controller;
   @override
@@ -298,6 +299,58 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                               title: Text(
                                 context.tr('prayer.permissionsReady'),
                               ),
+                            ),
+                          if ([
+                            'xiaomi',
+                            'redmi',
+                            'poco',
+                          ].contains(device['vendor']))
+                            ListTile(
+                              key: const ValueKey('adhan-autostart-settings'),
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.restart_alt),
+                              title: Text(
+                                context.tr('prayer.backgroundAutostart'),
+                              ),
+                              subtitle: Text(
+                                context.tr('prayer.backgroundAutostartHelp'),
+                              ),
+                              onTap: busy
+                                  ? null
+                                  : () async {
+                                      try {
+                                        await AdhanLibrary.bridge
+                                            .invokeMethod<void>(
+                                              'autoStartSettings',
+                                            );
+                                      } on PlatformException {
+                                        if (!context.mounted) return;
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              context.tr(
+                                                'prayer.permissionSetupError',
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                            ),
+                          if (device['platform'] == 'android')
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.battery_saver_outlined),
+                              title: Text(
+                                context.tr('prayer.backgroundBattery'),
+                              ),
+                              subtitle: Text(
+                                context.tr('prayer.backgroundBatteryHelp'),
+                              ),
+                              onTap: () => AdhanLibrary.bridge
+                                  .invokeMethod<void>('batterySettings'),
                             ),
                           if (kDebugMode && device['platform'] == 'android')
                             Wrap(
@@ -756,21 +809,9 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                         ],
                       ),
                     ),
-                    _panel(
-                      context,
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          context.prayerLabel('الموقع وحساب المواقيت'),
-                        ),
-                        subtitle: Text(
-                          config.location?.label ??
-                              context.prayerLabel('حدّد المدينة والدولة'),
-                        ),
-                        trailing: const Icon(Icons.chevron_left),
-                        onTap: _openPrayerSettings,
-                      ),
-                    ),
+                    Text('الموقع وحساب المواقيت', style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 12),
+                    KeyedSubtree(key: _locationForm, child: PrayerSettingsPage(controller: c, embedded: true)),
                   ],
                 ),
               ),
@@ -782,11 +823,10 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
   );
 
   void _openPrayerSettings() {
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => PrayerSettingsPage(controller: c),
-      ),
-    );
+    final formContext = _locationForm.currentContext;
+    if (formContext != null) {
+      unawaited(Scrollable.ensureVisible(formContext, alignment: 0,
+        duration: const Duration(milliseconds: 300)));
+    }
   }
 }

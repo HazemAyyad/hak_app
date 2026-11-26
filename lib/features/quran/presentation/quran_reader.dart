@@ -1,9 +1,11 @@
 import 'dart:async';
+import '../../../core/presentation/reading_duration_badge.dart';
 
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/content_presentation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
@@ -16,10 +18,13 @@ import 'quran_widgets.dart';
 import 'quran_script.dart';
 import 'quran_account.dart';
 import 'quran_mushaf.dart';
+import 'quran_ornaments.dart';
 import 'quran_reader_player.dart';
 import 'quran_audio_widgets.dart' show chooseVerseRange;
 import 'quran_audio_pages.dart';
 import 'quran_tafsir.dart';
+import 'quran_frame_diagnostics.dart';
+import 'quran_search.dart';
 import '../../sharing/share_card.dart';
 
 class QuranReader extends StatefulWidget {
@@ -30,20 +35,32 @@ class QuranReader extends StatefulWidget {
     required this.onFullscreenChanged,
     this.highlight,
     this.onActiveVerseChanged,
+    this.onFullscreenModeChanged,
+    this.onExitRequested,
+    this.onConfirmReading,
+    this.confirmReadingLabel,
+    this.canConfirmReading = true,
     this.accountBuilder,
   });
   final QuranController controller;
   final QuranVerse verse;
   final String? highlight;
-  final Widget Function()? accountBuilder;
   final ValueChanged<QuranVerse>? onActiveVerseChanged;
   final ValueChanged<bool> onFullscreenChanged;
+
+  /// Explicit fullscreen mode, independent of the page layout's chrome space.
+  final ValueChanged<bool>? onFullscreenModeChanged;
+  final VoidCallback? onExitRequested, onConfirmReading;
+  final String? confirmReadingLabel;
+  final bool canConfirmReading;
+  final Widget Function()? accountBuilder;
   @override
   State<QuranReader> createState() => _QuranReaderState();
 }
 
 class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
   final positions = ItemPositionsListener.create();
+  final _frameDiagnostics = QuranFrameDiagnostics();
   ItemScrollController items = ItemScrollController();
   late final ValueNotifier<QuranVerse> active;
   late int surahId;
@@ -55,6 +72,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
   bool playerHidden = true;
   String? audioVerseKey;
   String? _lastAudioTrack;
+  String? _startingVerseKey;
   double initialAlignment = 0;
   late int fixedPage;
   late QuranReadingMode previousMode;
@@ -76,6 +94,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
     initialAlignment = controller.lastKey == widget.verse.key
         ? controller.lastAlignment
         : 0;
+    _frameDiagnostics.start(
+      fixedPage,
+      reader: widget.onConfirmReading == null ? 'quran' : 'khatma',
+    );
     controller.remember(
       widget.verse,
       alignment: initialAlignment,
@@ -125,6 +147,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
 
   void _scheduleControlsHide() {
     _controlsTimer?.cancel();
+    if (controller.mode == QuranReadingMode.ayah) return;
     _controlsTimer = Timer(const Duration(seconds: 4), () {
       if (mounted && !MediaQuery.accessibleNavigationOf(context)) {
         setState(() => controlsVisible = false);
@@ -138,6 +161,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
   }
 
   void _toggleControls() {
+    if (controller.mode == QuranReadingMode.ayah) {
+      _revealControls();
+      return;
+    }
     if (controlsVisible) {
       _controlsTimer?.cancel();
       setState(() => controlsVisible = false);
@@ -155,8 +182,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
   bool get _usesFullReadingSpace =>
       fullscreen || controller.mode == QuranReadingMode.pages;
 
-  void _notifyReadingSpace() =>
-      widget.onFullscreenChanged(_usesFullReadingSpace);
+  void _notifyReadingSpace() {
+    widget.onFullscreenChanged(_usesFullReadingSpace);
+    widget.onFullscreenModeChanged?.call(fullscreen);
+  }
 
   void _go(QuranVerse verse, {bool fromAudio = false}) {
     if (!fromAudio || verse.surah != surahId) {
@@ -189,6 +218,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
     if (!mounted || previousMode == controller.mode) return;
     setState(() {
       selected = null;
+      controlsVisible = true;
       if (controller.mode == QuranReadingMode.pages) {
         fixedPage = active.value.page;
       }
@@ -196,6 +226,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
       items = ItemScrollController();
       previousMode = controller.mode;
     });
+    _scheduleControlsHide();
     _notifyReadingSpace();
   }
 
@@ -259,7 +290,58 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
     return controller.audio.playReadingFrom(verse);
   }
 
+  bool _audioMatchesVerse(QuranVerse verse) {
+    final track = controller.audio.current;
+    return track?.surah == verse.surah &&
+        track?.ayah == verse.ayah &&
+        track!.recitation.startsWith('everyayah:');
+  }
+
+  Future<void> _toggleVerseAudio(QuranVerse verse) async {
+    _revealControls();
+    setState(() => playerHidden = false);
+    final audio = controller.audio;
+    if (_audioMatchesVerse(verse) && audio.error == null) {
+      if (!audio.buffering) await audio.toggle();
+      return;
+    }
+    setState(() => _startingVerseKey = verse.key);
+    try {
+      await audio.playVerse(verse);
+    } finally {
+      if (mounted && _startingVerseKey == verse.key) {
+        setState(() => _startingVerseKey = null);
+      }
+    }
+  }
+
+  Widget _versePlayButton(BuildContext context, QuranVerse verse) =>
+      ListenableBuilder(
+        listenable: controller.audio,
+        builder: (context, _) {
+          final matches = _audioMatchesVerse(verse);
+          final playing = matches && controller.audio.playing;
+          final loading =
+              _startingVerseKey == verse.key ||
+              (matches && controller.audio.buffering);
+          return QCircleButton(
+            key: ValueKey('quran-verse-play-${verse.key}'),
+            icon: playing ? Icons.pause : Icons.play_arrow,
+            label: context.quranLabel(
+              loading
+                  ? 'جارٍ تحميل التلاوة…'
+                  : playing
+                  ? 'إيقاف مؤقت'
+                  : 'تشغيل الآية',
+            ),
+            loading: loading,
+            onTap: () => _toggleVerseAudio(verse),
+          );
+        },
+      );
+
   void _turnPage(int page) {
+    _frameDiagnostics.page(page);
     final verse = repo.verses.firstWhere((v) => v.page == page);
     setState(() {
       fixedPage = page;
@@ -285,6 +367,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _frameDiagnostics.stop();
     _controlsTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     positions.itemPositions.removeListener(_onVisibleItems);
@@ -296,19 +379,44 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Color _paper(BuildContext context) => switch (controller.paper) {
-    'ivory' => const Color(0xFFFFF5DA),
-    'green' => const Color(0xFFEFF5E6),
-    'dark' => const Color(0xFF172833),
-    _ => AppPalette.of(context).surface,
-  };
+  Color _paper(BuildContext context) {
+    // Daytime paper preferences must not leave a bright reading surface among
+    // dark controls when the application's scheduled/system theme changes.
+    if (Theme.of(context).brightness == Brightness.dark) {
+      return controller.paper == 'navy'
+          ? const Color(0xFF172833)
+          : Colors.black;
+    }
+    return switch (controller.paper) {
+      'ivory' => const Color(0xFFFFF9EF),
+      'green' => const Color(0xFFEFF5E6),
+      'dark' => Colors.black,
+      'navy' => const Color(0xFF172833),
+      _ =>
+        Theme.of(context).brightness == Brightness.dark
+            ? Colors.black
+            : Colors.white,
+    };
+  }
 
-  Color _ink(BuildContext context) =>
-      controller.paper == 'dark' ||
-          (controller.paper == 'light' &&
-              Theme.of(context).brightness == Brightness.dark)
+  Color _ink(BuildContext context) => _paper(context).computeLuminance() < .2
       ? const Color(0xFFF2EFE3)
-      : const Color(0xFF17222C);
+      : Colors.black;
+
+  Color? _verseHighlight(
+    BuildContext context,
+    String key, {
+    bool search = false,
+  }) {
+    final accent = quranReadingAccent(context, _paper(context));
+    if (audioVerseKey == key) return accent.withValues(alpha: .18);
+    if (selected?.key == key || search) return accent.withValues(alpha: .12);
+    if (controller.bookmarks.containsKey(key) ||
+        controller.favorites.containsKey(key)) {
+      return accent.withValues(alpha: .1);
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -358,26 +466,66 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     key: const ValueKey('quran-reading-surface'),
                     behavior: HitTestBehavior.opaque,
                     onTap: _toggleControls,
-                    child: controller.mode == QuranReadingMode.pages
-                        ? QuranMushaf(
-                            showTajweed: controller.showTajweed,
-                            content: controller.content,
-                            repository: repo,
-                            page: fixedPage,
-                            selected: selected?.key,
-                            playing: audioVerseKey,
-                            onPage: _turnPage,
-                            onSelect: _selectPageVerse,
-                            onOptions: _options,
-                            bookmarks: controller.bookmarks.keys.toSet(),
-                            direction: controller.pageDirection,
-                            paper: _paper(context),
-                            ink: _ink(context),
-                            fontFamily: controller.pageFont?.family,
-                          )
-                        : controller.mode == QuranReadingMode.continuous
-                        ? _continuous(context, chapter)
-                        : _single(context, verse),
+                    child: NotificationListener<UserScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification.metrics.axis != Axis.vertical ||
+                            controller.mode == QuranReadingMode.ayah)
+                          return false;
+                        if (notification.direction == ScrollDirection.reverse &&
+                            controlsVisible) {
+                          _controlsTimer?.cancel();
+                          setState(() => controlsVisible = false);
+                        } else if (notification.direction ==
+                            ScrollDirection.forward) {
+                          _revealControls();
+                        }
+                        return false;
+                      },
+                      child: controller.mode == QuranReadingMode.pages
+                          ? QuranMushaf(
+                              showTajweed: controller.showTajweed,
+                              content: controller.content,
+                              repository: repo,
+                              page: fixedPage,
+                              selected:
+                                  selected?.key ??
+                                  (widget.highlight != null &&
+                                          fixedPage == widget.verse.page
+                                      ? widget.verse.key
+                                      : null),
+                              playing: audioVerseKey,
+                              onPage: _turnPage,
+                              onSelect: _selectPageVerse,
+                              onOptions: _options,
+                              bookmarks: {
+                                ...controller.bookmarks.keys,
+                                ...controller.favorites.keys,
+                              },
+                              direction: controller.pageDirection,
+                              paper: _paper(context),
+                              ink: _ink(context),
+                              fontFamily: controller.pageFont?.family,
+                              reflow:
+                                  MediaQuery.orientationOf(context) ==
+                                      Orientation.landscape &&
+                                  controller.landscapeLayout ==
+                                      QuranLandscapeLayout.reflow,
+                              reflowFontSize: (controller.fontSize + 6).clamp(
+                                28,
+                                42,
+                              ),
+                            )
+                          : controller.mode == QuranReadingMode.continuous
+                          ? _continuous(context, chapter)
+                          : _single(context, verse),
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: ReadingDurationBadge(active: TickerMode.valuesOf(context).enabled),
                   ),
                 ),
                 if (!_usesFullReadingSpace) const SizedBox(height: 78),
@@ -401,7 +549,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
               : context.quranLabel('رجوع'),
           onPressed: fullscreen
               ? () => _setFullscreen(false)
-              : () => Navigator.pop(context),
+              : widget.onExitRequested ?? () => Navigator.maybePop(context),
           icon: Icon(
             fullscreen ? Icons.close : Icons.arrow_back,
             color: _ink(context),
@@ -414,26 +562,44 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
               padding: const EdgeInsets.symmetric(horizontal: 4),
             ),
             onPressed: _navigation,
-            child: Text(
-              controller.mode == QuranReadingMode.pages
-                  ? context.tr(
-                      'quran.pageLabel',
-                      args: {'page': quranNumber(context, fixedPage)},
-                    )
-                  : chapter.localizedTitle(context),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: qText(
-                context,
-                size: 16,
-                color: controller.mode == QuranReadingMode.pages
-                    ? quranReadingAccent(context, _paper(context))
-                    : _ink(context),
-                weight: FontWeight.w800,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: const ValueKey('quran-surah-drawer'),
+                  tooltip: context.tr(
+                    'requested.surahsSaved',
+                    fallback: 'السور والمحفوظات',
+                  ),
+                  onPressed: _surahDrawer,
+                  icon: Icon(Icons.menu, size: 20, color: _ink(context)),
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    controller.mode == QuranReadingMode.pages
+                        ? context.tr(
+                            'quran.pageLabel',
+                            args: {'page': quranNumber(context, fixedPage)},
+                          )
+                        : chapter.localizedTitle(context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: qText(
+                      context,
+                      size: 16,
+                      color: controller.mode == QuranReadingMode.pages
+                          ? quranReadingAccent(context, _paper(context))
+                          : _ink(context),
+                      weight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
+
         ListenableBuilder(
           listenable: controller.audio,
           builder: (context, _) {
@@ -460,11 +626,75 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
           },
         ),
         IconButton(
+          key: const ValueKey('quran-reader-search'),
+          tooltip: context.quranLabel('بحث القرآن'),
+          onPressed: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute<void>(
+              builder: (searchContext) => Scaffold(
+                body: SafeArea(
+                  child: QuranSearchPage(
+                    controller: controller,
+                    onRead: (verse, query) {
+                      Navigator.pop(searchContext);
+                      Navigator.push<void>(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => Scaffold(
+                            body: SafeArea(
+                              child: QuranReader(
+                                controller: controller,
+                                verse: verse,
+                                highlight: query,
+                                accountBuilder: widget.accountBuilder,
+                                onFullscreenChanged: widget.onFullscreenChanged,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+          icon: Icon(Icons.search, color: _ink(context)),
+        ),
+        IconButton(
           tooltip: context.quranLabel('إعدادات القراءة'),
           onPressed: _settings,
           icon: Icon(Icons.settings_outlined, color: _ink(context)),
         ),
-        if (!fullscreen)
+        if (controller.mode == QuranReadingMode.pages &&
+            MediaQuery.orientationOf(context) == Orientation.landscape)
+          _landscapeLayoutButton(context),
+        if (widget.onConfirmReading != null)
+          PopupMenuButton<String>(
+            key: const ValueKey('khatma-reading-actions'),
+            tooltip: widget.confirmReadingLabel,
+            icon: Icon(Icons.bookmark_add_outlined, color: _ink(context)),
+            onSelected: (value) {
+              if (value == 'confirm') widget.onConfirmReading?.call();
+              if (value == 'fullscreen') _setFullscreen(!fullscreen);
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'confirm',
+                enabled: widget.canConfirmReading,
+                child: Text(widget.confirmReadingLabel!),
+              ),
+              PopupMenuItem(
+                value: 'fullscreen',
+                child: Text(
+                  context.quranLabel(
+                    fullscreen ? 'إغلاق التكبير' : 'تكبير السورة',
+                  ),
+                ),
+              ),
+            ],
+          )
+        else if (!fullscreen)
           IconButton(
             tooltip: context.quranLabel('تكبير السورة'),
             onPressed: () => _setFullscreen(true),
@@ -473,6 +703,65 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
       ],
     ),
   );
+
+  Widget _landscapeLayoutButton(BuildContext context) {
+    final reflow = controller.landscapeLayout == QuranLandscapeLayout.reflow;
+    final accent = quranReadingAccent(context, _paper(context));
+    final label = context.tr(
+      reflow ? 'quran.landscape.reflow' : 'quran.landscape.page',
+    );
+    final tooltip = context.tr(
+      reflow
+          ? 'quran.landscape.switchToPage'
+          : 'quran.landscape.switchToReflow',
+    );
+    void toggle() {
+      _revealControls();
+      controller.setLandscapeLayout(
+        reflow ? QuranLandscapeLayout.page : QuranLandscapeLayout.reflow,
+      );
+    }
+
+    final icon = Icon(
+      reflow ? Icons.wrap_text : Icons.auto_stories_outlined,
+      size: 21,
+    );
+    if (MediaQuery.sizeOf(context).width < 650 &&
+        MediaQuery.textScalerOf(context).scale(13) > 18) {
+      return IconButton(
+        key: const ValueKey('quran-landscape-layout-toggle'),
+        tooltip: '$label — $tooltip',
+        onPressed: toggle,
+        color: accent,
+        icon: icon,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Tooltip(
+        message: tooltip,
+        child: TextButton.icon(
+          key: const ValueKey('quran-landscape-layout-toggle'),
+          onPressed: toggle,
+          style: TextButton.styleFrom(
+            foregroundColor: accent,
+            backgroundColor: accent.withValues(alpha: .1),
+            side: BorderSide(color: accent),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          icon: icon,
+          label: Text(
+            label,
+            maxLines: 1,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _selectionTools(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -504,6 +793,110 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
           icon: const Icon(Icons.close, size: 18),
         ),
       ],
+    ),
+  );
+
+  Future<void> _surahDrawer() => showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'إغلاق قائمة السور',
+    transitionDuration: const Duration(milliseconds: 180),
+    pageBuilder: (dialogContext, _, _) => Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SizedBox(
+        width: MediaQuery.sizeOf(dialogContext).width.clamp(0, 360),
+        child: Material(
+          color: AppPalette.of(context).surface,
+          child: SafeArea(
+            child: DefaultTabController(
+              length: 3,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text(
+                            context.tr(
+                              'requested.surahsSaved',
+                              fallback: 'السور والمحفوظات',
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'إغلاق',
+                        onPressed: () => Navigator.pop(dialogContext),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  const TabBar(
+                    tabs: [
+                      Tab(text: 'السور'),
+                      Tab(text: 'العلامات'),
+                      Tab(text: 'المفضلة'),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        ListView.builder(
+                          itemCount: repo.surahs.length,
+                          itemBuilder: (context, index) {
+                            final chapter = repo.surahs[index];
+                            return ListTile(
+                              title: Text(chapter.localizedTitle(context)),
+                              onTap: () {
+                                Navigator.pop(dialogContext);
+                                _go(repo.byKey['${chapter.id}:1']!);
+                              },
+                            );
+                          },
+                        ),
+                        for (final keys in [
+                          controller.bookmarks.keys.toList(),
+                          controller.favorites.keys.toList(),
+                        ])
+                          keys.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    context.tr(
+                                      'requested.noSavedVerses',
+                                      fallback: 'لا توجد آيات محفوظة',
+                                    ),
+                                  ),
+                                )
+                              : ListView(
+                                  children: [
+                                    for (final key in keys)
+                                      if (repo.byKey[key] case final verse?)
+                                        ListTile(
+                                          title: Text(
+                                            '${repo.surah(verse.surah).localizedName(context)} • ${verse.ayah}',
+                                          ),
+                                          subtitle: Text(
+                                            verse.text,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          onTap: () {
+                                            Navigator.pop(dialogContext);
+                                            _go(verse);
+                                          },
+                                        ),
+                                  ],
+                                ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     ),
   );
 
@@ -607,6 +1000,40 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
               },
             ),
             const SizedBox(height: 12),
+            for (final section in [
+              ('العلامات المرجعية', controller.bookmarks.keys.toList()),
+              ('المفضلة', controller.favorites.keys.toList()),
+            ])
+              ExpansionTile(
+                title: Text(section.$1),
+                children: [
+                  if (section.$2.isEmpty)
+                    ListTile(
+                      title: Text(
+                        context.tr(
+                          'requested.noSavedVerses',
+                          fallback: 'لا توجد آيات محفوظة',
+                        ),
+                      ),
+                    ),
+                  for (final key in section.$2)
+                    if (repo.byKey[key] case final saved?)
+                      ListTile(
+                        title: Text(
+                          '${repo.surah(saved.surah).localizedName(context)} • ${saved.ayah}',
+                        ),
+                        subtitle: Text(
+                          saved.text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _go(saved);
+                        },
+                      ),
+                ],
+              ),
             TextButton.icon(
               onPressed: () {
                 Navigator.pop(sheetContext);
@@ -690,10 +1117,18 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
         const TextSpan(text: '\u00a0'),
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
-          child: QMedallion(
-            number: verse.ayah,
-            size: 29 + fontIncrease,
-            textColor: _ink(context),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: quranAyahMarkerGap(
+                controller.fontSize + fontIncrease,
+              ),
+            ),
+            child: QuranAyahOrnament(
+              number: quranNumber(context, verse.ayah),
+              size: quranAyahMarkerSize(controller.fontSize + fontIncrease + 8),
+              color: quranReadingAccent(context, _paper(context)),
+              ink: _ink(context),
+            ),
           ),
         ),
       ],
@@ -703,6 +1138,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
     style: TextStyle(
       fontFamily: controller.scriptFont.family,
       fontSize: controller.fontSize + fontIncrease,
+      fontWeight: FontWeight.w600,
       color: _ink(context),
       height: 1.85,
     ),
@@ -741,13 +1177,8 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
             onTap: () => _selectPageVerse(verse),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: audioVerseKey == verse.key
-                  ? qAccent(context).withValues(alpha: .18)
-                  : selected?.key == verse.key
-                  ? qAccent(context).withValues(alpha: .09)
-                  : highlighted
-                  ? qGold.withValues(alpha: .13)
-                  : null,
+              key: ValueKey('quran-verse-highlight-${verse.key}'),
+              color: _verseHighlight(context, verse.key, search: highlighted),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -827,17 +1258,17 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
           QCard(
             key: ValueKey('quran-ayah-${verse.key}'),
             onTap: () => _selectPageVerse(verse),
-            color: audioVerseKey == verse.key
-                ? Color.alphaBlend(
-                    qAccent(context).withValues(alpha: .18),
-                    _paper(context),
-                  )
-                : selected?.key == verse.key
-                ? Color.alphaBlend(
-                    qAccent(context).withValues(alpha: .09),
-                    _paper(context),
-                  )
-                : _paper(context),
+            color: Color.alphaBlend(
+              _verseHighlight(
+                    context,
+                    verse.key,
+                    search:
+                        widget.highlight != null &&
+                        widget.verse.key == verse.key,
+                  ) ??
+                  Colors.transparent,
+              _paper(context),
+            ),
             child: Column(
               children: [
                 Row(
@@ -873,11 +1304,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                         label: context.quranLabel('خيارات الآية'),
                         onTap: () => _options(verse),
                       ),
-                      QCircleButton(
-                        icon: Icons.play_arrow,
-                        label: context.quranLabel('تشغيل الآية'),
-                        onTap: () => controller.audio.playVerse(verse),
-                      ),
+                      _versePlayButton(context, verse),
                       QCircleButton(
                         icon: Icons.repeat,
                         label: context.quranLabel('تكرار الآية'),
@@ -899,13 +1326,12 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 15),
           ],
-          if (controlsVisible)
-            QuranVerseNavigation(
-              onPrevious: verse.key == repo.verses.first.key
-                  ? null
-                  : () => _step(-1),
-              onNext: verse.key == repo.verses.last.key ? null : () => _step(1),
-            ),
+          QuranVerseNavigation(
+            onPrevious: verse.key == repo.verses.first.key
+                ? null
+                : () => _step(-1),
+            onNext: verse.key == repo.verses.last.key ? null : () => _step(1),
+          ),
         ],
       ),
     ),
@@ -975,7 +1401,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     title: Text(context.quranLabel('استماع إلى الآية')),
                     onTap: () {
                       Navigator.pop(sheetContext);
-                      controller.audio.playVerse(verse);
+                      _toggleVerseAudio(verse);
                     },
                   ),
                   ListTile(
@@ -1038,7 +1464,13 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     leading: const Icon(Icons.copy_outlined, color: qNavy),
                     title: Text(context.quranLabel('نسخ الآية')),
                     onTap: () async {
-                      await Clipboard.setData(ClipboardData(text: verse.text));
+                      await Clipboard.setData(
+                        ClipboardData(
+                          text: ShareCardContent.quran(repo, [
+                            verse.key,
+                          ]).shareText,
+                        ),
+                      );
                       if (sheetContext.mounted) Navigator.pop(sheetContext);
                       if (mounted) {
                         qNotice(
@@ -1101,6 +1533,8 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
             child: QuranReciterPicker(
               media: controller.audio,
               verse: verse ?? selected != null,
+              readingSurah: surahId,
+              readingStart: selected ?? active.value,
               onSelected: () {
                 if (mounted && playerHidden) {
                   setState(() => playerHidden = false);
@@ -1403,17 +1837,18 @@ class QuranReadingSettings extends StatelessWidget {
                           ),
                           (
                             'ivory',
-                            context.quranLabel('ورق أصفر'),
-                            const Color(0xFFFFF5DA),
+                            context.quranLabel('عاجي'),
+                            const Color(0xFFFFF9EF),
                           ),
                           (
                             'green',
                             context.quranLabel('ورق مريح'),
                             const Color(0xFFEFF5E6),
                           ),
+                          ('dark', context.quranLabel('داكن'), Colors.black),
                           (
-                            'dark',
-                            context.quranLabel('داكن'),
+                            'navy',
+                            context.quranLabel('كحلي'),
                             const Color(0xFF172833),
                           ),
                         ])
@@ -1446,7 +1881,9 @@ class QuranReadingSettings extends StatelessWidget {
                                         controller.paper == entry.$1
                                             ? Icons.check_circle
                                             : Icons.menu_book_outlined,
-                                        color: entry.$1 == 'dark'
+                                        color:
+                                            entry.$1 == 'dark' ||
+                                                entry.$1 == 'navy'
                                             ? Colors.white
                                             : qGold,
                                         size: 24,

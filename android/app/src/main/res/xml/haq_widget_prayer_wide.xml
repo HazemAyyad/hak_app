@@ -7,6 +7,8 @@
     android:initialLayout="@layout/haq_home_widget"
     android:previewImage="@drawable/haq_preview_prayer_wide"
     android:description="@string/haq_widget_prayer_wide"
-    android:resizeMode="none"
+    android:resizeMode="horizontal|vertical"
+    android:minResizeWidth="105dp"
+    android:minResizeHeight="40dp"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />

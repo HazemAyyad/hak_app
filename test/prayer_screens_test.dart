@@ -223,6 +223,38 @@ void main() {
     },
   );
 
+  testWidgets('Xiaomi autostart opens separately from alarm permissions', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(AdhanLibrary.bridge, (call) async {
+          if (call.method == 'status') return {'allowed': true};
+          if (call.method == 'adhanStatus')
+            return {
+              'platform': 'android',
+              'vendor': 'xiaomi',
+              'exact': true,
+              'fullScreen': true,
+            };
+          opened.add(call.method);
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(AdhanLibrary.bridge, null),
+    );
+    await pump(tester, PrayerAdhanSettingsPage(controller: c));
+    final tile = find.byKey(const ValueKey('adhan-autostart-settings'));
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await settle(tester);
+    expect(opened, ['autoStartSettings']);
+    expect(c.config.notifications, false);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
     'one permission action requests each missing grant in sequence and settings persist',
     (tester) async {
@@ -343,10 +375,11 @@ void main() {
   );
 
   testWidgets(
-    'all five bundled synthetic reminder choices stay readable with large Arabic text',
+    'all five Haq reminder recordings stay readable with large Arabic text',
     (tester) async {
       await pump(tester, PrayerReminderRecordingsPage(controller: c));
-      expect(find.textContaining('مولّد اصطناعيًا'), findsOneWidget);
+      expect(find.textContaining('مولّد اصطناعيًا'), findsNothing);
+      expect(find.text('تطبيق حق — الحالي'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('قرب وقت صلاة العشاء'),
         250,
@@ -359,82 +392,35 @@ void main() {
   );
 
   testWidgets(
-    'reminder picker offers three Arabic dialects and a single English voice',
+    'Haq reminder picker defaults to current recordings and hides generated voices',
     (tester) async {
       await pump(tester, PrayerReminderRecordingsPage(controller: c));
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('reminder-dialect-palestinian')),
-      );
+      expect(c.config.reminderSound, PrayerReminderSound.prayerNow);
+      expect(c.reminderVariant, 'pn-current');
+      final dropdown = find.byKey(const ValueKey('reminder-sound-prayerNow'));
+      await tester.ensureVisible(dropdown);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('reminder-dialect-palestinian')),
-      );
+      await tester.tap(dropdown);
       await settle(tester);
-      expect(find.text('مصرية'), findsOneWidget);
-      expect(find.text('خليجية'), findsOneWidget);
-      await tester.tap(find.text('مصرية'));
-      await settle(tester);
-      expect(c.config.reminderDialect, PrayerReminderDialect.egyptian);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('reminder-language-auto')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('reminder-language-auto')));
-      await settle(tester);
-      await tester.tap(find.text('English').last);
-      await settle(tester);
-      expect(c.config.reminderLanguage, 'en');
-      expect(c.reminderVariant, 'en');
-      expect(find.text('English uses one voice.'), findsOneWidget);
+      expect(find.text('تطبيق حق — الحالي'), findsWidgets);
+      expect(find.text('تطبيق حق — القديم'), findsOneWidget);
+      expect(find.text('أصوات حق الحالية'), findsNothing);
       expect(
-        find.byKey(const ValueKey('reminder-dialect-egyptian')),
+        find.byKey(const ValueKey('reminder-language-auto')),
         findsNothing,
       );
-      await tester.scrollUntilVisible(
-        find.text('It is almost time for Isha prayer'),
-        200,
-        scrollable: find.byType(Scrollable).first,
+      expect(
+        find.byKey(const ValueKey('reminder-dialect-palestinian')),
+        findsNothing,
       );
+      await tester.tap(find.text('تطبيق حق — القديم').last);
+      await settle(tester);
+      expect(c.reminderVariant, 'pn-old');
       expect(tester.takeException(), isNull);
-      await capture(tester, 'english-reminder-voice');
+      await capture(tester, 'haq-reminder-recordings');
       await tester.pumpWidget(const SizedBox());
     },
   );
-
-  testWidgets('PRAYER NOW picker preserves Haq choices and switches back', (
-    tester,
-  ) async {
-    await pump(tester, PrayerReminderRecordingsPage(controller: c));
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('reminder-sound-defaultVoice')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('reminder-sound-defaultVoice')));
-    await settle(tester);
-    await tester.tap(find.text('PRAYER NOW — الحالي').last);
-    await settle(tester);
-    expect(c.config.reminderSound, PrayerReminderSound.prayerNow);
-    expect(c.reminderVariant, 'pn-current');
-    expect(find.byKey(const ValueKey('reminder-language-auto')), findsNothing);
-    expect(tester.takeException(), isNull);
-    await capture(tester, 'prayer-now-reminder-voices');
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('reminder-sound-prayerNow')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('reminder-sound-prayerNow')));
-    await settle(tester);
-    await tester.tap(find.text('أصوات حق الحالية').last);
-    await settle(tester);
-    expect(c.config.reminderSound, PrayerReminderSound.defaultVoice);
-    expect(
-      find.byKey(const ValueKey('reminder-language-auto')),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
-
   testWidgets('Qibla top settings icon opens the shared adhan settings', (
     tester,
   ) async {
@@ -444,6 +430,34 @@ void main() {
     expect(find.byType(PrayerAdhanSettingsPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'adhan settings expose the location form and persist Hijri correction',
+    (tester) async {
+      await pump(tester, PrayerAdhanSettingsPage(controller: c));
+      expect(find.byType(PrayerSettingsPage), findsOneWidget);
+      expect(
+        tester
+            .widget<PrayerSettingsPage>(find.byType(PrayerSettingsPage))
+            .embedded,
+        isTrue,
+      );
+      final correction = find.byKey(const ValueKey('prayer-hijri-correction'));
+      await tester.ensureVisible(correction);
+      await settle(tester);
+      expect(tester.widget<Text>(correction).data, '0');
+      await tester.tap(find.byTooltip('اليوم التالي'));
+      await settle(tester);
+      expect(tester.widget<Text>(correction).data, '1');
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, PrayerAdhanSettingsPage(controller: c));
+      await tester.ensureVisible(correction);
+      await settle(tester);
+      expect(tester.widget<Text>(correction).data, '1');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'adhan screen has no scrolling at phone height and enlarged text',

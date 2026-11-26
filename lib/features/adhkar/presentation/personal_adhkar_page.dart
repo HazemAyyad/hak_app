@@ -417,7 +417,7 @@ class _DhikrEditDialog extends StatefulWidget {
 
 class _DhikrEditDialogState extends State<_DhikrEditDialog> {
   final form = GlobalKey<FormState>();
-  late final TextEditingController text, count, note, preface;
+  late final TextEditingController text, count, note, preface, benefit;
   bool saving = false;
   String? error;
   @override
@@ -426,6 +426,7 @@ class _DhikrEditDialogState extends State<_DhikrEditDialog> {
     text = TextEditingController(text: widget.item?.text);
     count = TextEditingController(text: '${widget.item?.target ?? 1}');
     note = TextEditingController(text: widget.item?.source);
+    benefit = TextEditingController(text: widget.item?.benefit);
     preface = TextEditingController(text: widget.item?.preface);
   }
 
@@ -434,6 +435,7 @@ class _DhikrEditDialogState extends State<_DhikrEditDialog> {
     text.dispose();
     count.dispose();
     note.dispose();
+    benefit.dispose();
     preface.dispose();
     super.dispose();
   }
@@ -450,6 +452,7 @@ class _DhikrEditDialogState extends State<_DhikrEditDialog> {
         target: count.text,
         source: note.text,
         preface: preface.text,
+        benefit: benefit.text,
         addToGroup: widget.addToGroup,
       );
       if (mounted) Navigator.pop(context, true);
@@ -483,19 +486,6 @@ class _DhikrEditDialogState extends State<_DhikrEditDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(
-                controller: preface,
-                textDirection: adhkarTextDirection(preface.text),
-                onChanged: (_) => setState(() {}),
-                maxLength: 500,
-                minLines: 1,
-                maxLines: 3,
-                decoration: _input(
-                  context,
-                  context.adhkarLabel('ما قبل الذكر (اختياري)'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
                 key: const ValueKey('dhikr-text'),
                 controller: text,
                 textDirection: adhkarTextDirection(text.text),
@@ -507,6 +497,28 @@ class _DhikrEditDialogState extends State<_DhikrEditDialog> {
                 validator: (v) => v == null || v.trim().isEmpty
                     ? context.adhkarLabel('اكتب نص الذكر')
                     : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('dhikr-benefit'),
+                controller: benefit,
+                minLines: 2,
+                maxLines: 5,
+                maxLength: 2000,
+                decoration: _input(context, 'فضل الذكر وثوابه (اختياري)'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: note,
+                textDirection: adhkarTextDirection(note.text),
+                onChanged: (_) => setState(() {}),
+                maxLength: 500,
+                minLines: 1,
+                maxLines: 3,
+                decoration: _input(
+                  context,
+                  context.adhkarLabel('ملاحظة أو مصدر (اختياري)'),
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -528,17 +540,18 @@ class _DhikrEditDialogState extends State<_DhikrEditDialog> {
               ),
               const SizedBox(height: 12),
               TextFormField(
-                controller: note,
-                textDirection: adhkarTextDirection(note.text),
+                controller: preface,
+                textDirection: adhkarTextDirection(preface.text),
                 onChanged: (_) => setState(() {}),
                 maxLength: 500,
                 minLines: 1,
                 maxLines: 3,
                 decoration: _input(
                   context,
-                  context.adhkarLabel('ملاحظة أو مصدر (اختياري)'),
+                  context.adhkarLabel('ما قبل الذكر (اختياري)'),
                 ),
               ),
+              const SizedBox(height: 12),
               if (widget.item?.personal == false)
                 Text(
                   context.adhkarLabel(
@@ -624,6 +637,7 @@ class _GroupEditDialogState extends State<_GroupEditDialog> {
           text: value.text,
           target: value.target,
           source: value.source,
+          benefit: value.benefit,
           preface: value.preface,
           personal: true,
         );

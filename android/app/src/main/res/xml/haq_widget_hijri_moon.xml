@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp" android:minHeight="110dp"
+    android:targetCellWidth="2" android:targetCellHeight="2"
+    android:initialLayout="@layout/haq_home_widget"
+    android:previewImage="@drawable/haq_preview_hijri_moon"
+    android:description="@string/haq_widget_hijri_moon"
+    android:resizeMode="horizontal|vertical"
+    android:minResizeWidth="92dp" android:minResizeHeight="92dp"
+    android:updatePeriodMillis="0" android:widgetCategory="home_screen" />

@@ -50,11 +50,13 @@ class HomeWidgetBridge {
     required int hijriOffset,
     required PrayerConfig? prayer,
     required DateTime now,
+    int accentColor = 0xFF2A8C82,
   }) {
     if (!available || _disposed) return;
     final location = prayer?.location;
     final metadata = <String, Object?>{
       'language': language,
+      'accentColor': accentColor,
       'scope': scope,
       'surah': surah,
       'page': page,

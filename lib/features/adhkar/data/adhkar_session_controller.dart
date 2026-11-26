@@ -237,8 +237,7 @@ class AdhkarSessionController extends ChangeNotifier {
     if (settings.mode == DhikrReadingMode.list && current.id != id) {
       await _saveSession(cursor: items.indexWhere((item) => item.id == id));
     }
-    if ((settings.hideCompleted ||
-            settings.mode == DhikrReadingMode.focus && settings.autoAdvance) &&
+    if ((settings.hideCompleted || settings.autoAdvance) &&
         remaining(id) == 0 &&
         current.id == id &&
         !completed) {

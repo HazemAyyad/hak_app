@@ -6,6 +6,76 @@ import java.util.TimeZone
 
 /** Runs the actual native calendar calculation on the JVM, without an app. */
 fun main() {
+    var gain = .6f
+    var pauses = 0
+    var resumes = 0
+    var stops = 0
+    val focus = HaqPlaybackFocus(
+        volume = { duck -> gain = .6f * if (duck) .25f else 1f },
+        pause = { pauses++ }, resume = { resumes++ }, stop = { stops++ },
+    )
+    focus.change(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+    focus.change(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+    check(gain == .15f && pauses == 0 && stops == 0)
+    focus.change(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+    focus.change(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+    check(focus.paused && pauses == 1)
+    focus.change(android.media.AudioManager.AUDIOFOCUS_GAIN)
+    check(gain == .6f && resumes == 1 && !focus.paused && !focus.ducked)
+    focus.change(android.media.AudioManager.AUDIOFOCUS_LOSS)
+    focus.change(android.media.AudioManager.AUDIOFOCUS_GAIN)
+    check(stops == 1 && resumes == 1)
+
+    val audiblePrayer = JSONObject().put("at", 1L).put("route", "prayer").put("alertMode", "adhan")
+    check(HaqAdhanRules.prayerAlarmClock(audiblePrayer))
+    check(HaqAdhanRules.prayerAlarmClock(JSONObject(audiblePrayer.toString()).put("alertMode", "reminderVoice")))
+    check(!HaqAdhanRules.prayerAlarmClock(JSONObject(audiblePrayer.toString()).put("alertMode", "silent")))
+    check(!HaqAdhanRules.prayerAlarmClock(JSONObject(audiblePrayer.toString()).put("interval", 5)))
+    check(HaqAdhanRules.openAdhanScreen(audiblePrayer, true, false, false))
+    check(HaqAdhanRules.openAdhanScreen(audiblePrayer, false, true, false))
+    check(!HaqAdhanRules.openAdhanScreen(audiblePrayer, false, false, false))
+    check(!HaqAdhanRules.openAdhanScreen(audiblePrayer, false, true, true))
+    check(!HaqAdhanRules.openAdhanScreen(JSONObject(audiblePrayer.toString()).put("showAdhanScreen", false), true, true, false))
+    check(!HaqAdhanRules.openAdhanScreen(JSONObject(audiblePrayer.toString()).put("alertMode", "reminderVoice"), true, true, false))
+
+    fun stamp(value: String) = java.time.Instant.parse("2026-11-20T${value}:00Z").toEpochMilli()
+    fun notificationAt(clock: String, next: String = "16:00"): WidgetData {
+        val day = org.json.JSONArray().put(20261120)
+        for (time in listOf("05:00", "06:30", "12:00", "14:00", next, "19:00")) day.put(stamp(time))
+        return WidgetData(JSONObject().put("zone", "UTC").put("language", "en"),
+            org.json.JSONArray().put(day), stamp(clock))
+    }
+    check(notificationAt("14:00").countingUp)
+    check(notificationAt("14:29").countingUp)
+    check(notificationAt("14:29").previousPrayer?.index == 3)
+    check(notificationAt("14:29").elapsedUntil == stamp("14:31"))
+    check(notificationAt("14:29").timerHighlighted)
+    check(notificationAt("14:30").countingUp && !notificationAt("14:30").timerHighlighted)
+    check(!notificationAt("14:31").countingUp)
+    check(notificationAt("14:31").nextPrayer?.index == 4)
+    check(!notificationAt("15:29").timerHighlighted)
+    check(notificationAt("15:30").timerHighlighted)
+    check(notificationAt("14:29").nextTimerChange() == stamp("14:30"))
+    check(notificationAt("14:30").nextTimerChange() == stamp("14:31"))
+    check(notificationAt("14:31").nextTimerChange() == stamp("15:30"))
+    check(notificationAt("14:09", "14:20").countingUp)
+    check(notificationAt("14:10", "14:20").countingUp)
+    check(notificationAt("14:20", "14:20").previousPrayer?.index == 4)
+    check(notificationAt("05:31").nextPrayer?.index == 1)
+    val eveningRows = org.json.JSONArray()
+    for ((key, delta) in listOf(20261120 to 0L, 20261121 to 86_400_000L)) {
+        val row = org.json.JSONArray().put(key)
+        for (clock in listOf("05:00", "06:30", "12:00", "14:00", "16:00", "19:00")) row.put(stamp(clock) + delta)
+        eveningRows.put(row)
+    }
+    fun evening(at: Long) = WidgetData(JSONObject().put("zone", "UTC"), eveningRows, at)
+    check(evening(stamp("19:29")).timerHighlighted)
+    check(evening(stamp("19:53")).countingUp)
+    check(!evening(stamp("19:53")).timerHighlighted)
+    check(evening(stamp("23:59")).displayedPrayer?.index == 5)
+    check(!evening(stamp("00:00") + 86_400_000L).countingUp)
+    check(evening(stamp("00:00") + 86_400_000L).displayedPrayer?.index == 0)
+    check(notificationAt("14:30").date().contains("2026"))
     // Indoor prayer lookup still requests network when precise permission enables GPS.
     check(HaqPrayerLocationPolicy.providers(true, true, true) == listOf("gps", "network"))
     check(HaqPrayerLocationPolicy.providers(false, true, true) == listOf("network"))

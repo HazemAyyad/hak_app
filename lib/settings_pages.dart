@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_appearance.dart';
+import 'core/branding/haq_logo.dart';
 import 'navigation/app_bottom_navigation.dart';
 import 'navigation/app_section.dart';
 import 'navigation/settings_header.dart';
@@ -1118,7 +1119,7 @@ class _FeatureCard extends StatelessWidget {
       children: [
         showLogo
             ? Image.asset(
-                'assets/branding/haq_logo_transparent.png',
+                haqLogoAsset(darkBackground: AppPalette.of(context).dark),
                 width: 100,
                 height: 100,
               )

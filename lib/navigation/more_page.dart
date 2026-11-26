@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/presentation/section_guide.dart';
 
 import '../app_appearance.dart';
 import '../core/localization/app_localization.dart';
@@ -71,6 +72,19 @@ class _MorePageState extends State<MorePage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: Row(
                 children: [
+                  IconButton(
+                    tooltip: context.tr(
+                      'requested.guideHelp',
+                      fallback: 'دليل الأقسام',
+                    ),
+                    icon: const Icon(Icons.help_outline),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SectionGuideDirectory(),
+                      ),
+                    ),
+                  ),
                   Expanded(
                     child: Text(
                       context.tr('directory.more', fallback: 'المزيد'),

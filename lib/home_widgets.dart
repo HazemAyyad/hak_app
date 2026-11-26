@@ -120,7 +120,7 @@ class _HeroHeader extends StatelessWidget {
                   MediaQuery.sizeOf(context).width - 244,
                 ),
                 child: Image.asset(
-                  'assets/branding/haq_logo_transparent.png',
+                  haqLogoAsset(darkBackground: dark),
                   fit: BoxFit.contain,
                 ),
               ),
@@ -232,63 +232,47 @@ class PrayerCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 70,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    color: palette.dark
-                        ? const Color(0xFF263F4B)
-                        : const Color(0xFFF1EEE7),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.mosque,
-                    size: 48,
-                    color: appAccent(
-                      context,
-                      palette.dark ? Colors.white : const Color(0xFF07535D),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.homeLabel('الصلاة القادمة'),
-                        style: _homeText(context, 10, weight: FontWeight.w800),
-                      ),
-                      Text(
-                        controller?.upcoming?.name.displayLabel(context) ??
-                            context.homeLabel('حدد الموقع'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: _homeText(context, 18, weight: FontWeight.w800),
-                      ),
-                      Text(
-                        controller?.countdown ?? '--:--:--',
-                        textDirection: TextDirection.ltr,
-                        style: _homeText(
-                          context,
-                          20,
-                          weight: FontWeight.w700,
-                          color: _homeGold,
-                        ),
-                      ),
-                      Text(
-                        context.homeLabel('ساعة   دقيقة   ثانية'),
-                        style: _homeText(context, 8, color: palette.muted),
-                      ),
-                    ],
-                  ),
+                  flex: 2,
+                  child: PrayerCountdownDial(controller: controller),
                 ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
+                        LocalizationScope.maybeOf(context)?.formats.weekday(
+                              controller?.localNow ?? DateTime.now(),
+                            ) ??
+                            const [
+                              'الاثنين',
+                              'الثلاثاء',
+                              'الأربعاء',
+                              'الخميس',
+                              'الجمعة',
+                              'السبت',
+                              'الأحد',
+                            ][(controller?.localNow ?? DateTime.now()).weekday -
+                                1],
+                        key: const ValueKey('home-weekday'),
+                        style: _homeText(context, 10),
+                      ),
+                      Text(
                         _homeHijri(context, controller),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _homeText(context, 10, color: palette.muted),
+                      ),
+                      Text(
+                        LocalizationScope.maybeOf(
+                              context,
+                            )?.formats.gregorianDate(
+                              controller?.localNow ?? DateTime.now(),
+                            ) ??
+                            prayerGregorianDate(
+                              controller?.localNow ?? DateTime.now(),
+                            ),
+                        key: const ValueKey('home-gregorian-date'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: _homeText(context, 10, color: palette.muted),
@@ -439,9 +423,9 @@ class QuickServices extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     const items = [
-      ('القرآن الكريم', Icons.menu_book_outlined, 'book'),
-      ('الأذكار اليومية', Icons.eco, 'leaf'),
-      ('الختمة', Icons.mosque_outlined, 'kaaba'),
+      ('القرآن الكريم', Icons.auto_stories_outlined, 'book'),
+      ('الأذكار اليومية', Icons.spa_outlined, 'dhikr'),
+      ('الختمة', Icons.bookmark_added_outlined, 'khatma'),
       ('العداد والتسبيح', Icons.radio_button_checked, 'beads'),
       ('المزيد', Icons.grid_view_rounded, 'grid'),
       ('الأدعية', Icons.front_hand, 'hands'),

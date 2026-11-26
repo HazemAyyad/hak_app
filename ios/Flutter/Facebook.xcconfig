@@ -1,0 +1,4 @@
+// Public SDK identifiers only. Match the two HAQ_FACEBOOK_* dart defines when
+// activating iOS login. The Meta App Secret belongs exclusively on the server.
+HAQ_FACEBOOK_APP_ID = 0
+HAQ_FACEBOOK_CLIENT_TOKEN = unconfigured

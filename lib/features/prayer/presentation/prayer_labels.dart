@@ -22,9 +22,21 @@ extension PrayerNameInterfaceLabel on PrayerName {
 }
 
 extension PrayerMethodInterfaceLabel on PrayerMethod {
-  String displayLabel(BuildContext context) => this == PrayerMethod.custom
-      ? context.tr('prayer.customMethod')
-      : context.prayerLabel(label);
+  String displayLabel(BuildContext context) => switch (this) {
+    PrayerMethod.custom => context.tr('prayer.customMethod'),
+    PrayerMethod.automatic ||
+    PrayerMethod.palestine ||
+    PrayerMethod.qatar ||
+    PrayerMethod.turkey ||
+    PrayerMethod.singapore ||
+    PrayerMethod.indonesia ||
+    PrayerMethod.morocco ||
+    PrayerMethod.algeria ||
+    PrayerMethod.tunisia ||
+    PrayerMethod.france ||
+    PrayerMethod.russia => context.tr('prayer.method.$name'),
+    _ => context.prayerLabel(label),
+  };
 }
 
 extension PrayerDialectInterfaceLabel on PrayerReminderDialect {

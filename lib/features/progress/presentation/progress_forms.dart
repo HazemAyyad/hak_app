@@ -274,6 +274,7 @@ class _KhatmaFormState extends State<_KhatmaForm> {
     text: '${widget.value == null ? 30 : khatmaPlan(widget.value!).length}',
   );
   late String _start = widget.value?.startDate ?? widget.c.day;
+  late int? _reminder = widget.value?.reminderMinutes;
   bool _busy = false;
   @override
   void dispose() {
@@ -296,7 +297,7 @@ class _KhatmaFormState extends State<_KhatmaForm> {
       lastPage: old?.lastPage ?? 604,
       epoch: old?.activeEpoch ?? operationId(),
       archived: old?.archived ?? false,
-      reminderMinutes: old?.reminderMinutes,
+      reminderMinutes: _reminder,
     );
     setState(() => _busy = true);
     await widget.c.saveKhatma(value);
@@ -368,6 +369,45 @@ class _KhatmaFormState extends State<_KhatmaForm> {
                           ),
                       ],
                     ),
+                    const Text(
+                      'اختر خطتك، ثم افتح الورد وحدّد آخر آية قرأتها من زر العلامة لحفظ تقدمك.',
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        context.tr(
+                          'requested.khatmaReminder',
+                          fallback: 'تذكير يومي بالختمة',
+                        ),
+                      ),
+                      value: _reminder != null,
+                      onChanged: (on) =>
+                          setState(() => _reminder = on ? 480 : null),
+                    ),
+                    if (_reminder != null)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('موعد التذكير'),
+                        subtitle: Text(
+                          TimeOfDay(
+                            hour: _reminder! ~/ 60,
+                            minute: _reminder! % 60,
+                          ).format(context),
+                        ),
+                        onTap: () async {
+                          final time = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay(
+                              hour: _reminder! ~/ 60,
+                              minute: _reminder! % 60,
+                            ),
+                          );
+                          if (mounted && time != null)
+                            setState(
+                              () => _reminder = time.hour * 60 + time.minute,
+                            );
+                        },
+                      ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(context.progressLabel('تاريخ البدء')),

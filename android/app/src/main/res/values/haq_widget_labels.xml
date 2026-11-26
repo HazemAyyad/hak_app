@@ -2,14 +2,14 @@
 <resources>
     <string name="haq_widget_dhikr">Remembrance</string>
     <string name="haq_widget_dhikr_bold">Bold remembrance</string>
-    <string name="haq_widget_next_countdown">Next prayer · Countdown</string>
+    <string name="haq_widget_next_countdown">Next prayer · strip</string>
     <string name="haq_widget_prayer_ring">Next prayer · Ring</string>
     <string name="haq_widget_prayer_full">Prayer times and date</string>
-    <string name="haq_widget_prayer_medium">Prayer times and countdown</string>
+    <string name="haq_widget_prayer_medium">Prayer times · timeline</string>
     <string name="haq_widget_prayer_small">Next prayer · Square</string>
     <string name="haq_widget_iftar">Iftar</string>
-    <string name="haq_widget_prayer_board">Five prayer times</string>
-    <string name="haq_widget_next_compact">Next prayer · Strip</string>
+    <string name="haq_widget_prayer_board">1 · Prayer times · classic</string>
+    <string name="haq_widget_next_compact">Next prayer · transparent</string>
     <string name="haq_widget_ramadan">Ramadan countdown</string>
     <string name="haq_widget_hajj">Dhul Hijjah countdown</string>
     <string name="haq_widget_mosque_small">Next prayer · Mosque</string>
@@ -25,4 +25,6 @@
     <string name="haq_shortcut_messages">Haq messages</string>
     <string name="haq_shortcut_quran">Quran</string>
     <string name="haq_shortcut_adhkar">Muslim remembrances</string>
+    <string name="haq_widget_prayer_circle">Prayer clock</string>
+    <string name="haq_widget_hijri_moon">Hijri month</string>
 </resources>

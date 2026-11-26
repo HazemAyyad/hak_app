@@ -8,6 +8,7 @@ import '../data/quran_content.dart';
 import '../data/quran_repository.dart';
 import 'quran_widgets.dart';
 import 'quran_script.dart';
+import 'quran_ornaments.dart';
 
 /// A complete physical line scales together; words never wrap or get clipped.
 /// Glyph measurement is reused when only the selected ayah changes.
@@ -26,6 +27,7 @@ class QuranMushafLine extends StatefulWidget {
     this.playing,
     this.bookmarks = const {},
     this.ink = const Color(0xFF17150F),
+    this.ornamentColor,
   });
   final List<MushafWord> words;
   final String fontFamily;
@@ -33,6 +35,7 @@ class QuranMushafLine extends StatefulWidget {
   final String? playing;
   final Set<String> bookmarks;
   final Color ink;
+  final Color? ornamentColor;
   final double fontSize;
   final bool centered;
   final QuranRepository repository;
@@ -48,6 +51,10 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
   String? family;
   double? fontSize;
   double naturalWidth = 0;
+  TextStyle? measuredStyle;
+  final painters = <TextPainter?>[];
+  bool _isAyahMarker(MushafWord word) =>
+      RegExp(r'^[٠-٩۰-۹0-9]+$').hasMatch(word.text.trim());
 
   TextStyle get style => TextStyle(
     inherit: false,
@@ -56,9 +63,15 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
     // Keep the source text intact and cover that cluster with the bundled face.
     fontFamilyFallback: widget.useUnicode ? const ['UthmanicHafs'] : null,
     fontSize: widget.fontSize,
+    fontWeight: FontWeight.w600,
     letterSpacing: 0,
     height: 1.3,
     color: widget.ink,
+    shadows: quranPageInkShadows(
+      widget.fontFamily,
+      widget.ink,
+      widget.fontSize,
+    ),
   );
 
   void _measure() {
@@ -67,25 +80,53 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
         .toList();
     if (family == widget.fontFamily &&
         fontSize == widget.fontSize &&
+        measuredStyle == style &&
         listEquals(glyphs, current)) {
       return;
     }
     glyphs = current;
     family = widget.fontFamily;
     fontSize = widget.fontSize;
+    measuredStyle = style;
+    for (final painter in painters) {
+      painter?.dispose();
+    }
+    painters.clear();
     naturalWidth = 0;
-    for (final glyph in current) {
+    for (final (index, glyph) in current.indexed) {
+      if (_isAyahMarker(widget.words[index])) {
+        naturalWidth +=
+            quranAyahMarkerSize(widget.fontSize) +
+            2 * quranAyahMarkerGap(widget.fontSize);
+        painters.add(null);
+        continue;
+      }
       final painter = TextPainter(
-        text: TextSpan(text: glyph, style: style),
+        text: TextSpan(
+          style: style,
+          children: [
+            widget.useUnicode
+                ? quranScriptSpan(glyph, fontFamily: widget.fontFamily)
+                : TextSpan(text: glyph),
+          ],
+        ),
         textDirection: TextDirection.rtl,
         textScaler: TextScaler.noScaling,
       )..layout();
       naturalWidth += painter.width;
-      painter.dispose();
+      painters.add(painter);
     }
     if (widget.useUnicode && current.length > 1) {
       naturalWidth += (current.length - 1) * widget.fontSize * .16;
     }
+  }
+
+  @override
+  void dispose() {
+    for (final painter in painters) {
+      painter?.dispose();
+    }
+    super.dispose();
   }
 
   @override
@@ -109,8 +150,9 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
                     ? MainAxisAlignment.center
                     : MainAxisAlignment.spaceBetween,
                 children: [
-                  for (final word in widget.words) ...[
+                  for (final (index, word) in widget.words.indexed) ...[
                     GestureDetector(
+                      key: ValueKey('mushaf-word-${word.key}-${word.position}'),
                       behavior: HitTestBehavior.opaque,
                       onTap: () {
                         final verse = widget.repository.byKey[word.key]!;
@@ -139,13 +181,28 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
                                 : word.key == widget.selected
                                 ? const Color(0x20C7A45A)
                                 : widget.bookmarks.contains(word.key)
-                                ? const Color(0x26006570)
+                                ? qAccent(context).withValues(alpha: .1)
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(3),
                           ),
-                          child: _glyph(
-                            widget.useUnicode ? word.text : word.glyph,
-                          ),
+                          child: _isAyahMarker(word)
+                              ? Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: quranAyahMarkerGap(
+                                      widget.fontSize,
+                                    ),
+                                  ),
+                                  child: QuranAyahOrnament(
+                                    key: ValueKey(
+                                      'mushaf-ayah-marker-${word.key}',
+                                    ),
+                                    number: word.text,
+                                    size: quranAyahMarkerSize(widget.fontSize),
+                                    color: widget.ornamentColor ?? widget.ink,
+                                    ink: widget.ornamentColor ?? widget.ink,
+                                  ),
+                                )
+                              : _glyph(index),
                         ),
                       ),
                     ),
@@ -161,14 +218,24 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
     );
   }
 
-  Widget _glyph(String glyph) {
-    return Text.rich(
-      widget.useUnicode
-          ? quranScriptSpan(glyph, fontFamily: widget.fontFamily)
-          : TextSpan(text: glyph),
-      textDirection: TextDirection.rtl,
-      textScaler: TextScaler.noScaling,
-      style: style,
+  Widget _glyph(int index) {
+    final painter = painters[index]!;
+    // Use the same shaped paragraph for measurement and paint. A second Text
+    // per word would repeat layout for every glyph when a new page enters.
+    return CustomPaint(
+      size: painter.size,
+      painter: _MushafGlyphPainter(painter),
+      isComplex: true,
     );
   }
+}
+
+class _MushafGlyphPainter extends CustomPainter {
+  _MushafGlyphPainter(this.text);
+  final TextPainter text;
+  @override
+  void paint(Canvas canvas, Size size) => text.paint(canvas, Offset.zero);
+  @override
+  bool shouldRepaint(_MushafGlyphPainter oldDelegate) =>
+      text != oldDelegate.text;
 }

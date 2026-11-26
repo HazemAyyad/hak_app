@@ -15,6 +15,11 @@ class HaqReminderTestReceiver : BroadcastReceiver() {
         try {
             val kind = intent.getStringExtra("kind") ?: "morning"
             if (kind == "nextPrayer") checkNextPrayer(context)
+            else if (kind == "adhan") HaqReminders.schedulePrayerTest(context, "adhan", "nusuk-1", "pn-current", false, false)
+            else if (kind == "playbackStatus") android.util.Log.i("HaqReminderTest",
+                "Playback=${HaqAdhanService.current?.playback()}")
+            else if (kind == "audioNotification") checkAudioNotification(context)
+            else if (kind == "widgetPreviews") checkWidgetPreviews(context, intent.getBooleanExtra("catalog", false))
             else if (kind == "notification") checkNotification(context)
             else if (kind == "clearNotification") context.getSystemService(NotificationManager::class.java).cancel("haq-brand-test", 7247)
             else if (kind == "clear") HaqReminders.clearReminderTests(context)
@@ -23,6 +28,66 @@ class HaqReminderTestReceiver : BroadcastReceiver() {
         } catch (error: Exception) {
             android.util.Log.e("HaqReminderTest", "Unable to schedule test", error)
         }
+    }
+
+    private fun checkAudioNotification(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = "haq_debug_audio_check"
+        manager.createNotificationChannel(android.app.NotificationChannel(channel,
+            "حق • اختبار مقاطعة الصوت", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
+                    android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build())
+            })
+        manager.notify("haq-audio-check", 7248,
+            HaqReminders.brand(context, Notification.Builder(context, channel))
+                .setContentTitle("حق • اختبار إشعار أثناء الأذان")
+                .setContentText("اختبار محلي مؤقت لاستمرار الصوت")
+                .setTimeoutAfter(5_000).build())
+    }
+
+    private fun checkWidgetPreviews(context: Context, catalog: Boolean) {
+        val store = context.getSharedPreferences("haq_home_widgets", Context.MODE_PRIVATE)
+        val metadata = JSONObject(store.getString("metadata", "{}") ?: "{}")
+        var data = WidgetData(metadata, JSONArray(store.getString("schedule", "[]") ?: "[]"), System.currentTimeMillis())
+        if (catalog) {
+            val calendar = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Riyadh")).apply {
+                clear(); set(2026, 10, 20, 12, 28)
+            }
+            val row = JSONArray().put(20261120)
+            for ((hour, minute) in listOf(5 to 35, 6 to 56, 12 to 21, 15 to 25, 17 to 46, 19 to 16)) {
+                val moment = calendar.clone() as java.util.Calendar
+                moment.set(java.util.Calendar.HOUR_OF_DAY, hour); moment.set(java.util.Calendar.MINUTE, minute)
+                row.put(moment.timeInMillis)
+            }
+            data = WidgetData(JSONObject().put("language", "ar").put("zone", "Asia/Riyadh")
+                .put("city", "مكة المكرمة").put("accentColor", 0xFF2A8C82L), JSONArray().put(row), calendar.timeInMillis)
+        }
+        val folder = java.io.File(context.filesDir, if (catalog) "widget-catalog-previews" else "widget-previews").apply { mkdirs() }
+        for ((style, width, height) in listOf(
+            Triple(WidgetStyle.PRAYER_WIDE, 340, 145),
+            Triple(WidgetStyle.PRAYER_FULL, 340, 320),
+            Triple(WidgetStyle.PRAYER_SMALL, 120, 110),
+            Triple(WidgetStyle.PRAYER_MEDIUM, 340, 160),
+            Triple(WidgetStyle.PRAYER_BOARD, 340, 145),
+            Triple(WidgetStyle.NEXT_COUNTDOWN, 340, 65),
+            Triple(WidgetStyle.NEXT_COMPACT, 340, 145),
+            Triple(WidgetStyle.PRAYER_CIRCLE, 170, 170),
+            Triple(WidgetStyle.HIJRI_MOON, 170, 170),
+        )) {
+            val view = HomeWidgetArtwork(context, data).render(style, width, height).apply(context, null)
+            val density = context.resources.displayMetrics.density
+            val w = (width * density).toInt(); val h = (height * density).toInt()
+            view.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, w, h)
+            val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            java.io.File(folder, "${style.name.lowercase()}.png").outputStream().use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+            bitmap.recycle()
+        }
+        android.util.Log.i("HaqWidgetTest", "Widget previews saved; Hijri=${data.hijriDate()}, Gregorian=${data.date()}")
     }
 
     private fun checkNotification(context: Context) {
@@ -57,8 +122,8 @@ class HaqReminderTestReceiver : BroadcastReceiver() {
         val days = JSONArray().put(row)
         val before = WidgetData(metadata, days, now)
         check(before.nextPrayer == WidgetPrayer(0, boundary))
-        // Sunrise is never selected as the next obligatory prayer.
-        check(WidgetData(metadata, days, boundary).nextPrayer?.index == 2)
+        // This is the display timetable; adhan rules separately exclude sunrise.
+        check(WidgetData(metadata, days, boundary).nextPrayer?.index == 1)
         check(WidgetData(metadata, days, now + 240_000).nextPrayer == null)
         NextPrayerNotification.update(context, NextPrayerStore.scope(context), before, true, false)
         android.util.Log.i("HaqNextPrayerTest", "Boundary checks passed; real timetable resumes in 15 seconds")

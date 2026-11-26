@@ -1,3 +1,4 @@
+import 'support/completed_section_guides.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -71,7 +72,7 @@ void main() {
     stream.removeListener(listener);
   });
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({...completedSectionGuides});
     FlutterSecureStorage.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     appearance = AppAppearance(prefs);
@@ -348,13 +349,27 @@ void main() {
   testWidgets(
     'reader exit does not count a page and explicit last ayah confirmation survives return',
     (tester) async {
+      quran.setMode(QuranReadingMode.pages);
       await pump(tester, ProgressSection.khatma);
       await tester.tap(find.text(khatma.title));
       await settle(tester);
       await tester.ensureVisible(find.byTooltip('متابعة وردي'));
       await tester.tap(find.byTooltip('متابعة وردي'));
       await settle(tester);
-      expect(find.text('ورد الختمة'), findsOneWidget);
+      final reader = find.byKey(const ValueKey('khatma-reader'));
+      expect(reader, findsOneWidget);
+      expect(
+        tester.getRect(reader),
+        tester.getRect(find.byType(Scaffold).last),
+      );
+      await tester.tap(find.byKey(const ValueKey('khatma-reading-actions')));
+      await settle(tester);
+      await tester.tap(find.text('تكبير السورة'));
+      await settle(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text('قبل مغادرة الورد'), findsNothing);
+      expect(reader, findsOneWidget);
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(find.text('قبل مغادرة الورد'), findsOneWidget);
@@ -364,6 +379,8 @@ void main() {
       expect(c.readPages(khatma), isEmpty);
       await tester.ensureVisible(find.byTooltip('متابعة وردي'));
       await tester.tap(find.byTooltip('متابعة وردي'));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('khatma-reading-actions')));
       await settle(tester);
       await tester.tap(find.text('تحديد آخر آية قرأتها'));
       await settle(tester);

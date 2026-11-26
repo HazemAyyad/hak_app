@@ -38,6 +38,16 @@ Future<List<QuranContentMatch>> searchQuranCache(
         text = result['translation'] as String;
         source = 'السراج • QuranEnc';
         keys = ['${result['sura']}:${result['aya']}'];
+      } else if (!meanings && url.contains('arabic_mokhtasar')) {
+        final result = data['result'] as Map;
+        text = TafsirText(
+          mukhtasarTafsirSource,
+          tafsirSources[mukhtasarTafsirSource]!,
+          result['translation'] as String,
+          ['${result['sura']}:${result['aya']}'],
+        ).text;
+        source = tafsirSources[mukhtasarTafsirSource]!;
+        keys = ['${result['sura']}:${result['aya']}'];
       } else if (!meanings && url.contains('/tafsirs/')) {
         final result = data['tafsir'] as Map;
         final id = result['resource_id'] as int;

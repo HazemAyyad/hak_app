@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import '../data/quran_controller.dart';
 import 'quran_widgets.dart';
 import '../../account/data/google_account.dart';
+import '../../account/data/facebook_account.dart';
+import '../../account/presentation/profile_photo_editor.dart';
 
 class QuranAccountPage extends StatefulWidget {
   const QuranAccountPage({
@@ -35,6 +37,65 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
     super.initState();
     email.text = widget.controller.account.profile?['email'] as String? ?? '';
     widget.controller.account.capabilities();
+  }
+
+  Future<void> _facebook() async {
+    final username = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          context.tr(
+            'requested.facebookTitle',
+            fallback: 'الدخول باستخدام Facebook',
+          ),
+        ),
+        content: TextField(
+          controller: username,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(
+            labelText: 'اسم مستخدم للحساب الجديد',
+            helperText: '7–30 حرفًا أو رقمًا، يبدأ بحرف إنجليزي',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, username.text.trim()),
+            child: const Text('متابعة'),
+          ),
+        ],
+      ),
+    );
+    username.dispose();
+    if (value == null || !mounted) return;
+    setState(() {
+      googleBusy = true;
+      googleError = null;
+    });
+    try {
+      final credential = await HaqFacebookAccount.credential(
+        widget.controller.account.dio,
+      );
+      if (credential != null && mounted)
+        await widget.controller.account.facebook(
+          credential.token,
+          nonce: credential.nonce,
+          username: value,
+          mergeGuest: mergeGuest,
+        );
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => googleError =
+              'تعذّر فتح Facebook. تحقق من إعدادات الدخول وحاول مجددًا.',
+        );
+    } finally {
+      if (mounted) setState(() => googleBusy = false);
+    }
   }
 
   Future<void> _google() async {
@@ -223,11 +284,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(
-                          Icons.account_circle_outlined,
-                          color: qAccent(context),
-                          size: 52,
-                        ),
+                        ProfilePhotoEditor(account: account),
                         Text(
                           account.profile!['name'] as String,
                           textAlign: TextAlign.center,
@@ -443,6 +500,18 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                               onPressed: busy ? null : _recover,
                               child: Text(
                                 context.accountLabel('نسيت كلمة المرور؟'),
+                              ),
+                            ),
+                          if (HaqFacebookAccount.configured &&
+                              account.facebookAvailable)
+                            OutlinedButton.icon(
+                              onPressed: busy || googleBusy ? null : _facebook,
+                              icon: const Icon(Icons.facebook),
+                              label: Text(
+                                context.tr(
+                                  'requested.facebookContinue',
+                                  fallback: 'المتابعة باستخدام Facebook',
+                                ),
                               ),
                             ),
                           if (HaqGoogleAccount.configured &&

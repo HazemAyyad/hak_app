@@ -237,6 +237,12 @@ class AdhkarRepository {
         ),
       );
     }
+    final waking = groups.indexWhere((g) => g.id == 'daily:awakening');
+    final evening = groups.indexWhere((g) => g.id == 'daily:evening');
+    if (waking > evening && evening >= 0) {
+      final group = groups.removeAt(waking);
+      groups.insert(evening + 1, group);
+    }
     return AdhkarRepository._(
       data['version'] as String,
       List.unmodifiable(groups),
@@ -258,6 +264,7 @@ class AdhkarRepository {
         target: entity.target,
         source: entity.source,
         preface: entity.preface,
+        benefit: entity.benefit,
         personal: true,
       );
     }

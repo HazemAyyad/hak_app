@@ -59,10 +59,21 @@ class QuranAudioFocus {
     return _applyVolume();
   }
 
-  Future<void> _applyVolume() =>
-      player.setVolume(_volume * (_ducked ? .25 : 1));
+  Future<void> _applyVolume() async {
+    await player.setVolume(_volume * (_ducked ? .25 : 1));
+    if (kProfileMode) {
+      debugPrint(
+        'HAQ_AUDIO_VOLUME ducked=$_ducked volume=${player.volume} playing=${player.playing} positionMs=${player.position.inMilliseconds}',
+      );
+    }
+  }
 
   void _interrupt(AudioInterruptionEvent event) {
+    if (kProfileMode) {
+      debugPrint(
+        'HAQ_AUDIO_FOCUS begin=${event.begin} type=${event.type.name} playing=${player.playing} positionMs=${player.position.inMilliseconds}',
+      );
+    }
     if (event.begin) {
       if (event.type == AudioInterruptionType.duck) {
         _ducked = true;

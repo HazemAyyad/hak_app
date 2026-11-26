@@ -2,14 +2,14 @@
 <resources>
     <string name="haq_widget_dhikr">Zikir</string>
     <string name="haq_widget_dhikr_bold">Kalın yazılı zikir</string>
-    <string name="haq_widget_next_countdown">Sıradaki namaz · Sayaç</string>
+    <string name="haq_widget_next_countdown">Sıradaki namaz · şerit</string>
     <string name="haq_widget_prayer_ring">Sıradaki namaz · Halka</string>
     <string name="haq_widget_prayer_full">Namaz vakitleri ve tarih</string>
-    <string name="haq_widget_prayer_medium">Namaz vakitleri ve sayaç</string>
+    <string name="haq_widget_prayer_medium">Namaz vakitleri · zaman çizgisi</string>
     <string name="haq_widget_prayer_small">Sıradaki namaz · Kare</string>
     <string name="haq_widget_iftar">İftar</string>
-    <string name="haq_widget_prayer_board">Beş namaz vakti</string>
-    <string name="haq_widget_next_compact">Sıradaki namaz · Şerit</string>
+    <string name="haq_widget_prayer_board">1 · Namaz vakitleri · klasik</string>
+    <string name="haq_widget_next_compact">Sıradaki namaz · şeffaf</string>
     <string name="haq_widget_ramadan">Ramazan sayacı</string>
     <string name="haq_widget_hajj">Zilhicce sayacı</string>
     <string name="haq_widget_mosque_small">Sıradaki namaz · Camii</string>
@@ -25,4 +25,6 @@
     <string name="haq_shortcut_messages">Haq mesajları</string>
     <string name="haq_shortcut_quran">Kur’an</string>
     <string name="haq_shortcut_adhkar">Zikirler</string>
+    <string name="haq_widget_prayer_circle">Namaz saati</string>
+    <string name="haq_widget_hijri_moon">Hicri ay</string>
 </resources>

@@ -62,7 +62,11 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>حفظ صورة الآية أو الدعاء في الصور على أجهزة iOS القديمة عند اختيارك الحفظ.</string>
 	<key>UIBackgroundModes</key>
-	<array><string>audio</string><string>remote-notification</string><string>fetch</string></array>
+	<array>
+		<string>audio</string>
+		<string>remote-notification</string>
+		<string>fetch</string>
+	</array>
 	<key>FirebaseMessagingAutoInitEnabled</key>
 	<false/>
 	<key>UILaunchStoryboardName</key>
@@ -81,6 +85,31 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>FacebookAppID</key>
+	<string>$(HAQ_FACEBOOK_APP_ID)</string>
+	<key>FacebookClientToken</key>
+	<string>$(HAQ_FACEBOOK_CLIENT_TOKEN)</string>
+	<key>FacebookDisplayName</key>
+	<string>حق</string>
+	<key>FacebookAutoLogAppEventsEnabled</key>
+	<false/>
+	<key>FacebookAdvertiserIDCollectionEnabled</key>
+	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>fb$(HAQ_FACEBOOK_APP_ID)</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>fbapi</string>
+		<string>fbauth2</string>
+		<string>fb-messenger-share-api</string>
 	</array>
 </dict>
 </plist>

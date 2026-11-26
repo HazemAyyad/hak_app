@@ -333,6 +333,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'image sharing keeps playback and leaves the editor free of the floating dock',
+    (tester) async {
+      await pump(tester, withPlayer: true);
+      audio.begin();
+      await tester.pumpAndSettle();
+      await audio.seek(const Duration(seconds: 37));
+      void openShare() => controller.navigatorKey.currentState!.push<void>(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/share/card'),
+          builder: (_) =>
+              const Scaffold(body: Center(child: Text('مصمم المشاركة'))),
+        ),
+      );
+      openShare();
+      await tester.pumpAndSettle();
+      expect(find.text('مصمم المشاركة'), findsOneWidget);
+      expect(find.text('متابعة الاستماع؟'), findsNothing);
+      expect(find.byKey(const ValueKey('app-playback-dock')), findsNothing);
+      expect(audio.playing, isTrue);
+      controller.navigatorKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('تصغير المشغل'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-playback-dock')), findsOneWidget);
+      openShare();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-playback-dock')), findsNothing);
+      expect(audio.elapsed.inSeconds, 37);
+      expect(audio.playing, isTrue);
+      controller.navigatorKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-playback-dock')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('minimizing on the original page survives navigation and pause', (
     tester,
   ) async {

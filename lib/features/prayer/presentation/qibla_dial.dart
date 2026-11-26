@@ -237,19 +237,44 @@ class QiblaDialPainter extends CustomPainter {
     final kaaba = center + Offset(0, -r);
     canvas.drawCircle(kaaba, 23, Paint()..color = surface);
     canvas.drawCircle(kaaba, 23, stroke..color = gold.withValues(alpha: .6));
-    final box = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: kaaba, width: 24, height: 25),
-      const Radius.circular(3),
-    );
-    canvas.drawRRect(box, Paint()..color = ink);
-    canvas.drawRect(
-      Rect.fromLTWH(kaaba.dx - 12, kaaba.dy - 6, 24, 4),
+    canvas.drawPath(
+      Path()
+        ..moveTo(kaaba.dx, kaaba.dy - 14)
+        ..lineTo(kaaba.dx - 9, kaaba.dy + 10)
+        ..lineTo(kaaba.dx, kaaba.dy + 5)
+        ..lineTo(kaaba.dx + 9, kaaba.dy + 10)
+        ..close(),
       Paint()..color = gold,
     );
-    canvas.drawRect(
-      Rect.fromLTWH(kaaba.dx + 3, kaaba.dy + 2, 5, 10),
-      Paint()..color = gold,
+    canvas.save();
+    canvas.translate(pointerOrigin.dx, pointerOrigin.dy);
+    canvas.rotate(turn);
+    canvas.drawLine(
+      Offset(0, top - 7),
+      const Offset(0, -22),
+      Paint()
+        ..color = beamColor.withValues(alpha: .65)
+        ..strokeWidth = 1,
     );
+    canvas.restore();
+    for (final label in [
+      ('N', Offset(0, -r * .72)),
+      ('S', Offset(0, r * .72)),
+      ('E', Offset(r * .72, 0)),
+      ('W', Offset(-r * .72, 0)),
+    ]) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: label.$1,
+          style: TextStyle(color: ink.withValues(alpha: .65), fontSize: 12),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painter.paint(
+        canvas,
+        center + label.$2 - Offset(painter.width / 2, painter.height / 2),
+      );
+    }
     if (angle != null) {
       canvas.save();
       canvas.translate(pointerOrigin.dx, pointerOrigin.dy);

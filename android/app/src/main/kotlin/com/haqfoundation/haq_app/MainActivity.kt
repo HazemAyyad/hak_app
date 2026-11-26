@@ -13,6 +13,10 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.EventChannel
 
 class MainActivity : AudioServiceActivity() {
+    companion object {
+        var foreground = false
+            private set
+    }
     private var prayerDevice: HaqPrayerBridge? = null
     private var reminders: HaqRemindersBridge? = null
     private var nextPrayer: NextPrayerNotificationChannel? = null
@@ -113,12 +117,14 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onResume() {
         super.onResume()
+        foreground = true
         vibration?.setForeground(true)
         NextPrayerStore.request(this, refreshStaleSchedule = true)
         WidgetStore.request(this, refreshStaleSchedule = true)
     }
 
     override fun onPause() {
+        foreground = false
         vibration?.setForeground(false)
         prayerDevice?.stopHeading()
         countWithVolumeKeys = false

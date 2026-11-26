@@ -700,8 +700,8 @@ class ReligiousNavigationBar extends StatelessWidget {
             children: [
               for (final (index, entry) in [
                 (Icons.home_outlined, context.religiousLabel('الرئيسية')),
-                (Icons.menu_book_outlined, context.religiousLabel('القرآن')),
-                (Icons.eco_outlined, context.religiousLabel('الأذكار')),
+                (Icons.auto_stories_outlined, context.religiousLabel('القرآن')),
+                (Icons.spa_outlined, context.religiousLabel('الأذكار')),
                 (Icons.explore_outlined, context.religiousLabel('القبلة')),
                 (Icons.more_horiz, context.religiousLabel('المزيد')),
               ].indexed)

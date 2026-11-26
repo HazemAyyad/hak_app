@@ -2,14 +2,14 @@
 <resources>
     <string name="haq_widget_dhikr">الأذكار</string>
     <string name="haq_widget_dhikr_bold">الأذكار بخط عريض</string>
-    <string name="haq_widget_next_countdown">الصلاة القادمة · عدّ تنازلي</string>
+    <string name="haq_widget_next_countdown">الصلاة القادمة — شريط</string>
     <string name="haq_widget_prayer_ring">الصلاة القادمة · عدّ دائري</string>
     <string name="haq_widget_prayer_full">المواقيت والتاريخ</string>
-    <string name="haq_widget_prayer_medium">المواقيت والعدّ</string>
+    <string name="haq_widget_prayer_medium">مواقيت الصلاة — المسار</string>
     <string name="haq_widget_prayer_small">الصلاة القادمة · مربع</string>
     <string name="haq_widget_iftar">الإفطار</string>
-    <string name="haq_widget_prayer_board">المواقيت الخمسة</string>
-    <string name="haq_widget_next_compact">الصلاة القادمة · شريط</string>
+    <string name="haq_widget_prayer_board">١ · مواقيت الصلاة — كلاسيكي</string>
+    <string name="haq_widget_next_compact">الصلاة القادمة — شفاف</string>
     <string name="haq_widget_ramadan">العدّ لرمضان</string>
     <string name="haq_widget_hajj">العدّ لذي الحجة</string>
     <string name="haq_widget_mosque_small">الصلاة القادمة · المسجد</string>
@@ -25,4 +25,6 @@
     <string name="haq_shortcut_messages">رسائل حق</string>
     <string name="haq_shortcut_quran">القرآن الكريم</string>
     <string name="haq_shortcut_adhkar">أذكار المسلم</string>
+    <string name="haq_widget_prayer_circle">دائرة الصلاة</string>
+    <string name="haq_widget_hijri_moon">هلال الشهر الهجري</string>
 </resources>

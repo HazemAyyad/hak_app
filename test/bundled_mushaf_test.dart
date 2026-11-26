@@ -14,6 +14,7 @@ import 'package:haq_app/features/quran/data/quran_content.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_divisions.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
+import 'package:haq_app/features/quran/data/quran_font_appearance.dart';
 import 'package:haq_app/features/quran/presentation/quran_mushaf.dart';
 import 'package:haq_app/features/quran/presentation/quran_mushaf_line.dart';
 
@@ -84,10 +85,16 @@ void main() {
       final content = QuranContent(
         mushaf: BundledMushaf(assets: _DiskMushaf()),
       );
-      for (final number in [1, 2, 3, 22, 187, 602]) {
+      for (final number in [1, 2, 3, 22, 128, 187, 568, 602]) {
         late MushafPageData page;
         await tester.runAsync(() async {
           page = await content.page(number, repo);
+          if (number == 128) {
+            await content.pageFont(
+              number,
+              appearance: QuranPageFont.monochrome,
+            );
+          }
         });
         for (final size in [
           const Size(320, 700),
@@ -111,7 +118,10 @@ void main() {
                       data: page,
                       repository: repo,
                       selected: null,
-                      paper: Colors.white,
+                      paper: number == 128
+                          ? const Color(0xFFFFF9EF)
+                          : Colors.white,
+                      showTajweed: number != 128,
                       ink: Colors.black,
                       onSelect: (_) {},
                       onOptions: (_) {},
@@ -138,10 +148,20 @@ void main() {
           if (number == 2) {
             expect(
               find.byKey(const ValueKey('mushaf-opening-frame-2')),
-              findsOneWidget,
+              findsNothing,
             );
             expect(
               find.byKey(const ValueKey('mushaf-surah-heading-2')),
+              findsOneWidget,
+            );
+          }
+          if (number == 568) {
+            expect(
+              find.byKey(const ValueKey('mushaf-surah-heading-69')),
+              findsNothing,
+            );
+            expect(
+              find.byKey(const ValueKey('mushaf-surah-heading-70')),
               findsOneWidget,
             );
           }
@@ -309,7 +329,9 @@ void main() {
         expect(lines.every((line) => line.useUnicode == (font != null)), true);
         final first = page.words.first;
         await tester.tap(
-          find.text(font == null ? first.glyph : first.text).first,
+          find
+              .byKey(ValueKey('mushaf-word-${first.key}-${first.position}'))
+              .first,
         );
         await tester.pump();
         expect(selected, first.key);

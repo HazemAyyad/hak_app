@@ -20,6 +20,7 @@ import '../../quran/data/quran_sync.dart';
 import '../../religious_content/data/religious_controller.dart';
 import '../../religious_activity/data/activity_controller.dart';
 import '../data/google_account.dart';
+import '../data/facebook_account.dart';
 import '../data/haq_backup.dart';
 import '../../../app_appearance.dart';
 import '../../../core/localization/app_localization.dart';
@@ -641,13 +642,24 @@ class _AccountToolsState extends State<_AccountTools> {
     if (agreed == true && mounted) {
       await _run(() async {
         String? token;
+        FacebookCredential? facebook;
         if (account.profile?['password_enabled'] == false) {
-          token = await HaqGoogleAccount.token(fresh: true);
-          if (token == null) return;
+          if (account.profile?['google_linked'] == true) {
+            token = await HaqGoogleAccount.token(fresh: true);
+            if (token == null) return;
+          } else {
+            facebook = await HaqFacebookAccount.credential(
+              account.dio,
+              fresh: true,
+            );
+            if (facebook == null) return;
+          }
         }
         final done = await account.deleteAccount(
           password: password.text,
           googleToken: token,
+          facebookToken: facebook?.token,
+          facebookNonce: facebook?.nonce,
         );
         if (mounted) {
           setState(
@@ -766,6 +778,32 @@ class _AccountToolsState extends State<_AccountTools> {
                           : context.accountLabel('الاسم واسم المستخدم'),
                     ),
                   ),
+                  if (HaqFacebookAccount.configured &&
+                      account.facebookAvailable &&
+                      account.profile?['facebook_linked'] != true)
+                    TextButton(
+                      onPressed: working
+                          ? null
+                          : () => _run(() async {
+                              final credential =
+                                  await HaqFacebookAccount.credential(
+                                    account.dio,
+                                    fresh: true,
+                                  );
+                              if (credential != null)
+                                await account.facebook(
+                                  credential.token,
+                                  nonce: credential.nonce,
+                                  link: true,
+                                );
+                            }),
+                      child: Text(
+                        context.tr(
+                          'requested.facebookLink',
+                          fallback: 'ربط حساب Facebook',
+                        ),
+                      ),
+                    ),
                   if (HaqGoogleAccount.configured &&
                       account.googleAvailable &&
                       account.profile?['google_linked'] != true)

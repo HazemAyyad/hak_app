@@ -9,4 +9,5 @@
     android:description="@string/haq_widget_iftar"
     android:resizeMode="none"
     android:updatePeriodMillis="0"
+    android:widgetFeatures="hide_from_picker"
     android:widgetCategory="home_screen" />

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/sharing/share_card.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
+import 'package:haq_app/app_appearance.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -28,6 +29,50 @@ void main() {
       await (FontLoader(family)..addFont(rootBundle.load(path))).load();
     }
   });
+  test(
+    'custom background and text colors are present in exported Quran and dhikr PNGs',
+    () async {
+      const style = ShareCardStyle(
+        backgroundColor: Color(0xFF231530),
+        textColor: Color(0xFFF5E8CC),
+      );
+      for (final content in [
+        ShareCardContent.adhkar('سُبْحَانَ اللَّهِ وَبِحَمْدِهِ'),
+        ShareCardContent.quran(repository, ['19:31']),
+      ]) {
+        final result = await ShareCardRenderer.render(content, style);
+        final codec = await ui.instantiateImageCodec(result.bytes);
+        final image = (await codec.getNextFrame()).image;
+        final rgba = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        expect(rgba.getUint8(0), 0x23);
+        expect(rgba.getUint8(1), 0x15);
+        expect(rgba.getUint8(2), 0x30);
+        var ink = 0;
+        for (var i = 0; i < rgba.lengthInBytes; i += 4) {
+          if (rgba.getUint8(i) == 0xF5 &&
+              rgba.getUint8(i + 1) == 0xE8 &&
+              rgba.getUint8(i + 2) == 0xCC) {
+            ink++;
+          }
+        }
+        expect(
+          ink,
+          greaterThan(500),
+          reason: 'The custom ink must reach the exported pixels',
+        );
+        final file = File(
+          'build/haq-request-previews/custom-${content.quranAyahs.isEmpty ? 'dhikr' : 'quran'}.png',
+        );
+        await file.parent.create(recursive: true);
+        await file.writeAsBytes(result.bytes);
+        image.dispose();
+        codec.dispose();
+      }
+    },
+  );
+
   test(
     'adhkar export has Haq identity and actual logo in all themes without reference-source metadata',
     () async {
@@ -67,7 +112,7 @@ void main() {
         attribution: 'https://example.com/source',
       );
       final dhikr = ShareCardContent.adhkar('سبحان الله');
-      for (final content in [verse, message, religious, dhikr]) {
+      for (final content in [message, religious, dhikr]) {
         expect(content.haqBranding, isTrue);
         expect(content.shareText, startsWith(content.text));
         expect(content.shareText, endsWith(ShareCardContent.signature));
@@ -75,9 +120,70 @@ void main() {
       }
       expect(verse.shareText, isNot(contains(verse.source)));
       expect(verse.shareText, isNot(contains(verse.attribution)));
+      expect(verse.shareText, contains('﴿${verse.text}﴾ [الفاتحة: ٢]'));
+      expect(verse.shareText, contains('بواسطة تطبيق حق'));
       expect(religious.shareText, isNot(contains(religious.source)));
       expect(religious.shareText, isNot(contains(religious.attribution)));
       expect(dhikr.shareText, 'سبحان الله\n\n${ShareCardContent.signature}');
+    },
+  );
+  test(
+    'verse and tafsir image includes the selected source without losing the verse',
+    () async {
+      final content = ShareCardContent.quran(
+        repository,
+        ['19:31'],
+        explanation:
+            'وجعلني كثير النفع للعباد أينما كنت، وأمرني بأداء الصلاة وإعطاء الزكاة طيلة حياتي.',
+        explanationTitle: 'المختصر في تفسير القرآن الكريم',
+      );
+      expect(content.heading, 'سورة مريم');
+      expect(content.shareText, contains('[مريم: ٣١]'));
+      expect(
+        content.shareText,
+        contains('${content.explanationTitle}\n${content.explanation}'),
+      );
+      expect(
+        content.shareText.indexOf(content.text),
+        lessThan(content.shareText.indexOf(content.explanation!)),
+      );
+      final result = await ShareCardRenderer.render(
+        content,
+        const ShareCardStyle(),
+      );
+      final directory = Directory('build/haq-request-previews')
+        ..createSync(recursive: true);
+      File('${directory.path}/verse-tafsir.png').writeAsBytesSync(result.bytes);
+      expect(result.size, const Size(1080, 1080));
+    },
+  );
+  test(
+    'Quran ornament and tafsir shading follow the supplied app accent',
+    () async {
+      final content = ShareCardContent.quran(
+        repository,
+        ['19:31'],
+        explanation:
+            'وجعلني كثير النفع للعباد أينما كنت، وأمرني بأداء الصلاة وإعطاء الزكاة طيلة حياتي.',
+        explanationTitle: 'المختصر',
+      );
+      final teal = await ShareCardRenderer.render(
+        content,
+        const ShareCardStyle(accent: Color(0xFF007D85)),
+      );
+      final rose = await ShareCardRenderer.render(
+        content,
+        ShareCardStyle(accent: AppColor.rose.seed),
+      );
+      expect(rose.bytes, isNot(orderedEquals(teal.bytes)));
+      final directory = Directory('build/haq-request-previews')
+        ..createSync(recursive: true);
+      File(
+        '${directory.path}/quran-share-teal.png',
+      ).writeAsBytesSync(teal.bytes);
+      File(
+        '${directory.path}/quran-share-rose.png',
+      ).writeAsBytesSync(rose.bytes);
     },
   );
   test(
@@ -212,13 +318,18 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final content = ShareCardContent.quran(repository, ['1:2']);
       Future<ShareCardImage?>? pendingRender;
+      ShareCardStyle? renderedStyle;
       await tester.pumpWidget(
         MaterialApp(
-          theme: ThemeData(brightness: Brightness.dark),
+          theme: ThemeData(
+            brightness: Brightness.dark,
+            extensions: const [AppAccent(AppColor.rose, Brightness.dark)],
+          ),
           home: ShareCardEditor(
             content: content,
             repository: repository,
             renderer: (content, style) async {
+              renderedStyle = style;
               pendingRender = tester.runAsync(
                 () => ShareCardRenderer.render(content, style),
               );
@@ -237,6 +348,7 @@ void main() {
       }
 
       await waitImage();
+      expect(renderedStyle!.accent, AppColor.rose.seed);
       expect(find.byType(TextField), findsNothing);
       await tester.tap(find.text('قصة'));
       await waitImage();
@@ -260,6 +372,59 @@ void main() {
         await file.parent.create(recursive: true);
         await file.writeAsBytes(image.bytes);
       });
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('share-background-color')),
+      );
+      await tester.tap(find.byKey(const ValueKey('share-background-color')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('share-swatch-6C58A0')));
+      await tester.tap(find.byKey(const ValueKey('share-color-apply')));
+      await tester.pump();
+      await waitImage();
+      await tester.pumpAndSettle();
+      expect(renderedStyle!.backgroundColor, AppColor.violet.seed);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('share-text-color')),
+      );
+      await tester.tap(find.byKey(const ValueKey('share-text-color')));
+      await tester.pumpAndSettle();
+      final hex = find.byKey(const ValueKey('share-color-hex'));
+      await tester.ensureVisible(hex);
+      await tester.enterText(hex, '123');
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('share-color-apply')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(hex, 'F5E8CC');
+      await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('share-color-apply')),
+      );
+      await tester.tap(find.byKey(const ValueKey('share-color-apply')));
+      await tester.pump();
+      await waitImage();
+      await tester.pumpAndSettle();
+      expect(renderedStyle!.textColor, const Color(0xFFF5E8CC));
+      tester.view.physicalSize = const Size(932, 430);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('share-background-color')),
+      );
+      await tester.tap(find.byKey(const ValueKey('share-background-color')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('share-color-hex')));
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'Color controls remain scrollable in landscape',
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

@@ -86,6 +86,8 @@ void initializePrayerZones() {
 }
 
 enum PrayerMethod {
+  automatic('تلقائي حسب الموقع'),
+  palestine('فلسطين'),
   worldLeague('رابطة العالم الإسلامي'),
   egyptian('الهيئة المصرية للمساحة'),
   karachi('جامعة كراتشي'),
@@ -95,26 +97,116 @@ enum PrayerMethod {
   jordan('الأردن'),
   kuwait('الكويت'),
   moonsighting('لجنة رؤية الهلال'),
+  qatar('قطر'),
+  turkey('تركيا'),
+  singapore('سنغافورة'),
+  indonesia('إندونيسيا'),
+  morocco('المغرب'),
+  algeria('الجزائر'),
+  tunisia('تونس'),
+  france('فرنسا'),
+  russia('روسيا'),
   custom('حساب مخصص');
 
   const PrayerMethod(this.label);
   final String label;
-  adhan.CalculationParameters parameters() => switch (this) {
-    worldLeague => adhan.CalculationMethodParameters.muslimWorldLeague(),
-    egyptian => adhan.CalculationMethodParameters.egyptian(),
-    karachi => adhan.CalculationMethodParameters.karachi(),
-    ummAlQura => adhan.CalculationMethodParameters.ummAlQura(),
-    northAmerica => adhan.CalculationMethodParameters.northAmerica(),
-    dubai => adhan.CalculationMethodParameters.dubai(),
-    jordan => adhan.CalculationMethodParameters.jordan(),
-    kuwait => adhan.CalculationMethodParameters.kuwait(),
-    moonsighting => adhan.CalculationMethodParameters.moonsightingCommittee(),
-    custom => adhan.CalculationParameters(
-      method: adhan.CalculationMethod.other,
-      fajrAngle: 18,
-      ishaAngle: 17,
-    ),
-  };
+  PrayerMethod resolve(PrayerLocation? location) {
+    if (this != automatic) return this;
+    // Country codes survive translation. Zone aliases also cover old saved
+    // locations, which predate the ISO country field.
+    final country = location?.countryCode?.toUpperCase();
+    final byCountry = switch (country) {
+      'PS' => palestine,
+      'PK' || 'BD' || 'AF' || 'IN' => karachi,
+      'SA' || 'YE' || 'BH' => ummAlQura,
+      'EG' || 'SY' => egyptian,
+      'AE' => dubai,
+      'JO' => jordan,
+      'KW' => kuwait,
+      'QA' => qatar,
+      'TR' => turkey,
+      'SG' || 'MY' => singapore,
+      'ID' => indonesia,
+      'MA' => morocco,
+      'DZ' => algeria,
+      'TN' => tunisia,
+      'FR' => france,
+      'RU' => russia,
+      'US' || 'CA' => northAmerica,
+      _ => null,
+    };
+    if (byCountry != null) return byCountry;
+    return switch (location?.zone) {
+      'Asia/Gaza' || 'Asia/Hebron' => palestine,
+      'Asia/Karachi' ||
+      'Asia/Dhaka' ||
+      'Asia/Kabul' ||
+      'Asia/Kolkata' ||
+      'Asia/Calcutta' => karachi,
+      'Asia/Riyadh' || 'Asia/Aden' || 'Asia/Bahrain' => ummAlQura,
+      'Africa/Cairo' || 'Asia/Damascus' => egyptian,
+      'Asia/Dubai' => dubai,
+      'Asia/Amman' => jordan,
+      'Asia/Kuwait' => kuwait,
+      'Asia/Qatar' => qatar,
+      'Europe/Istanbul' || 'Asia/Istanbul' => turkey,
+      'Asia/Singapore' || 'Asia/Kuala_Lumpur' || 'Asia/Kuching' => singapore,
+      'Asia/Jakarta' ||
+      'Asia/Pontianak' ||
+      'Asia/Makassar' ||
+      'Asia/Jayapura' => indonesia,
+      'Africa/Casablanca' || 'Africa/El_Aaiun' => morocco,
+      'Africa/Algiers' => algeria,
+      'Africa/Tunis' => tunisia,
+      'Europe/Paris' => france,
+      'Europe/Moscow' => russia,
+      _ => worldLeague,
+    };
+  }
+
+  adhan.CalculationParameters parameters({PrayerLocation? location}) =>
+      switch (this) {
+        automatic => resolve(location).parameters(),
+        // Parameters observed independently in Salatuk 3.7.73, not a claim of
+        // official certification. Keep personal minute adjustments separate.
+        palestine => adhan.CalculationParameters(
+          method: adhan.CalculationMethod.other,
+          fajrAngle: 20.11,
+          ishaAngle: 17.9,
+          methodAdjustments: {
+            adhan.Prayer.fajr: 0,
+            adhan.Prayer.sunrise: -5,
+            adhan.Prayer.dhuhr: 0,
+            adhan.Prayer.asr: 0,
+            adhan.Prayer.maghrib: 4,
+            adhan.Prayer.isha: 0,
+          },
+        ),
+        worldLeague => adhan.CalculationMethodParameters.muslimWorldLeague(),
+        egyptian => adhan.CalculationMethodParameters.egyptian(),
+        karachi => adhan.CalculationMethodParameters.karachi(),
+        ummAlQura => adhan.CalculationMethodParameters.ummAlQura(),
+        northAmerica => adhan.CalculationMethodParameters.northAmerica(),
+        dubai => adhan.CalculationMethodParameters.dubai(),
+        jordan => adhan.CalculationMethodParameters.jordan(),
+        kuwait => adhan.CalculationMethodParameters.kuwait(),
+        moonsighting =>
+          adhan.CalculationMethodParameters.moonsightingCommittee(),
+        qatar => adhan.CalculationMethodParameters.qatar(),
+        turkey => adhan.CalculationMethodParameters.turkiye(),
+        singapore => adhan.CalculationMethodParameters.singapore(),
+        indonesia => adhan.CalculationMethodParameters.indonesian(),
+        morocco => adhan.CalculationMethodParameters.morocco(),
+        algeria => adhan.CalculationMethodParameters.algerian(),
+        tunisia => adhan.CalculationMethodParameters.tunisia(),
+        france => adhan.CalculationMethodParameters.france(),
+        russia => adhan.CalculationMethodParameters.russia(),
+        custom => adhan.CalculationParameters(
+          method: adhan.CalculationMethod.other,
+          fajrAngle: 18,
+          ishaAngle: 17,
+        ),
+      };
 }
 
 enum PrayerName {
@@ -140,6 +232,7 @@ class PrayerLocation {
     this.measuredAt,
     this.city,
     this.country,
+    this.countryCode,
     this.district,
     this.approximateName = false,
   }) {
@@ -157,7 +250,7 @@ class PrayerLocation {
   }
   final double latitude, longitude;
   final String zone, label;
-  final String? city, country, district;
+  final String? city, country, countryCode, district;
   final bool approximateName;
   final bool fromDevice;
   final double? accuracy;
@@ -171,6 +264,7 @@ class PrayerLocation {
     'device': fromDevice,
     if (city != null) 'city': city,
     if (country != null) 'country': country,
+    if (countryCode != null) 'countryCode': countryCode,
     if (district != null) 'district': district,
     if (approximateName) 'approximateName': true,
     'accuracy': accuracy,
@@ -184,6 +278,7 @@ class PrayerLocation {
     fromDevice: data['device'] == true,
     city: data['city'] as String?,
     country: data['country'] as String?,
+    countryCode: data['countryCode'] as String?,
     district: data['district'] as String?,
     approximateName: data['approximateName'] == true,
     accuracy: (data['accuracy'] as num?)?.toDouble(),
@@ -203,7 +298,7 @@ class PrayerConfig {
 
   PrayerConfig({
     this.location,
-    this.method = PrayerMethod.worldLeague,
+    this.method = PrayerMethod.automatic,
     this.customFajrAngle = 18,
     this.customIshaAngle = 17,
     this.customIshaInterval = 0,
@@ -223,7 +318,7 @@ class PrayerConfig {
     this.defaultAlert = const PrayerAlert(),
     this.reminderLanguage = 'auto',
     this.reminderDialect = PrayerReminderDialect.palestinian,
-    this.reminderSound = PrayerReminderSound.defaultVoice,
+    PrayerReminderSound reminderSound = PrayerReminderSound.prayerNow,
     Map<String, PrayerAlert> alerts = const {},
     List<String> enabledPrayers = const [
       'fajr',
@@ -232,7 +327,10 @@ class PrayerConfig {
       'maghrib',
       'isha',
     ],
-  }) : alerts = Map.unmodifiable(alerts),
+  }) : reminderSound = reminderSound == PrayerReminderSound.defaultVoice
+           ? PrayerReminderSound.prayerNow
+           : reminderSound,
+       alerts = Map.unmodifiable(alerts),
        adjustments = Map.unmodifiable(adjustments),
        enabledPrayers = List.unmodifiable(enabledPrayers) {
     if (!validPrayerAngle(customFajrAngle) ||
@@ -382,7 +480,7 @@ class PrayerConfig {
       data['reminderDialect'] as String? ?? 'palestinian',
     ),
     reminderSound: PrayerReminderSound.values.byName(
-      data['reminderSound'] as String? ?? 'defaultVoice',
+      data['reminderSound'] as String? ?? 'prayerNow',
     ),
     adhanVolume: data['adhanVolume'] as int? ?? 100,
     iqamaMinutes: data['iqamaMinutes'] as int? ?? 15,
@@ -424,7 +522,7 @@ PrayerDay calculatePrayerDay(PrayerConfig config, DateTime instant) {
   if (place == null) throw StateError('Location required');
   final local = tz.TZDateTime.from(instant, place.timeZone);
   final coordinates = adhan.Coordinates(place.latitude, place.longitude);
-  final params = config.method.parameters()
+  final params = config.method.parameters(location: place)
     ..madhab = config.hanafi ? adhan.Madhab.hanafi : adhan.Madhab.shafi
     ..highLatitudeRule = switch (config.highLatitude) {
       'middle' => adhan.HighLatitudeRule.middleOfTheNight,

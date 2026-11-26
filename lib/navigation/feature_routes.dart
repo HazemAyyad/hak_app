@@ -19,6 +19,11 @@ enum AppFeature {
   duaTogether('ادعُ معي', Icons.people_alt_outlined, ready: true),
   circles('حلقات الذكر', Icons.auto_awesome_outlined, ready: true),
   settings('الإعدادات', Icons.settings_outlined, ready: true),
+  smartReminders(
+    'التنبيهات الذكية',
+    Icons.notifications_active_outlined,
+    ready: true,
+  ),
   tasbih(
     'المسبحة الإلكترونية',
     Icons.radio_button_checked,
@@ -43,7 +48,7 @@ enum AppFeature {
   ),
   adhkar(
     'أذكار المسلم',
-    Icons.eco_outlined,
+    Icons.spa_outlined,
     subtitle: 'أذكار من الكتاب والسنة',
     image: 'beads',
     ready: true,
@@ -57,7 +62,7 @@ enum AppFeature {
   ),
   quran(
     'القرآن الكريم',
-    Icons.menu_book_outlined,
+    Icons.auto_stories_rounded,
     ready: true,
     subtitle: 'تلاوة واستماع وتفسير',
     image: 'quran',
@@ -113,9 +118,9 @@ enum AppFeature {
   ),
   khatma(
     'الختمة',
-    Icons.menu_book_rounded,
+    Icons.bookmark_added_outlined,
     subtitle: 'متابعة ختمة القرآن الكريم',
-    image: 'kaaba',
+    image: 'open_quran',
     ready: true,
   ),
   friday(

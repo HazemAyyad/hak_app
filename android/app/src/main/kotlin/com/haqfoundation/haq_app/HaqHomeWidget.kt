@@ -34,11 +34,13 @@ internal enum class WidgetStyle(
     NEXT_COUNTDOWN(HaqHomeWidget.NextCountdown::class.java, 175, 50),
     PRAYER_RING(HaqHomeWidget.PrayerRing::class.java, 190, 220),
     PRAYER_FULL(HaqHomeWidget.PrayerFull::class.java, 245, 220),
-    PRAYER_MEDIUM(HaqHomeWidget.PrayerMedium::class.java, 190, 105),
+    PRAYER_MEDIUM(HaqHomeWidget.PrayerMedium::class.java, 245, 150),
     PRAYER_SMALL(HaqHomeWidget.PrayerSmall::class.java, 105, 105),
     IFTAR(HaqHomeWidget.Iftar::class.java, 105, 105),
-    PRAYER_BOARD(HaqHomeWidget.PrayerBoard::class.java, 105, 105),
-    NEXT_COMPACT(HaqHomeWidget.NextCompact::class.java, 175, 50),
+    PRAYER_BOARD(HaqHomeWidget.PrayerBoard::class.java, 245, 105),
+    NEXT_COMPACT(HaqHomeWidget.NextCompact::class.java, 245, 105),
+    PRAYER_CIRCLE(HaqHomeWidget.PrayerCircle::class.java, 110, 110),
+    HIJRI_MOON(HaqHomeWidget.HijriMoon::class.java, 110, 110),
     RAMADAN(HaqHomeWidget.Ramadan::class.java, 105, 50),
     HAJJ(HaqHomeWidget.Hajj::class.java, 105, 50),
     MOSQUE_SMALL(HaqHomeWidget.MosqueSmall::class.java, 105, 105),
@@ -48,8 +50,19 @@ internal enum class WidgetStyle(
     QURAN_RESUME(HaqHomeWidget.QuranResume::class.java, 105, 105),
     PRAYER_WIDE(HaqHomeWidget.PrayerWide::class.java, 245, 105);
 
-    val isPrayer: Boolean get() = this !in setOf(DHIKR, DHIKR_BOLD, TODAY_DHIKR, RAMADAN, HAJJ, QURAN_RESUME)
+    val isPrayer: Boolean get() = this !in setOf(DHIKR, DHIKR_BOLD, TODAY_DHIKR, RAMADAN, HAJJ, QURAN_RESUME, HIJRI_MOON)
     val isDhikr: Boolean get() = this in setOf(DHIKR, DHIKR_BOLD, TODAY_DHIKR)
+    // Keep updating old instances while exposing reordered picker entries.
+    // MIUI retains the original registration order of existing providers.
+    val providers: List<Class<out AppWidgetProvider>> get() = listOf(provider) + listOfNotNull(when (this) {
+        DHIKR -> HaqHomeWidget.RemembrancePicker::class.java
+        NEXT_COUNTDOWN -> HaqHomeWidget.CountdownPicker::class.java
+        PRAYER_FULL -> HaqHomeWidget.PrayerCardsPicker::class.java
+        PRAYER_MEDIUM -> HaqHomeWidget.PrayerTimelinePicker::class.java
+        PRAYER_SMALL -> HaqHomeWidget.PrayerSquarePicker::class.java
+        IFTAR -> HaqHomeWidget.IftarPicker::class.java
+        else -> null
+    })
 }
 
 abstract class HaqHomeWidget : AppWidgetProvider() {
@@ -71,6 +84,14 @@ abstract class HaqHomeWidget : AppWidgetProvider() {
     class TodayDhikr : HaqHomeWidget()
     class QuranResume : HaqHomeWidget()
     class PrayerWide : HaqHomeWidget()
+    class PrayerCircle : HaqHomeWidget()
+    class HijriMoon : HaqHomeWidget()
+    class RemembrancePicker : HaqHomeWidget()
+    class CountdownPicker : HaqHomeWidget()
+    class PrayerCardsPicker : HaqHomeWidget()
+    class PrayerTimelinePicker : HaqHomeWidget()
+    class PrayerSquarePicker : HaqHomeWidget()
+    class IftarPicker : HaqHomeWidget()
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -236,7 +257,9 @@ internal object WidgetStore {
     private fun update(context: Context, allowRefresh: Boolean) {
         val manager = AppWidgetManager.getInstance(context)
         val active = WidgetStyle.entries.mapNotNull { style ->
-            val ids = manager.getAppWidgetIds(ComponentName(context, style.provider))
+            val ids = style.providers.flatMap { provider ->
+                manager.getAppWidgetIds(ComponentName(context, provider)).toList()
+            }.toIntArray()
             if (ids.isEmpty()) null else style to ids
         }
         val alarm = context.getSystemService(AlarmManager::class.java)
@@ -262,8 +285,9 @@ internal object WidgetStore {
         for ((style, ids) in active) {
             for (id in ids) {
                 val options = manager.getAppWidgetOptions(id)
-                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, style.width)
-                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, style.height)
+                val landscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                val width = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, style.width)
+                val height = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, style.height)
                 val remote = renderer.render(style, width, height)
                 remote.setOnClickPendingIntent(R.id.haq_widget_root, open(context, model.route(style)))
                 manager.updateAppWidget(id, remote)
@@ -276,23 +300,26 @@ internal object WidgetStore {
         }
         if (hasPrayer) {
             model.nextPrayer?.let { next = min(next, it.time) }
+            next = min(next, model.nextTimerChange())
             model.iftar?.takeIf { it.time > now }?.let { next = min(next, it.time) }
             if (needsSchedule) next = min(next, now + hour)
         }
-        if (model.nextPrayer != null && active.any { it.first == WidgetStyle.PRAYER_RING }) {
+        if (model.nextPrayer != null && active.any { it.first in setOf(WidgetStyle.PRAYER_RING, WidgetStyle.PRAYER_CIRCLE, WidgetStyle.PRAYER_MEDIUM) }) {
             val quarterHour = hour / 4
             next = min(next, (now / quarterHour + 1) * quarterHour)
         }
         val trigger = maxOf(next, now + 1_000)
-        // Counts are drawn by the launcher clock. Wake only for a boundary.
+        // Counts are drawn by the launcher clock. Refresh the prayer/name/sign
+        // at a boundary even in Doze; a non-wakeup RTC alarm can leave the old
+        // event displayed after its deadline while the launcher keeps ticking.
         try {
             if (android.os.Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) {
-                alarm.setExact(AlarmManager.RTC, trigger, wake)
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, wake)
             } else {
-                alarm.setWindow(AlarmManager.RTC, trigger, 60_000, wake)
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, wake)
             }
         } catch (_: SecurityException) {
-            alarm.set(AlarmManager.RTC, trigger, wake)
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, wake)
         }
     }
 
@@ -360,6 +387,7 @@ internal object WidgetStore {
 internal data class WidgetPrayer(val index: Int, val time: Long)
 
 internal class WidgetData(private val metadata: JSONObject, schedule: JSONArray, val now: Long) {
+    val accentColor = metadata.optLong("accentColor", 0xFF2A8C82L).toInt() or 0xFF000000.toInt()
     val language = metadata.optString("language").ifBlank { Locale.getDefault().language }
     val rtl = language in setOf("ar", "ur", "fa")
     val locale: Locale = Locale.forLanguageTag(language + "-u-nu-latn")
@@ -372,17 +400,41 @@ internal class WidgetData(private val metadata: JSONObject, schedule: JSONArray,
     private val correction = metadata.optInt("hijriOffset").coerceIn(-3, 3)
     private val dayStart = metadata.optInt("dayStart", 360).coerceIn(0, 1439)
     private val nightStart = metadata.optInt("nightStart", 1080).coerceIn(0, 1439)
-    private val obligatory = listOf(0, 2, 3, 4, 5)
+    // Display boundaries include sunrise, as in a daily prayer timetable.
+    // Adhan scheduling is independent and still excludes sunrise.
+    private val displayEvents = 0..5
     val latestScheduleKey = days.maxOfOrNull { it.optInt(0) } ?: 0
     private val currentDay = days.firstOrNull { it.optInt(0) == dayKeyIn(0) }
     val today = (0..5).mapNotNull { index -> prayer(currentDay, index) }
     val five = today.filter { it.index != 1 }
     val extras = (6..8).mapNotNull { index -> prayer(currentDay, index) }
-    val nextPrayer = days.asSequence()
+    private val nearbyPrayers = days.asSequence()
         .filter { it.optInt(0) in dayKeyIn(-1)..dayKeyIn(1) }
-        .flatMap { day -> obligatory.asSequence().mapNotNull { prayer(day, it) } }
-        .filter { it.time > now }
-        .minByOrNull { it.time }
+        .flatMap { day -> displayEvents.asSequence().mapNotNull { prayer(day, it) } }
+        .toList()
+    val nextPrayer = nearbyPrayers.filter { it.time > now }.minByOrNull { it.time }
+    val previousPrayer = nearbyPrayers.filter { it.time <= now }.maxByOrNull { it.time }
+    val elapsedUntil: Long? = previousPrayer?.let { previous -> nextPrayer?.let { next ->
+        // Salatuk's persistent mode counts normal events for 31 minutes.
+        // Isha remains the displayed event until the next civil midnight.
+        val end = if (previous.index == 5) civil(previous.time).apply {
+            add(Calendar.DATE, 1)
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis else previous.time + 31 * 60_000L
+        minOf(end, next.time)
+    } }
+    val countingUp = elapsedUntil?.let { now < it } == true
+    val displayedPrayer get() = if (countingUp) previousPrayer else nextPrayer
+    val timerHighlighted get() = if (countingUp) {
+        previousPrayer?.let { now - it.time < 30 * 60_000L } == true
+    } else nextPrayer?.let { it.time - now <= 30 * 60_000L } == true
+    fun nextTimerChange(): Long = listOfNotNull(
+        nextPrayer?.time,
+        if (countingUp) elapsedUntil else null,
+        if (countingUp) previousPrayer?.time?.plus(30 * 60_000L)
+            else nextPrayer?.time?.minus(30 * 60_000L),
+    ).filter { it > now }.minOrNull() ?: nextMidnight()
     val iftar = today.firstOrNull { it.index == 4 }
     val hasLocation = metadata.optString("zone").let { it.isNotBlank() && it != "null" }
     private val dhikrIndex = Math.floorMod(now / 3_600_000L, 12L).toInt()
@@ -438,6 +490,9 @@ internal class WidgetData(private val metadata: JSONObject, schedule: JSONArray,
     fun date(): String = java.text.SimpleDateFormat("d MMM yyyy", locale).apply {
         timeZone = zone
     }.format(java.util.Date(now))
+    fun numericDate(): String = java.text.SimpleDateFormat("d-M-yyyy", locale).apply { timeZone = zone }.format(java.util.Date(now))
+    fun weekday(): String = java.text.SimpleDateFormat("EEEE", locale).apply { timeZone = zone }.format(java.util.Date(now))
+    fun clock24(value: Long): String = java.text.SimpleDateFormat("HH:mm", locale).apply { timeZone = zone }.format(java.util.Date(value))
 
     fun hijriDate(): String {
         val today = hijri()
@@ -451,6 +506,9 @@ internal class WidgetData(private val metadata: JSONObject, schedule: JSONArray,
         }
         return "${today.get(IslamicCalendar.DATE)} ${months[today.get(IslamicCalendar.MONTH)]} ${today.get(IslamicCalendar.YEAR)}"
     }
+    val hijriDay get() = hijri().get(IslamicCalendar.DATE)
+    val hijriYear get() = hijri().get(IslamicCalendar.YEAR)
+    val hijriMonthLabel get() = hijriDate().substringAfter(' ').substringBeforeLast(' ')
 
     fun daysUntil(month: Int): Int {
         val today = hijri()

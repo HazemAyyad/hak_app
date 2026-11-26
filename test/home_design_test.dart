@@ -1,3 +1,4 @@
+import 'support/completed_section_guides.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -6,9 +7,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/app_appearance.dart';
+import 'package:haq_app/core/branding/haq_logo.dart';
 import 'package:haq_app/main.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
+import 'package:haq_app/features/quran/presentation/quran_host.dart';
+import 'package:haq_app/navigation/app_bottom_navigation.dart';
+import 'package:haq_app/navigation/app_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/visual_audit.dart';
 
@@ -43,7 +48,7 @@ void main() {
     }
   });
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({...completedSectionGuides});
     final preferences = await SharedPreferences.getInstance();
     appearance = AppAppearance(preferences);
     quran = QuranController(
@@ -56,6 +61,46 @@ void main() {
     appearance.dispose();
     quran.dispose();
   });
+
+  testWidgets(
+    'returning to the retained Mushaf keeps the bottom bar outside its page',
+    (tester) async {
+      await tester.pumpWidget(
+        HaqApp(
+          showStartup: false,
+          appearance: appearance,
+          quranController: quran,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final homeNavigation = tester.widget<AppBottomNavigation>(
+        find.byType(AppBottomNavigation),
+      );
+      homeNavigation.onSelected(AppSection.quran.index);
+      await tester.pumpAndSettle();
+      tester
+          .widget<QuranHost>(find.byType(QuranHost))
+          .onFullscreenChanged(true);
+      await tester.pump();
+      expect(find.byType(AppBottomNavigation), findsNothing);
+
+      // Simulate a home/widget destination while the indexed reader is retained.
+      homeNavigation.onSelected(AppSection.home.index);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBottomNavigation), findsOneWidget);
+      tester
+          .widget<AppBottomNavigation>(find.byType(AppBottomNavigation))
+          .onSelected(AppSection.quran.index);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBottomNavigation), findsNothing);
+      tester
+          .widget<QuranHost>(find.byType(QuranHost))
+          .onFullscreenChanged(false);
+      await tester.pump();
+      expect(find.byType(AppBottomNavigation), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'Friday card keeps content and action visible at reduced text scale',
@@ -118,6 +163,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 400));
+      final logo = haqLogoAsset(darkBackground: mode == ThemeMode.dark);
       await tester.runAsync(() async {
         for (final asset in [
           'assets/home/header_light.png',
@@ -125,7 +171,7 @@ void main() {
           'assets/home/reading.png',
           'assets/home/dawn.png',
           'assets/home/lantern.png',
-          'assets/branding/haq_logo_transparent.png',
+          logo,
         ]) {
           await precacheImage(
             AssetImage(asset),
@@ -135,6 +181,12 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is Image && widget.image == AssetImage(logo),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('الآية 255'), findsOneWidget);
       expect(find.text('محتوى اليوم'), findsOneWidget);
       expect(find.text('سورة الطلاق - الآية 4'), findsOneWidget);

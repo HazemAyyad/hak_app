@@ -115,9 +115,26 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
             ),
           ],
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${c.completedItems} / ${c.items.length}',
+                key: const ValueKey('adhkar-completed-items'),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: widget.host.visible,
+                builder: (_, visible, _) =>
+                    ReadingDurationBadge(active: visible),
+              ),
+            ],
+          ),
+        ),
         LinearProgressIndicator(
           value: c.progress,
-          minHeight: 3,
+          minHeight: 7,
           color: colors.tealHeading,
           backgroundColor: colors.border,
         ),
@@ -135,7 +152,7 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
     final style = TextStyle(
       fontSize: c.settings.size,
       height: 1.85,
-      color: colors.tealHeading,
+      color: colors.dark ? Colors.white : colors.tealHeading,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,7 +162,7 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
             item.preface,
             textDirection: adhkarTextDirection(item.preface),
             textAlign: TextAlign.center,
-            style: style.copyWith(fontSize: 17),
+            style: style.copyWith(fontSize: 20, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 16),
         ],
@@ -256,6 +273,20 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
                 ),
               ),
             ),
+            if (c.cursor + 1 < c.items.length)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 4,
+                ),
+                child: Text(
+                  'التالي: ${c.items[c.cursor + 1].text}',
+                  key: const ValueKey('adhkar-next-preview'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: Semantics(
@@ -280,13 +311,45 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
                       height: 76,
                       width: double.infinity,
                       child: Center(
-                        child: Text(
-                          adhkarNumber(context, remaining),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 40,
-                            fontWeight: FontWeight.w700,
-                            height: 1.2,
+                        child: SizedBox.square(
+                          dimension: 62,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Positioned.fill(
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(
+                                    end: remaining == 0
+                                        ? 1
+                                        : 1 -
+                                              remaining /
+                                                  c.session.targets[item.id]!,
+                                  ),
+                                  duration: const Duration(milliseconds: 160),
+                                  builder: (_, value, _) =>
+                                      CircularProgressIndicator(
+                                        value: value,
+                                        color: Colors.white,
+                                        backgroundColor: Colors.white24,
+                                        strokeWidth: 3,
+                                      ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: FittedBox(
+                                  child: Text(
+                                    adhkarNumber(context, remaining),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
