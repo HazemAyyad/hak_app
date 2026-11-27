@@ -110,6 +110,13 @@ class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior();
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) {
+    // Reading text with no line limit expands inside the page. Its internal
+    // EditableText viewport must never compete with the page for a drag,
+    // including when font rounding leaves it a tiny nonzero scroll extent.
+    final readingText = context.findAncestorWidgetOfExactType<SelectableText>();
+    if (readingText != null && readingText.maxLines == null) {
+      return const NeverScrollableScrollPhysics();
+    }
     // Let the page handle drags when the text fits in its own viewport.
     if (context.findAncestorWidgetOfExactType<EditableText>() != null) {
       return const ClampingScrollPhysics();

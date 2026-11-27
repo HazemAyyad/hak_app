@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:haq_app/core/device/haq_vibration.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -306,15 +308,17 @@ void main() {
       );
       final original = catalog.byId['qdua-thankfulness']!.text;
       final scripture = find.byWidgetPredicate(
-        (widget) => widget is SelectableText && widget.data == original,
+        (widget) => widget is Text && widget.data == original,
       );
       expect(scripture, findsOneWidget);
-      expect(
-        tester.widget<SelectableText>(scripture).textDirection,
-        TextDirection.rtl,
-      );
+      expect(tester.widget<Text>(scripture).textDirection, TextDirection.rtl);
       final count = find.byKey(const ValueKey('mood-count-qdua-thankfulness'));
-      await tester.ensureVisible(count);
+      await tester.scrollUntilVisible(
+        count,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(count);
       await settle(tester);
       expect(
@@ -401,6 +405,7 @@ void main() {
   for (final (category, itemId) in [
     ('glorification', 'qdua-distress'),
     ('istighfar', 'qdua-parents'),
+    ('praise', 'hisn-070'),
   ]) {
     testWidgets('$category scrolls when a swipe starts on the text', (
       tester,
@@ -410,23 +415,122 @@ void main() {
       final scroll = find
           .descendant(of: reader, matching: find.byType(Scrollable))
           .first;
-      final text = find.text(catalog.byId[itemId]!.text);
-      await tester.ensureVisible(text);
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final entry = adhkar.items.values
+          .where((e) => e.haqContentId == itemId)
+          .firstOrNull;
+      final text = find.text(entry?.text ?? catalog.byId[itemId]!.text);
+      await Scrollable.ensureVisible(tester.element(text), alignment: .4);
       await settle(tester);
       final position = tester.state<ScrollableState>(scroll).position;
       final before = position.pixels;
 
-      await tester.drag(text, const Offset(0, -150));
-      await tester.pumpAndSettle();
-      expect(position.pixels, greaterThan(before));
+      for (final delta in [-90.0, 90.0, -90.0, 90.0]) {
+        position.jumpTo(before + (delta > 0 ? 100 : 0));
+        await tester.pumpAndSettle();
+        final start = position.pixels;
+        await tester.timedDrag(
+          text,
+          Offset(0, delta),
+          const Duration(milliseconds: 500),
+        );
+        await tester.pumpAndSettle();
+        expect((position.pixels - start) * delta, lessThan(-1));
+      }
+      expect(await tester.runAsync(() => store.events('guest')), isEmpty);
 
       position.jumpTo(before);
       await tester.pumpAndSettle();
       await tester.longPress(text);
       await tester.pumpAndSettle();
       expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
     });
   }
+  testWidgets(
+    'the entire reading card counts once with vibration while controls stay independent',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final pulses = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        HaqVibration.channel,
+        (call) async {
+          pulses.add(call);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          HaqVibration.channel,
+          null,
+        ),
+      );
+      await pump(tester, 'praise', scrollBehavior: const AppScrollBehavior());
+      final ids = catalog
+          .search(category: 'praise')
+          .map((item) => item.id)
+          .toSet();
+      final entry = adhkar.items.values.firstWhere(
+        (e) => ids.contains(e.haqContentId) && e.target > 3,
+      );
+      final card = find.byKey(ValueKey('mood-card-${entry.id}'));
+      final counter = find.byKey(ValueKey('mood-count-${entry.id}'));
+      await tester.scrollUntilVisible(
+        counter,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await settle(tester);
+      Future<int> counts() async => (await tester.runAsync(
+        () => store.events('guest'),
+      ))!.where((e) => e.kind == ActivityKind.count).length;
+      await Scrollable.ensureVisible(
+        tester.element(find.text(entry.text)),
+        alignment: .4,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(entry.text));
+      await settle(tester);
+      expect(await counts(), 1);
+      expect(pulses, hasLength(1));
+      await tester.tapAt(
+        Offset(
+          tester.getTopLeft(card).dx + 6,
+          tester.getCenter(find.text(entry.text)).dy,
+        ),
+      );
+      await settle(tester);
+      expect(await counts(), 2);
+      expect(pulses, hasLength(2));
+      await tester.ensureVisible(counter);
+      await tester.pumpAndSettle();
+      await tester.tap(counter);
+      await settle(tester);
+      expect(await counts(), 3);
+      expect(pulses, hasLength(3));
+      await tester.tap(
+        find.descendant(of: card, matching: find.byIcon(Icons.copy_outlined)),
+      );
+      await settle(tester);
+      expect(await counts(), 3);
+      expect(pulses, hasLength(3));
+      await Scrollable.ensureVisible(
+        tester.element(find.text(entry.text)),
+        alignment: .4,
+      );
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text(entry.text));
+      await tester.pumpAndSettle();
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+      expect(await counts(), 3);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
   testWidgets(
     'praise route uses sourced counters and clamp without replacing the old detail reader',
     (tester) async {

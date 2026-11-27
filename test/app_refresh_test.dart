@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/app_refresh.dart';
 
@@ -115,6 +116,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
   });
+
+  testWidgets(
+    'focused multiline reading text yields every vertical drag to its page',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final page = ScrollController();
+      addTearDown(page.dispose);
+      const textKey = ValueKey('reading-text');
+      for (final scale in [1.0, 1.15, 1.3]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => AppRefreshHost(
+              onRefresh: () async {},
+              child: MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+            ),
+            home: Scaffold(
+              body: ListView(
+                controller: page,
+                children: [
+                  const SizedBox(height: 250),
+                  const SelectableText(
+                    'Reading text on multiple lines\nwith a fractional line height\nand selection still available.',
+                    key: textKey,
+                    style: TextStyle(fontSize: 22, height: 1.95),
+                  ),
+                  const SizedBox(height: 1200),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        page.jumpTo(180);
+        await tester.pumpAndSettle();
+        final text = find.byKey(textKey);
+        for (final delta in [-90.0, 90.0, -90.0, 90.0]) {
+          await tester.tap(text);
+          await tester.pump(const Duration(milliseconds: 80));
+          final before = page.offset;
+          await tester.drag(text, Offset(0, delta));
+          await tester.pumpAndSettle();
+          expect(
+            (page.offset - before) * delta,
+            lessThan(-1),
+            reason: 'scale=$scale delta=$delta',
+          );
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
   testWidgets('multiline fields scroll when their text overflows', (
     tester,

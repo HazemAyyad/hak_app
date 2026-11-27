@@ -570,7 +570,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                 ],
               ),
               const SizedBox(height: 22),
-              _DhikrTapSelection(
+              DhikrTapSelection(
                 onTap: c.settings.tapText && c.available
                     ? () => _count(item)
                     : null,

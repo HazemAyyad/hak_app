@@ -218,6 +218,7 @@ class _MoodReadingPage extends StatefulWidget {
 
 class _MoodReadingPageState extends State<_MoodReadingPage> {
   AdhkarSessionController? _session;
+  Future<void> _countWrites = Future<void>.value();
   late Future<AdhkarSessionController> _load = _prepare();
   Future<AdhkarSessionController> _prepare() async {
     final host = widget.host;
@@ -288,16 +289,18 @@ class _MoodReadingPageState extends State<_MoodReadingPage> {
     super.dispose();
   }
 
-  Future<void> _count(DhikrEntry item) async {
-    final c = _session!;
-    final before = c.remaining(item.id);
-    await c.count(item.id);
-    if (mounted &&
-        c.available &&
-        c.remaining(item.id) < before &&
-        c.settings.hapticEvery) {
-      unawaited(HaqVibration.light());
-    }
+  Future<void> _count(DhikrEntry item) {
+    final write = _countWrites.then((_) async {
+      final c = _session;
+      if (!mounted || c == null || !c.available) return;
+      final before = c.remaining(item.id);
+      await c.count(item.id);
+      if (mounted && c.available && c.remaining(item.id) < before) {
+        unawaited(HaqVibration.light());
+      }
+    });
+    _countWrites = write.catchError((Object _) {});
+    return write;
   }
 
   @override
@@ -377,122 +380,131 @@ class _MoodReadingPageState extends State<_MoodReadingPage> {
             for (final item in c.items)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                child: ReligiousCard(
-                  ornament: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        item.displayTitle(context),
-                        textDirection: contentTextDirection(
+                child: DhikrTapSelection(
+                  key: ValueKey('mood-card-${item.id}'),
+                  onTap: () => _count(item),
+                  child: ReligiousCard(
+                    ornament: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
                           item.displayTitle(context),
+                          textDirection: contentTextDirection(
+                            item.displayTitle(context),
+                          ),
+                          style: rText(context, 15, weight: FontWeight.w800),
                         ),
-                        style: rText(context, 15, weight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 12),
-                      if (item.presentation(context) != null &&
-                          !item.hasScripture)
-                        PresentedSourceText(
-                          item.presentation(context)!,
-                          style: rText(context, 20, height: 1.7),
-                        )
-                      else
-                        SelectableText(
-                          item.text,
-                          textDirection: contentTextDirection(item.text),
-                          textAlign: TextAlign.center,
-                          style: rText(context, 22, height: 1.95),
-                        ),
-                      const SizedBox(height: 14),
-                      if (item.presentation(context) != null) ...[
-                        if (item.hasScripture)
+                        const SizedBox(height: 12),
+                        if (item.presentation(context) != null &&
+                            !item.hasScripture)
                           PresentedSourceText(
                             item.presentation(context)!,
-                            style: rText(context, 18, height: 1.7),
+                            selectable: false,
+                            style: rText(context, 20, height: 1.7),
+                          )
+                        else
+                          Text(
+                            item.text,
+                            textDirection: contentTextDirection(item.text),
+                            textAlign: TextAlign.center,
+                            style: rText(context, 22, height: 1.95),
                           ),
-                        PresentedSourceFooter(item.presentation(context)!),
-                      ] else
-                        Text(
-                          item.source,
-                          textDirection: contentTextDirection(item.source),
-                          style: rText(context, 11, color: p.muted),
+                        const SizedBox(height: 14),
+                        if (item.presentation(context) != null) ...[
+                          if (item.hasScripture)
+                            PresentedSourceText(
+                              item.presentation(context)!,
+                              selectable: false,
+                              style: rText(context, 18, height: 1.7),
+                            ),
+                          PresentedSourceFooter(item.presentation(context)!),
+                        ] else
+                          Text(
+                            item.source,
+                            textDirection: contentTextDirection(item.source),
+                            style: rText(context, 11, color: p.muted),
+                          ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton(
+                                key: ValueKey('mood-count-${item.id}'),
+                                onPressed: () => _count(item),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: c.remaining(item.id) == 0
+                                      ? const Color(0xFFB84B4B)
+                                      : appAccentFill(
+                                          context,
+                                          const Color(0xFF2A8C82),
+                                        ),
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: Text(
+                                  religiousNumber(
+                                    context,
+                                    c.remaining(item.id),
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton(
+                              onPressed: () => c.undo(subjectId: item.id),
+                              icon: const Icon(Icons.undo),
+                              tooltip: context.religiousLabel('تراجع'),
+                            ),
+                            IconButton(
+                              onPressed: () => Clipboard.setData(
+                                ClipboardData(
+                                  text: '${item.text}\n${item.source}',
+                                ),
+                              ),
+                              icon: const Icon(Icons.copy_outlined),
+                              tooltip: context.religiousLabel('نسخ'),
+                            ),
+                            PopupMenuButton<String>(
+                              tooltip: context.religiousLabel('خيارات الدعاء'),
+                              onSelected: (action) {
+                                final content =
+                                    host.catalog.byId[item.haqContentId];
+                                if (content == null) return;
+                                if (action == 'details') host.openItem(content);
+                                if (action == 'save') {
+                                  host.controller.toggleFavorite(content.id);
+                                }
+                                if (action == 'share') {
+                                  host.share(context, content);
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                PopupMenuItem(
+                                  value: 'details',
+                                  child: Text(
+                                    context.religiousLabel('التفاصيل والمصدر'),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'save',
+                                  child: Text(
+                                    context.religiousLabel('حفظ في المفضلة'),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'share',
+                                  child: Text(context.religiousLabel('مشاركة')),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton(
-                              key: ValueKey('mood-count-${item.id}'),
-                              onPressed: () => _count(item),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: c.remaining(item.id) == 0
-                                    ? const Color(0xFFB84B4B)
-                                    : appAccentFill(
-                                        context,
-                                        const Color(0xFF2A8C82),
-                                      ),
-                                foregroundColor: Colors.white,
-                              ),
-                              child: Text(
-                                religiousNumber(context, c.remaining(item.id)),
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            onPressed: () => c.undo(subjectId: item.id),
-                            icon: const Icon(Icons.undo),
-                            tooltip: context.religiousLabel('تراجع'),
-                          ),
-                          IconButton(
-                            onPressed: () => Clipboard.setData(
-                              ClipboardData(
-                                text: '${item.text}\n${item.source}',
-                              ),
-                            ),
-                            icon: const Icon(Icons.copy_outlined),
-                            tooltip: context.religiousLabel('نسخ'),
-                          ),
-                          PopupMenuButton<String>(
-                            tooltip: context.religiousLabel('خيارات الدعاء'),
-                            onSelected: (action) {
-                              final content =
-                                  host.catalog.byId[item.haqContentId];
-                              if (content == null) return;
-                              if (action == 'details') host.openItem(content);
-                              if (action == 'save') {
-                                host.controller.toggleFavorite(content.id);
-                              }
-                              if (action == 'share') {
-                                host.share(context, content);
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'details',
-                                child: Text(
-                                  context.religiousLabel('التفاصيل والمصدر'),
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'save',
-                                child: Text(
-                                  context.religiousLabel('حفظ في المفضلة'),
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'share',
-                                child: Text(context.religiousLabel('مشاركة')),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
