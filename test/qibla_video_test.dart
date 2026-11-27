@@ -38,7 +38,7 @@ void main() {
     label: 'اختبار',
   );
   test(
-    'reminder dialect and English selection persist; auto follows locale and scopes custom audio by variant',
+    'legacy language preferences persist while current human recordings stay selected',
     () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -58,12 +58,12 @@ void main() {
           reminderDialect: PrayerReminderDialect.egyptian,
         ),
       );
-      expect(c.reminderVariant, 'ar-eg');
+      expect(c.reminderVariant, 'pn-current');
       var job = c.reminderJobs().firstWhere(
         (j) => j.alertMode == 'reminderVoice',
       );
-      expect(job.toJson()['reminderVariant'], 'ar-eg');
-      expect(job.voice, contains('-ar-eg-fajr'));
+      expect(job.toJson()['reminderVariant'], 'pn-current');
+      expect(job.voice, contains('-pn-current-fajr'));
       final reopened = PrayerController(
         prefs,
         scopeOf: () => 'guest',
@@ -72,10 +72,10 @@ void main() {
       expect(reopened.config.reminderDialect, PrayerReminderDialect.egyptian);
       reopened.dispose();
       await c.save(c.config.copyWith(reminderLanguage: 'en'));
-      expect(c.reminderVariant, 'en');
+      expect(c.reminderVariant, 'pn-current');
       job = c.reminderJobs().firstWhere((j) => j.alertMode == 'reminderVoice');
       expect(job.title, contains('الفجر'));
-      expect(job.voice, endsWith('-en-fajr'));
+      expect(job.voice, endsWith('-pn-current-fajr'));
       c.setAppLanguage('en');
       expect(
         c
@@ -91,9 +91,9 @@ void main() {
         ),
       );
       c.setAppLanguage('en-US');
-      expect(c.reminderVariant, 'en');
+      expect(c.reminderVariant, 'pn-current');
       c.setAppLanguage('ar-PS');
-      expect(c.reminderVariant, 'ar-gulf');
+      expect(c.reminderVariant, 'pn-current');
       expect(
         prayerReminderVoiceId('guest', PrayerName.fajr, variant: 'en'),
         isNot(
@@ -176,7 +176,7 @@ void main() {
       expect(audio.toJson()['iqamaMinutes'], 20);
       expect(
         jobs.firstWhere((j) => j.alertMode == 'reminderVoice').voice,
-        guest,
+        prayerReminderVoiceId('guest', PrayerName.fajr, variant: 'pn-current'),
       );
     },
   );
@@ -290,7 +290,7 @@ void main() {
       expect(before.title, 'اقترب أذان الفجر');
       expect(
         before.toJson()['voice'],
-        prayerReminderVoiceId('guest', PrayerName.fajr),
+        prayerReminderVoiceId('guest', PrayerName.fajr, variant: 'pn-current'),
       );
       expect(at.toJson()['voice'], 'nafees');
       expect(at.toJson()['fullAdhan'], true);
