@@ -402,7 +402,7 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
                 height: 34,
                 width: double.infinity,
                 child: Center(
-                  child: Row(
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
@@ -413,7 +413,7 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),
-                      const SizedBox(width: 5),
+                      const SizedBox(height: 2),
                       Icon(
                         _expanded
                             ? Icons.expand_less_rounded

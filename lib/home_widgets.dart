@@ -476,21 +476,21 @@ class QuickServices extends StatelessWidget {
     super.key,
     this.onQuranTap,
     this.onMoreTap,
-    this.onDuasTap,
+    this.onHadithTap,
     this.onAdhkarTap,
     this.onKhatmaTap,
     this.onTasbihTap,
     this.onFeelingsTap,
-    this.onQiblaTap,
+    this.onSakinahTap,
   });
   final VoidCallback? onQuranTap,
       onMoreTap,
-      onDuasTap,
+      onHadithTap,
       onAdhkarTap,
       onKhatmaTap,
       onTasbihTap,
       onFeelingsTap,
-      onQiblaTap;
+      onSakinahTap;
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -500,9 +500,9 @@ class QuickServices extends StatelessWidget {
       ('الختمة', Icons.bookmark_added_outlined, 'khatma'),
       ('العداد والتسبيح', Icons.radio_button_checked, 'beads'),
       ('المزيد', Icons.grid_view_rounded, 'grid'),
-      ('الأدعية', Icons.front_hand, 'hands'),
+      ('الأحاديث', Icons.menu_book_outlined, 'hadith'),
       ('ماذا تشعر؟', Icons.favorite, 'heart'),
-      ('القبلة', Icons.article, 'qibla'),
+      ('سكينة', Icons.air_outlined, 'sakinah'),
     ];
     final translated =
         (LocalizationScope.maybeOf(context)?.code ?? 'ar') != 'ar';
@@ -564,9 +564,9 @@ class QuickServices extends StatelessWidget {
                 onKhatmaTap,
                 onTasbihTap,
                 onMoreTap,
-                onDuasTap,
+                onHadithTap,
                 onFeelingsTap,
-                onQiblaTap,
+                onSakinahTap,
               ][index],
               borderRadius: BorderRadius.circular(15),
               child: Column(
@@ -580,7 +580,14 @@ class QuickServices extends StatelessWidget {
                   ),
                   const SizedBox(height: 7),
                   Text(
-                    context.homeLabel(items[index].$1),
+                    index == 7
+                        ? AppFeature.sakinah.localizedTitle(context)
+                        : index == 5
+                        ? context.tr(
+                            'feature.short.hadith',
+                            fallback: items[index].$1,
+                          )
+                        : context.homeLabel(items[index].$1),
                     maxLines: translated ? 2 : 1,
                     textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,

@@ -16653,5 +16653,10 @@
     "ar": "المتبقي {duration}",
     "en": "Remaining {duration}",
     "tr": "Kalan süre: {duration}"
+  },
+  "feature.short.hadith": {
+    "ar": "الأحاديث",
+    "en": "Hadith",
+    "tr": "Hadis"
   }
 }
