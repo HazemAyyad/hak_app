@@ -1,3 +1,4 @@
+import '../../account/presentation/social_username_dialog.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../navigation/settings_header.dart';
@@ -40,37 +41,15 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
   }
 
   Future<void> _facebook() async {
-    final username = TextEditingController();
     final value = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          context.tr(
-            'requested.facebookTitle',
-            fallback: 'الدخول باستخدام Facebook',
-          ),
+      builder: (_) => SocialUsernameDialog(
+        title: context.tr(
+          'requested.facebookTitle',
+          fallback: 'الدخول باستخدام Facebook',
         ),
-        content: TextField(
-          controller: username,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(
-            labelText: 'اسم مستخدم للحساب الجديد',
-            helperText: '7–30 حرفًا أو رقمًا، يبدأ بحرف إنجليزي',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, username.text.trim()),
-            child: const Text('متابعة'),
-          ),
-        ],
       ),
     );
-    username.dispose();
     if (value == null || !mounted) return;
     setState(() {
       googleBusy = true;
@@ -99,34 +78,12 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
   }
 
   Future<void> _google() async {
-    final username = TextEditingController();
     final value = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.accountLabel('الدخول بحساب Google')),
-        content: TextField(
-          controller: username,
-          textDirection: TextDirection.ltr,
-          decoration: InputDecoration(
-            labelText: context.accountLabel('اسم مستخدم للحساب الجديد'),
-            helperText: context.accountLabel(
-              '7–30 حرفًا إنجليزيًا أو رقمًا، يبدأ بحرف',
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(context.accountLabel('إلغاء')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, username.text.trim()),
-            child: Text(context.accountLabel('متابعة')),
-          ),
-        ],
+      builder: (_) => SocialUsernameDialog(
+        title: context.accountLabel('الدخول بحساب Google'),
       ),
     );
-    username.dispose();
     if (value == null || !mounted) return;
     setState(() {
       googleBusy = true;
