@@ -65,3 +65,7 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    implementation("androidx.core:core-location-altitude:1.0.1")
+}

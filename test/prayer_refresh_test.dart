@@ -126,7 +126,7 @@ void main() {
     () async {
       nativeNames = false;
       await c.locate();
-      expect(c.config.location?.label, 'قرب الخليل، فلسطين');
+      expect(c.config.location?.label, 'الخليل، فلسطين');
       expect(c.config.location?.accuracy, 20);
       expect(c.locationNotice, contains('تقريبي'));
     },

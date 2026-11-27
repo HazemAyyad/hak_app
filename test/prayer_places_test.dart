@@ -127,7 +127,8 @@ void main() {
     () async {
       const lat = 31.53234567, lng = 35.09876543;
       final point = catalog.point(lat, lng, 'Asia/Hebron');
-      expect(point.label, startsWith('قرب '));
+      expect(point.label, isNot(startsWith('قرب ')));
+      expect(point.approximateName, isTrue);
       expect(point.fromDevice, false);
       expect(point.latitude, lat);
       expect(point.longitude, lng);

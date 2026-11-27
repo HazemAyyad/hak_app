@@ -1,8 +1,10 @@
 import 'dart:math' as math;
+import 'dart:ui' show PictureRecorder;
 import 'package:flutter/material.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../app_appearance.dart';
 import '../data/prayer_models.dart';
+import 'kaaba_symbol.dart';
 
 /// Continuous angles keep 359 -> 0 on the one-degree path. A missing or stale
 /// sensor removes the pointer immediately instead of animating a fake result.
@@ -12,7 +14,12 @@ class QiblaDial extends StatefulWidget {
     required this.angle,
     this.aligned = false,
     this.guidance,
+    this.distanceLabel,
+    this.altitudeLabel,
+    this.onKaabaTap,
   });
+  final VoidCallback? onKaabaTap;
+  final String? distanceLabel, altitudeLabel;
   final String? guidance;
   final double? angle;
   final bool aligned;
@@ -91,9 +98,37 @@ class _QiblaDialState extends State<QiblaDial>
                       : _energy * (1 - _motion.value),
                   ink: p.heading,
                   surface: p.surface,
+                  fontFamily: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.fontFamily,
                 ),
               ),
             ),
+            if (widget.distanceLabel != null || widget.altitudeLabel != null)
+              IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _QiblaSideLabels(
+                      distance: widget.distanceLabel,
+                      altitude: widget.altitudeLabel,
+                      color: p.heading,
+                      fontFamily: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.fontFamily,
+                      direction: Directionality.of(context),
+                      scale: MediaQuery.textScalerOf(context),
+                    ),
+                  ),
+                ),
+              ),
+            if (widget.distanceLabel != null || widget.altitudeLabel != null)
+              Semantics(
+                label: [
+                  widget.distanceLabel,
+                  widget.altitudeLabel,
+                ].whereType<String>().join('. '),
+                child: const SizedBox.shrink(),
+              ),
             if (widget.angle != null && widget.guidance != null)
               FractionallySizedBox(
                 alignment: const Alignment(0, .61),
@@ -108,6 +143,19 @@ class _QiblaDialState extends State<QiblaDial>
                       color: widget.aligned ? p.tealHeading : p.heading,
                       fontWeight: FontWeight.bold,
                     ),
+                  ),
+                ),
+              ),
+            if (widget.onKaabaTap != null)
+              Align(
+                alignment: const Alignment(0, -.94),
+                child: Semantics(
+                  button: true,
+                  label: context.prayerLabel('بوصلة القبلة'),
+                  child: GestureDetector(
+                    onTap: widget.onKaabaTap,
+                    behavior: HitTestBehavior.opaque,
+                    child: const SizedBox.square(dimension: 48),
                   ),
                 ),
               ),
@@ -128,7 +176,9 @@ class QiblaDialPainter extends CustomPainter {
     required this.ink,
     required this.surface,
     this.motion = 0,
+    this.fontFamily,
   });
+  final String? fontFamily;
   final double? angle;
   final bool aligned;
   final double motion;
@@ -235,17 +285,22 @@ class QiblaDialPainter extends CustomPainter {
       _paintDeviation(canvas, center, r, degrees);
     }
     final kaaba = center + Offset(0, -r);
+    if (angle != null && aligned) {
+      canvas.drawCircle(
+        kaaba,
+        43,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [gold.withValues(alpha: .55), gold.withValues(alpha: 0)],
+          ).createShader(Rect.fromCircle(center: kaaba, radius: 43)),
+      );
+    }
     canvas.drawCircle(kaaba, 23, Paint()..color = surface);
     canvas.drawCircle(kaaba, 23, stroke..color = gold.withValues(alpha: .6));
-    canvas.drawPath(
-      Path()
-        ..moveTo(kaaba.dx, kaaba.dy - 14)
-        ..lineTo(kaaba.dx - 9, kaaba.dy + 10)
-        ..lineTo(kaaba.dx, kaaba.dy + 5)
-        ..lineTo(kaaba.dx + 9, kaaba.dy + 10)
-        ..close(),
-      Paint()..color = gold,
-    );
+    canvas.save();
+    canvas.translate(kaaba.dx - 16, kaaba.dy - 16);
+    KaabaSymbolPainter(ink).paint(canvas, const Size.square(32));
+    canvas.restore();
     canvas.save();
     canvas.translate(pointerOrigin.dx, pointerOrigin.dy);
     canvas.rotate(turn);
@@ -266,7 +321,11 @@ class QiblaDialPainter extends CustomPainter {
       final painter = TextPainter(
         text: TextSpan(
           text: label.$1,
-          style: TextStyle(color: ink.withValues(alpha: .65), fontSize: 12),
+          style: TextStyle(
+            color: ink.withValues(alpha: .65),
+            fontSize: 12,
+            fontFamily: fontFamily,
+          ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -337,5 +396,75 @@ class QiblaDialPainter extends CustomPainter {
       alignedBeamColor != old.alignedBeamColor ||
       ink != old.ink ||
       surface != old.surface ||
+      fontFamily != old.fontFamily ||
       motion != old.motion;
+}
+
+class _QiblaSideLabels extends CustomPainter {
+  const _QiblaSideLabels({
+    required this.distance,
+    required this.altitude,
+    required this.color,
+    required this.direction,
+    required this.scale,
+    this.fontFamily,
+  });
+  final String? fontFamily;
+  final String? distance, altitude;
+  final Color color;
+  final TextDirection direction;
+  final TextScaler scale;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide * .465;
+    void label(String? value, double middle) {
+      if (value == null) return;
+      // Shape the complete line first: Arabic letters stay joined. Bend small
+      // slices of that shaped line, rather than drawing disconnected letters.
+      final text = TextPainter(
+        text: TextSpan(
+          text: value,
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            fontFamily: fontFamily,
+          ),
+        ),
+        textDirection: direction,
+        textScaler: scale.clamp(maxScaleFactor: 1.4),
+      )..layout();
+      final fit = math.min(1.0, radius * 1.65 / text.width);
+      final picture = PictureRecorder();
+      text.paint(Canvas(picture), Offset.zero);
+      final line = picture.endRecording();
+      for (double x = 0; x < text.width; x += 2) {
+        final a = middle + (x + 1 - text.width / 2) * fit / radius;
+        final point = center + Offset(math.cos(a), math.sin(a)) * radius;
+        canvas.save();
+        canvas.translate(point.dx, point.dy);
+        canvas.rotate(a + math.pi / 2);
+        canvas.scale(fit);
+        canvas.clipRect(Rect.fromLTWH(-1, -text.height / 2, 2.05, text.height));
+        canvas.translate(-x - 1, -text.height / 2);
+        canvas.drawPicture(line);
+        canvas.restore();
+      }
+      line.dispose();
+    }
+
+    label(distance, math.pi);
+    label(altitude, 0);
+  }
+
+  @override
+  bool shouldRepaint(_QiblaSideLabels old) =>
+      distance != old.distance ||
+      altitude != old.altitude ||
+      color != old.color ||
+      direction != old.direction ||
+      fontFamily != old.fontFamily ||
+      scale != old.scale;
 }

@@ -337,7 +337,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsOneWidget);
       await tab(tester, AppSection.home);
-      expect(find.text('الصلاة القادمة'), findsOneWidget);
+      expect(find.byType(PrayerCard), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -369,7 +369,7 @@ void main() {
       await tester.tap(find.text('سورة الفاتحة').first);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('haq-global-search')), findsNothing);
-      expect(find.text('الصلاة القادمة'), findsNothing);
+      expect(find.byType(PrayerCard), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -383,12 +383,12 @@ void main() {
     await pumpApp(tester);
     await tester.tap(find.byTooltip('رسائل حق'));
     await tester.pumpAndSettle();
-    expect(find.text('الصلاة القادمة'), findsNothing);
+    expect(find.byType(PrayerCard), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('الحساب'));
     await tester.pumpAndSettle();
-    expect(find.text('الصلاة القادمة'), findsNothing);
+    expect(find.byType(PrayerCard), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -398,7 +398,7 @@ void main() {
       await pumpApp(tester);
       for (final section in AppSection.values.skip(1)) {
         await tab(tester, section);
-        expect(find.text('الصلاة القادمة'), findsNothing, reason: section.name);
+        expect(find.byType(PrayerCard), findsNothing, reason: section.name);
         expect(
           tester
               .widget<NavigationBar>(find.byType(NavigationBar))
@@ -421,7 +421,7 @@ void main() {
           AppSection.home.index,
           reason: section.name,
         );
-        expect(find.text('الصلاة القادمة'), findsOneWidget);
+        expect(find.byType(PrayerCard), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
       await tester.pumpWidget(const SizedBox());
@@ -480,7 +480,7 @@ void main() {
       expect(find.byType(ReligiousHost, skipOffstage: false), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('الصلاة القادمة'), findsOneWidget);
+      expect(find.byType(PrayerCard), findsOneWidget);
       await tab(tester, AppSection.more);
       expect(find.byType(ReligiousHost), findsOneWidget);
       await tester.binding.handlePopRoute();

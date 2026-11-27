@@ -29,11 +29,20 @@ try {
     try {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($taskCoreArchive.GetEntry('classes.jar'), $taskCoreJar, $true)
     } finally { $taskCoreArchive.Dispose() }
+    $taskAltitudeAar = Get-ChildItem -Path (Join-Path $GradleCache 'androidx.core/core-location-altitude/1.0.1') -Recurse -Filter '*.aar' |
+        Select-Object -First 1 -ExpandProperty FullName
+    if (!$taskAltitudeAar) { throw 'Build Android once to restore the sea-level altitude dependency.' }
+    $taskAltitudeJar = Join-Path $taskRoot 'build/p08-altitude.jar'
+    $taskAltitudeArchive = [IO.Compression.ZipFile]::OpenRead($taskAltitudeAar)
+    try {
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($taskAltitudeArchive.GetEntry('classes.jar'), $taskAltitudeJar, $true)
+    } finally { $taskAltitudeArchive.Dispose() }
     $taskRJar = Get-ChildItem -Path (Join-Path $taskRoot 'build/app/intermediates/compile_and_runtime_not_namespaced_r_class_jar/*/process*Resources/R.jar') |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
     if (!$taskRJar) { throw 'Build a local Android variant first to generate the current resource IDs.' }
     $taskTarget = @(
         $taskCoreJar
+        $taskAltitudeJar
         Find-TaskJar 'org.json/json/20180813'
         $AndroidJar
         $FlutterJar

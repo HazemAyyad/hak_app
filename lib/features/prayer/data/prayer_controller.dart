@@ -303,6 +303,7 @@ class PrayerController extends ChangeNotifier {
         label: 'موقع الجهاز',
         fromDevice: true,
         accuracy: (raw['accuracy'] as num).toDouble(),
+        altitude: (raw['altitude'] as num?)?.toDouble(),
         measuredAt: DateTime.fromMillisecondsSinceEpoch(
           raw['measured'] as int,
           isUtc: true,
@@ -376,13 +377,11 @@ class PrayerController extends ChangeNotifier {
       }
       final near = catalog?.nearby(measured.latitude, measured.longitude);
       final approximateName = nearbyDistrict != null || !validNames;
-      final label = nearbyDistrict != null
-          ? 'قرب ${parts.join('، ')}'
-          : validNames
+      final label = nearbyDistrict != null || validNames
           ? parts.join('، ')
           : near == null
           ? 'موقع الجهاز'
-          : 'قرب ${near.label}';
+          : near.label;
       final place = PrayerLocation(
         latitude: measured.latitude,
         longitude: measured.longitude,
@@ -398,6 +397,7 @@ class PrayerController extends ChangeNotifier {
         approximateName: approximateName,
         fromDevice: true,
         accuracy: measured.accuracy,
+        altitude: measured.altitude,
         measuredAt: measured.measuredAt,
       );
       final saved = await save(config.copyWith(location: place));

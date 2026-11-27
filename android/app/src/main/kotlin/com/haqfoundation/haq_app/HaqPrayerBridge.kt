@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.*
 import android.provider.Settings
 import android.view.Surface
+import androidx.core.location.LocationCompat
+import androidx.core.location.altitude.AltitudeConverterCompat
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.util.TimeZone
@@ -257,10 +259,25 @@ class HaqPrayerBridge(private val activity: MainActivity, channel: MethodChannel
     }
     private fun accept(location: Location) {
         val result = pending ?: return
-        pending = null; requestRevision++; cleanupLocation()
-        result.success(mapOf("lat" to location.latitude, "lng" to location.longitude, "accuracy" to location.accuracy.toDouble(),
-            "measured" to location.time, "zone" to TimeZone.getDefault().id,
-            "precise" to (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)))
+        requestRevision++; cleanupLocation()
+        val reading = Location(location)
+        val precise = activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        // GPS altitude uses WGS84. Convert off the UI thread before labelling it
+        // as sea-level altitude, including on devices older than Android 14.
+        geocoderWorker.execute {
+            if (reading.hasAltitude() && reading.altitude.isFinite()) {
+                runCatching { AltitudeConverterCompat.addMslAltitudeToLocation(activity.applicationContext, reading) }
+            }
+            val altitude = if (LocationCompat.hasMslAltitude(reading))
+                LocationCompat.getMslAltitudeMeters(reading).takeIf { it.isFinite() } else null
+            handler.post {
+                if (pending !== result) return@post
+                pending = null
+                result.success(mapOf("lat" to reading.latitude, "lng" to reading.longitude,
+                    "accuracy" to reading.accuracy.toDouble(), "altitude" to altitude,
+                    "measured" to reading.time, "zone" to TimeZone.getDefault().id, "precise" to precise))
+            }
+        }
     }
     private fun cleanupLocation() {
         handler.removeCallbacks(timeout)

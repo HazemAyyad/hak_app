@@ -195,7 +195,16 @@ class _RoundButton extends StatelessWidget {
 }
 
 class PrayerCard extends StatelessWidget {
-  const PrayerCard({super.key, this.controller, this.onTap, this.onPrayerTap});
+  const PrayerCard({
+    super.key,
+    this.controller,
+    this.onTap,
+    this.onPrayerTap,
+    this.onQiblaTap,
+    this.active = true,
+  });
+  final VoidCallback? onQiblaTap;
+  final bool active;
   final ValueChanged<PrayerName>? onPrayerTap;
   final PrayerController? controller;
   final VoidCallback? onTap;
@@ -229,83 +238,70 @@ class PrayerCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: PrayerCountdownDial(controller: controller),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+            HomePrayerCompass(
+              controller: controller,
+              active: active,
+              onOpen: onQiblaTap ?? onTap ?? () {},
+              details: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    LocalizationScope.maybeOf(context)?.formats.weekday(
+                          controller?.localNow ?? DateTime.now(),
+                        ) ??
+                        const [
+                          'الاثنين',
+                          'الثلاثاء',
+                          'الأربعاء',
+                          'الخميس',
+                          'الجمعة',
+                          'السبت',
+                          'الأحد',
+                        ][(controller?.localNow ?? DateTime.now()).weekday - 1],
+                    key: const ValueKey('home-weekday'),
+                    style: _homeText(context, 10),
+                  ),
+                  Text(
+                    _homeHijri(context, controller),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _homeText(context, 10, color: palette.muted),
+                  ),
+                  Text(
+                    LocalizationScope.maybeOf(context)?.formats.gregorianDate(
+                          controller?.localNow ?? DateTime.now(),
+                        ) ??
+                        prayerGregorianDate(
+                          controller?.localNow ?? DateTime.now(),
+                        ),
+                    key: const ValueKey('home-gregorian-date'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _homeText(context, 10, color: palette.muted),
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        LocalizationScope.maybeOf(context)?.formats.weekday(
-                              controller?.localNow ?? DateTime.now(),
-                            ) ??
-                            const [
-                              'الاثنين',
-                              'الثلاثاء',
-                              'الأربعاء',
-                              'الخميس',
-                              'الجمعة',
-                              'السبت',
-                              'الأحد',
-                            ][(controller?.localNow ?? DateTime.now()).weekday -
-                                1],
-                        key: const ValueKey('home-weekday'),
-                        style: _homeText(context, 10),
+                      Icon(
+                        Icons.location_on,
+                        size: 13,
+                        color: appAccent(context, palette.heading),
                       ),
-                      Text(
-                        _homeHijri(context, controller),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: _homeText(context, 10, color: palette.muted),
-                      ),
-                      Text(
-                        LocalizationScope.maybeOf(
-                              context,
-                            )?.formats.gregorianDate(
-                              controller?.localNow ?? DateTime.now(),
-                            ) ??
-                            prayerGregorianDate(
-                              controller?.localNow ?? DateTime.now(),
-                            ),
-                        key: const ValueKey('home-gregorian-date'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: _homeText(context, 10, color: palette.muted),
-                      ),
-                      const SizedBox(height: 5),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.location_on,
-                            size: 13,
-                            color: appAccent(context, palette.heading),
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              controller?.config.location?.label ??
-                                  context.homeLabel('الموقع غير محدد'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: _homeText(
-                                context,
-                                10,
-                                color: palette.muted,
-                              ),
-                            ),
-                          ),
-                        ],
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          controller?.config.location?.label ??
+                              context.homeLabel('الموقع غير محدد'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _homeText(context, 10, color: palette.muted),
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             Container(

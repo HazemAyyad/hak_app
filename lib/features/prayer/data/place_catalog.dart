@@ -192,12 +192,13 @@ class PlaceCatalog {
 
   PrayerLocation point(double latitude, double longitude, String zone) {
     final near = nearby(latitude, longitude);
-    final label = near == null ? 'موقع على الخريطة' : 'قرب ${near.label}';
+    final label = near?.label ?? 'موقع على الخريطة';
     return PrayerLocation(
       latitude: latitude,
       longitude: longitude,
       zone: zone,
       label: label.length > 100 ? label.substring(0, 100) : label,
+      approximateName: near != null,
     );
   }
 }

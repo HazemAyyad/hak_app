@@ -172,7 +172,7 @@ void main() {
     );
 
     expect(find.text('ضيف حق'), findsOneWidget);
-    expect(find.text('الصلاة القادمة'), findsOneWidget);
+    expect(find.byType(PrayerCard), findsOneWidget);
     await tester.drag(
       find.byType(CustomScrollView).first,
       const Offset(0, -400),

@@ -222,29 +222,33 @@ enum PrayerName {
 }
 
 class PrayerLocation {
+  static final _nearPrefix = RegExp(r'^قرب\s+');
   PrayerLocation({
     required this.latitude,
     required this.longitude,
     required this.zone,
-    required this.label,
+    required String label,
     this.fromDevice = false,
     this.accuracy,
+    this.altitude,
     this.measuredAt,
     this.city,
     this.country,
     this.countryCode,
     this.district,
-    this.approximateName = false,
-  }) {
+    bool approximateName = false,
+  }) : label = label.replaceFirst(_nearPrefix, ''),
+       approximateName = approximateName || _nearPrefix.hasMatch(label) {
     initializePrayerZones();
     tz.getLocation(zone);
     if (!latitude.isFinite ||
         !longitude.isFinite ||
         latitude.abs() > 90 ||
         longitude.abs() > 180 ||
-        label.trim().isEmpty ||
-        label.length > 100 ||
-        (accuracy != null && (!accuracy!.isFinite || accuracy! < 0))) {
+        this.label.trim().isEmpty ||
+        this.label.length > 100 ||
+        (accuracy != null && (!accuracy!.isFinite || accuracy! < 0)) ||
+        (altitude != null && !altitude!.isFinite)) {
       throw const FormatException('Invalid location');
     }
   }
@@ -254,6 +258,9 @@ class PrayerLocation {
   final bool approximateName;
   final bool fromDevice;
   final double? accuracy;
+
+  /// Approximate metres above mean sea level, when supplied by the device.
+  final double? altitude;
   final DateTime? measuredAt;
   tz.Location get timeZone => tz.getLocation(zone);
   Map<String, Object?> toJson() => {
@@ -268,6 +275,7 @@ class PrayerLocation {
     if (district != null) 'district': district,
     if (approximateName) 'approximateName': true,
     'accuracy': accuracy,
+    if (altitude != null) 'altitude': altitude,
     'measured': measuredAt?.toUtc().toIso8601String(),
   };
   factory PrayerLocation.fromJson(Map data) => PrayerLocation(
@@ -282,6 +290,7 @@ class PrayerLocation {
     district: data['district'] as String?,
     approximateName: data['approximateName'] == true,
     accuracy: (data['accuracy'] as num?)?.toDouble(),
+    altitude: (data['altitude'] as num?)?.toDouble(),
     measuredAt: data['measured'] == null
         ? null
         : DateTime.parse(data['measured'] as String),

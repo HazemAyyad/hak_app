@@ -16633,5 +16633,25 @@
     "ar": "الصلاة القادمة",
     "en": "Next prayer",
     "tr": "Sonraki namaz"
+  },
+  "prayer.seaLevelAltitude": {
+    "ar": "≈ {altitude} م عن سطح البحر",
+    "en": "≈ {altitude} m above sea level",
+    "tr": "Deniz seviyesinden ≈ {altitude} m"
+  },
+  "prayer.expandHomeCompass": {
+    "ar": "توسيع اتجاه القبلة",
+    "en": "Expand Qibla compass",
+    "tr": "Kıble pusulasını genişlet"
+  },
+  "prayer.collapseHomeCompass": {
+    "ar": "تصغير اتجاه القبلة",
+    "en": "Collapse Qibla compass",
+    "tr": "Kıble pusulasını küçült"
+  },
+  "prayer.remainingDuration": {
+    "ar": "المتبقي {duration}",
+    "en": "Remaining {duration}",
+    "tr": "Kalan süre: {duration}"
   }
 }

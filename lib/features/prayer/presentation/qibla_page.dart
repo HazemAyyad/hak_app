@@ -245,6 +245,30 @@ class _QiblaPageState extends State<QiblaPage>
                               angle: difference,
                               aligned: show && _aligned,
                               guidance: guidance,
+                              distanceLabel: place == null
+                                  ? null
+                                  : context.tr(
+                                      'prayer.kaabaDistance',
+                                      args: {
+                                        'distance':
+                                            (distanceMetres(
+                                                      place.latitude,
+                                                      place.longitude,
+                                                      21.4225241,
+                                                      39.8261818,
+                                                    ) /
+                                                    1000)
+                                                .toStringAsFixed(1),
+                                      },
+                                    ),
+                              altitudeLabel: context.tr(
+                                'prayer.seaLevelAltitude',
+                                args: {
+                                  'altitude':
+                                      place?.altitude?.toStringAsFixed(0) ??
+                                      '—',
+                                },
+                              ),
                             ),
                           ),
                           if (!show)
@@ -288,26 +312,6 @@ class _QiblaPageState extends State<QiblaPage>
                               spacing: 18,
                               runSpacing: 8,
                               children: [
-                                Text(
-                                  context.tr(
-                                    'prayer.kaabaDistance',
-                                    args: {
-                                      'distance':
-                                          (distanceMetres(
-                                                    place.latitude,
-                                                    place.longitude,
-                                                    21.4225241,
-                                                    39.8261818,
-                                                  ) /
-                                                  1000)
-                                              .toStringAsFixed(1),
-                                    },
-                                  ),
-                                  style: TextStyle(
-                                    color: p.muted,
-                                    fontSize: 12,
-                                  ),
-                                ),
                                 if (bearing != null)
                                   Text(
                                     context.tr(

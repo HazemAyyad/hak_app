@@ -1,4 +1,4 @@
-import 'features/prayer/presentation/prayer_countdown_dial.dart';
+import 'features/prayer/presentation/home_prayer_compass.dart';
 import 'dart:math' as math;
 import 'dart:async';
 import 'core/presentation/section_guide.dart';
@@ -1347,20 +1347,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               controller: _prayer,
               onTap: _openPrayer,
               onPrayerTap: (_) => _openPrayer(),
-            ),
-            Card(
-              child: ListTile(
-                key: const ValueKey('home-qibla-shortcut'),
-                leading: const Icon(Icons.explore_outlined),
-                title: const Text('اتجاه القبلة'),
-                subtitle: Text(
-                  _prayer?.config.location == null
-                      ? 'حدد موقعك لعرض الاتجاه'
-                      : '${qiblaBearing(_prayer!.config.location!).toStringAsFixed(1)}° من الشمال',
-                ),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => _selectSection(AppSection.qibla),
-              ),
+              active: _section == AppSection.home,
+              onQiblaTap: () => _selectSection(AppSection.qibla),
             ),
             SizedBox(height: 14),
             QuickServices(

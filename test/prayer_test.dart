@@ -342,12 +342,14 @@ void main() {
           'lng': 35.1,
           'accuracy': 40.0,
           'zone': 'GMT+02:00',
+          'altitude': 920.0,
           'measured': measured.millisecondsSinceEpoch,
         },
       );
       await c.locate();
       expect(c.config.location!.fromDevice, true);
       expect(c.config.location!.accuracy, 40);
+      expect(c.config.location!.altitude, 920);
       expect(c.config.location!.zone, 'Asia/Hebron');
       expect(c.today, isNotNull);
       measured = now.subtract(const Duration(hours: 1));

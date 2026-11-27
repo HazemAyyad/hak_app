@@ -519,6 +519,9 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
     var response: [String: Any] = ["lat": location.coordinate.latitude, "lng": location.coordinate.longitude,
             "accuracy": location.horizontalAccuracy, "measured": Int64(location.timestamp.timeIntervalSince1970 * 1000),
             "zone": TimeZone.current.identifier]
+    if location.verticalAccuracy >= 0 && location.altitude.isFinite {
+      response["altitude"] = location.altitude
+    }
     if #available(iOS 14.0, *) { response["precise"] = manager.accuracyAuthorization == .fullAccuracy }
     result(response)
   }

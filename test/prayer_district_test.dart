@@ -131,7 +131,7 @@ void main() {
       names = null;
       await controller.locate();
       final location = controller.config.location!;
-      expect(location.label, 'قرب الشيخ عجلين، غزة، فلسطين');
+      expect(location.label, 'الشيخ عجلين، غزة، فلسطين');
       expect(location.district, 'الشيخ عجلين');
       expect(location.approximateName, true);
       expect(location.latitude, 31.50981);
@@ -145,7 +145,7 @@ void main() {
     () async {
       names = {'city': 'غزة', 'country': 'فلسطين', 'countryCode': 'PS'};
       await controller.locate();
-      expect(controller.config.location!.label, 'قرب الشيخ عجلين، غزة، فلسطين');
+      expect(controller.config.location!.label, 'الشيخ عجلين، غزة، فلسطين');
       expect(controller.config.location!.approximateName, true);
     },
   );
