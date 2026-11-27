@@ -20,12 +20,13 @@ class HomePrayerCompass extends StatefulWidget {
     this.active = true,
     this.heading,
     this.details,
+    this.expandedDetails,
   });
   final PrayerController? controller;
   final HeadingController? heading;
   final VoidCallback onOpen;
   final bool active;
-  final Widget? details;
+  final Widget? details, expandedDetails;
 
   @override
   State<HomePrayerCompass> createState() => _HomePrayerCompassState();
@@ -260,21 +261,125 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
           ),
         ],
       );
+      final expandedDetails = widget.expandedDetails ?? widget.details;
       return Column(
         key: const ValueKey('home-prayer-section'),
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              key: const ValueKey('home-prayer-summary'),
-              children: [
-                Expanded(flex: 3, child: summary),
-                if (widget.details != null) ...[
-                  const SizedBox(width: 12),
-                  Expanded(flex: 2, child: widget.details!),
-                ],
-              ],
-            ),
+          AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 250),
+            child: !_expanded
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      key: const ValueKey('home-prayer-summary'),
+                      children: [
+                        Expanded(flex: 3, child: summary),
+                        if (widget.details != null) ...[
+                          const SizedBox(width: 12),
+                          Expanded(flex: 2, child: widget.details!),
+                        ],
+                      ],
+                    ),
+                  )
+                : Column(
+                    children: [
+                      if (expandedDetails != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: expandedDetails,
+                        ),
+                      const SizedBox(height: 8),
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 330),
+                          child: LayoutBuilder(
+                            builder: (context, box) {
+                              final width = box.maxWidth;
+                              return SizedBox(
+                                width: width,
+                                height:
+                                    width * .58 +
+                                    32 +
+                                    (MediaQuery.textScalerOf(
+                                                  context,
+                                                ).scale(22) -
+                                                22)
+                                            .clamp(0, 200) *
+                                        4,
+                                child: Stack(
+                                  children: [
+                                    Positioned.fill(
+                                      child: CustomPaint(
+                                        key: const ValueKey(
+                                          'home-prayer-expanded-arc',
+                                        ),
+                                        painter: HomePrayerArcPainter(
+                                          angle: difference,
+                                          aligned: aligned,
+                                          color: p.gold,
+                                          stroke: p.border,
+                                          surface: p.surface,
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      top: 0,
+                                      left: (width - 48) / 2,
+                                      child: Semantics(
+                                        button: true,
+                                        label: context.prayerLabel(
+                                          'بوصلة القبلة',
+                                        ),
+                                        child: GestureDetector(
+                                          key: const ValueKey(
+                                            'home-prayer-kaaba',
+                                          ),
+                                          onTap: widget.onOpen,
+                                          child: Container(
+                                            width: 48,
+                                            height: 48,
+                                            decoration: BoxDecoration(
+                                              color: p.surface,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: p.gold.withValues(
+                                                  alpha: .65,
+                                                ),
+                                              ),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: KaabaSymbol(
+                                              size: 32,
+                                              color: p.heading,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      top: width * .22,
+                                      left: 10,
+                                      right: 10,
+                                      child: Column(
+                                        children: [
+                                          remainingText(),
+                                          const SizedBox(height: 10),
+                                          prayerText(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
           ),
           Semantics(
             button: true,
@@ -294,108 +399,34 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
                 }
               },
               child: SizedBox(
-                height: 30,
+                height: 34,
                 width: double.infinity,
                 child: Center(
-                  child: Container(
-                    width: 34,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: p.muted.withValues(alpha: .5),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: p.muted.withValues(alpha: .5),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Icon(
+                        _expanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        key: const ValueKey('home-prayer-expand-chevron'),
+                        size: 19,
+                        color: _expanded ? p.gold : p.muted,
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          ),
-          AnimatedSize(
-            alignment: Alignment.topCenter,
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 250),
-            child: !_expanded
-                ? const SizedBox(width: double.infinity)
-                : Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 330),
-                      child: LayoutBuilder(
-                        builder: (context, box) {
-                          final width = box.maxWidth;
-                          return SizedBox(
-                            width: width,
-                            height:
-                                width * .58 +
-                                32 +
-                                (MediaQuery.textScalerOf(context).scale(22) -
-                                            22)
-                                        .clamp(0, 200) *
-                                    4,
-                            child: Stack(
-                              children: [
-                                Positioned.fill(
-                                  child: CustomPaint(
-                                    key: const ValueKey(
-                                      'home-prayer-expanded-arc',
-                                    ),
-                                    painter: HomePrayerArcPainter(
-                                      angle: difference,
-                                      aligned: aligned,
-                                      color: p.gold,
-                                      stroke: p.border,
-                                      surface: p.surface,
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  top: 0,
-                                  left: (width - 48) / 2,
-                                  child: Semantics(
-                                    button: true,
-                                    label: context.prayerLabel('بوصلة القبلة'),
-                                    child: GestureDetector(
-                                      key: const ValueKey('home-prayer-kaaba'),
-                                      onTap: widget.onOpen,
-                                      child: Container(
-                                        width: 48,
-                                        height: 48,
-                                        decoration: BoxDecoration(
-                                          color: p.surface,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: p.gold.withValues(
-                                              alpha: .65,
-                                            ),
-                                          ),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: KaabaSymbol(
-                                          size: 32,
-                                          color: p.heading,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  top: width * .22,
-                                  left: 10,
-                                  right: 10,
-                                  child: Column(
-                                    children: [
-                                      remainingText(),
-                                      const SizedBox(height: 10),
-                                      prayerText(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
           ),
         ],
       );

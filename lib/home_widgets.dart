@@ -224,6 +224,21 @@ class PrayerCard extends StatelessWidget {
           : quranFormats(context).clock12(moment.time);
     }
 
+    final localNow = controller?.localNow ?? DateTime.now();
+    final formats = LocalizationScope.maybeOf(context)?.formats;
+    final weekday =
+        formats?.weekday(localNow) ??
+        const [
+          'الاثنين',
+          'الثلاثاء',
+          'الأربعاء',
+          'الخميس',
+          'الجمعة',
+          'السبت',
+          'الأحد',
+        ][localNow.weekday - 1];
+    final gregorian =
+        formats?.gregorianDate(localNow) ?? prayerGregorianDate(localNow);
     final prayers = [
       ('الفجر', time(PrayerName.fajr), Icons.wb_sunny_outlined),
       ('الظهر', time(PrayerName.dhuhr), Icons.light_mode_outlined),
@@ -242,6 +257,67 @@ class PrayerCard extends StatelessWidget {
               controller: controller,
               active: active,
               onOpen: onQiblaTap ?? onTap ?? () {},
+              expandedDetails: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.location_on,
+                          size: 19,
+                          color: appAccent(context, palette.heading),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            controller?.config.location?.label ??
+                                context.homeLabel('الموقع غير محدد'),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: _homeText(
+                              context,
+                              14,
+                              weight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          weekday,
+                          key: const ValueKey('home-weekday'),
+                          style: _homeText(
+                            context,
+                            16,
+                            weight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          _homeHijri(context, controller),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _homeText(context, 13, color: palette.muted),
+                        ),
+                        Text(
+                          gregorian,
+                          key: const ValueKey('home-gregorian-date'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _homeText(context, 13, color: palette.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
               details: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [

@@ -134,17 +134,25 @@ void main() {
       await reading(2);
       await tester.pump();
       expect(indicator().aligned, isTrue);
-      final headerPosition = tester.getTopLeft(
-        find.byKey(const ValueKey('home-prayer-summary')),
-      );
+      final collapsedHandle = tester
+          .getTopLeft(find.byKey(const ValueKey('home-prayer-expand-handle')))
+          .dy;
       await tester.tap(find.byKey(const ValueKey('home-prayer-expand-handle')));
       await tester.pumpAndSettle();
       expect(
-        tester.getTopLeft(find.byKey(const ValueKey('home-prayer-summary'))),
-        headerPosition,
+        tester
+            .getTopLeft(find.byKey(const ValueKey('home-prayer-expand-handle')))
+            .dy,
+        greaterThan(collapsedHandle),
       );
       expect(
         find.byKey(const ValueKey('home-qibla-live-indicator')),
+        findsNothing,
+      );
+      expect(find.byIcon(Icons.expand_less_rounded), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-prayer-countdown')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('home-prayer-expanded-countdown')),
         findsOneWidget,
       );
       HomePrayerArcPainter arc() =>
