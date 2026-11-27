@@ -825,7 +825,7 @@ class _ReligiousCategoryPageState extends State<_ReligiousCategoryPage> {
                   crossAxisSpacing: 8,
                   mainAxisSpacing: 8,
                   mainAxisExtent:
-                      (MediaQuery.sizeOf(context).width < 360 ? 90 : 64) *
+                      (MediaQuery.sizeOf(context).width < 360 ? 90 : 72) *
                       MediaQuery.textScalerOf(context).scale(1),
                 ),
                 itemBuilder: (context, i) => ReligiousCard(
