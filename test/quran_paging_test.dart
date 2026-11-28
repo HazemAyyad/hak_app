@@ -12,12 +12,14 @@ import 'package:haq_app/features/quran/presentation/quran_mushaf.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _PagingContent extends QuranContent {
+  final loadedPages = <int>{};
   @override
   Future<MushafPageData> page(
     int page,
     QuranRepository repository, {
     bool originalFont = true,
   }) async {
+    loadedPages.add(page);
     final verse = repository.verses.firstWhere((verse) => verse.page == page);
     return MushafPageData(page, [
       for (var line = 1; line <= 15; line++)
@@ -162,7 +164,7 @@ void main() {
     final step = fast ? 20 : 150;
     for (var index = 1; index <= 4; index++) {
       await gesture.moveBy(
-        Offset(24 * sign, 0),
+        Offset((fast ? 24 : 7) * sign, 0),
         timeStamp: Duration(milliseconds: step * index),
       );
       await tester.pump(Duration(milliseconds: step));
@@ -203,11 +205,65 @@ void main() {
     },
   );
 
+  testWidgets(
+    'ten sheets on each side stay prepared and only the newcomer loads',
+    (tester) async {
+      await showPager(tester, initialPage: 100);
+      expect(content.loadedPages, {
+        for (var page = 90; page <= 110; page++) page,
+      });
+      for (var page = 90; page <= 110; page++) {
+        expect(
+          find.byKey(ValueKey('mushaf-viewport-$page'), skipOffstage: false),
+          findsOneWidget,
+        );
+      }
+      await shortDrag(tester, fast: true);
+      await tester.pumpAndSettle();
+      expect(
+        content.loadedPages.difference({
+          for (var page = 90; page <= 110; page++) page,
+        }),
+        {111},
+      );
+      expect(
+        find.byKey(const ValueKey('mushaf-viewport-90'), skipOffstage: false),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('mushaf-viewport-111'), skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a slow short drag returns to its starting page', (tester) async {
     final controller = await showPager(tester);
     await shortDrag(tester, fast: false);
     await tester.pumpAndSettle();
     expect(controller.page, closeTo(2, .001));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a deliberate short drag completes after a paused release', (
+    tester,
+  ) async {
+    final controller = await showPager(tester);
+    final gesture = await tester.startGesture(tester.getCenter(pager));
+    for (var i = 1; i <= 4; i++) {
+      await gesture.moveBy(
+        const Offset(24, 0),
+        timeStamp: Duration(milliseconds: i * 100),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.up(timeStamp: const Duration(milliseconds: 710));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(controller.page, closeTo(3, .001));
+    expect(controller.position.isScrollingNotifier.value, isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -232,6 +288,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'consecutive flicks keep the visible sheet ready without waiting for idle',
+    (tester) async {
+      final controller = await showPager(tester, initialPage: 10);
+      for (var i = 0; i < 8; i++) {
+        await shortDrag(tester, fast: true);
+        await tester.pump(const Duration(milliseconds: 16));
+        final visiblePage = controller.page!.round() + 1;
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is MushafCanvas && widget.data.page == visiblePage,
+            skipOffstage: false,
+          ),
+          findsOneWidget,
+          reason: 'A second flick must not leave the visible sheet deferred',
+        );
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpAndSettle();
+      expect(controller.page, greaterThan(9));
+    },
+  );
 
   testWidgets('a slow substantial drag commits to the neighboring page', (
     tester,

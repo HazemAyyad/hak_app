@@ -21,6 +21,7 @@ import 'package:haq_app/features/quran/presentation/quran_mushaf.dart';
 import 'package:haq_app/features/quran/presentation/quran_widgets.dart';
 import 'package:haq_app/main.dart';
 import 'quran_reader_interaction_test.dart' show ReaderContent, ReaderPages;
+import 'support/completed_section_guides.dart';
 
 // Platform track changes are emitted independently of scrolling and selection.
 class FollowingMedia extends QuranMedia {
@@ -174,7 +175,7 @@ void main() {
   testWidgets(
     'ayah play reveals the player and toggles load, pause and resume without restarting',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({...completedSectionGuides});
       FlutterSecureStorage.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final audio = FollowingMedia(repo, prefs)..verseLoad = Completer<void>();
@@ -231,7 +232,7 @@ void main() {
     testWidgets(
       'following audio advances ${mode.name} while player is hidden',
       (tester) async {
-        SharedPreferences.setMockInitialValues({});
+        SharedPreferences.setMockInitialValues({...completedSectionGuides});
         FlutterSecureStorage.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
         final audio = FollowingMedia(repo, prefs);

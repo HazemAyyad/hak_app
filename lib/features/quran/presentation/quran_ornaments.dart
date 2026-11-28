@@ -257,15 +257,10 @@ class QuranAyahOrnamentPainter extends CustomPainter {
   const QuranAyahOrnamentPainter(this.color);
   final Color color;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(size.width / 100, size.height / 112);
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8;
+  // Geometry is identical for every ayah and every size; scale the same path
+  // instead of recomputing hundreds of trigonometric points on a new sheet.
+  static final Path _outline = _createOutline();
+  static Path _createOutline() {
     final outline = Path();
     for (var i = 0; i <= 288; i++) {
       final angle = i * math.pi / 144;
@@ -277,7 +272,19 @@ class QuranAyahOrnamentPainter extends CustomPainter {
         outline.lineTo(point.dx, point.dy);
       }
     }
-    outline.close();
+    return outline..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(size.width / 100, size.height / 112);
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8;
+    final outline = _outline;
     canvas.drawPath(outline, Paint()..color = color.withValues(alpha: .035));
     canvas.drawPath(outline, stroke);
     canvas.save();

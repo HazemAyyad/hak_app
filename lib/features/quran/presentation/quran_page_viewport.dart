@@ -137,7 +137,25 @@ class _QuranPageViewportState extends State<QuranPageViewport> {
     if (activeDrag == null) return;
     final velocity = details.velocity.pixelsPerSecond;
     var speed = widget.vertical ? velocity.dy : velocity.dx;
-    final physics = widget.pageController.position.physics;
+    final position = widget.pageController.position;
+    final physics = position.physics;
+    // A deliberate short drag should commit even when the finger pauses before
+    // lifting. The stock pager otherwise requires half a screen at low speed.
+    final origin = startingPage;
+    if (origin != null && speed.abs() < physics.minFlingVelocity) {
+      final distance =
+          (widget.pageController.page! - origin) * position.viewportDimension;
+      final threshold = (position.viewportDimension * .12).clamp(32.0, 64.0);
+      if (distance.abs() >= threshold) {
+        final reversed =
+            position.axisDirection == AxisDirection.left ||
+            position.axisDirection == AxisDirection.up;
+        speed =
+            distance.sign *
+            (reversed ? 1 : -1) *
+            (physics.minFlingVelocity + 1);
+      }
+    }
     speed = speed.abs() < physics.minFlingVelocity
         ? 0
         : speed.clamp(-physics.maxFlingVelocity, physics.maxFlingVelocity);
