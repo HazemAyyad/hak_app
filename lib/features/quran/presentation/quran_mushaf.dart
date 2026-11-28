@@ -12,6 +12,7 @@ import '../data/quran_divisions.dart';
 import '../data/quran_font_appearance.dart';
 import '../data/quran_page_downloads.dart';
 import 'quran_page_viewport.dart';
+import 'quran_prepared_surface.dart';
 import 'quran_mushaf_line.dart';
 import 'quran_mushaf_reflow.dart';
 import 'quran_ornaments.dart';
@@ -60,6 +61,8 @@ class QuranMushaf extends StatefulWidget {
 
 class _QuranMushafState extends State<QuranMushaf> {
   late final PageController pages;
+  late final QuranSheetRasterQueue rasterQueue;
+  final zoomedSheets = <int>{};
   late int current;
   final views = <(int, bool, QuranPageFont), Future<MushafPageData>>{};
   final canvases = <int, MushafCanvas>{};
@@ -73,6 +76,7 @@ class _QuranMushafState extends State<QuranMushaf> {
     super.initState();
     current = widget.page;
     pages = PageController(initialPage: current - 1);
+    rasterQueue = QuranSheetRasterQueue(pages);
     preparedSheets.value = {current - 1, current, current + 1};
     _preloadNeighbors();
   }
@@ -148,13 +152,17 @@ class _QuranMushafState extends State<QuranMushaf> {
     bool outside(int number) => (number - current).abs() > preparedRadius;
     views.removeWhere((key, _) => outside(key.$1));
     canvases.removeWhere((number, _) => outside(number));
+    zoomedSheets.removeWhere(outside);
     preparedSheets.value = preparedSheets.value
         .where((number) => !outside(number))
         .toSet();
   }
 
   void _onScrollingChanged() {
-    if (scrolling?.value == false) _scheduleWarmSheet();
+    if (scrolling?.value == false) {
+      _scheduleWarmSheet();
+      rasterQueue.resume();
+    }
   }
 
   void _scheduleWarmSheet() {
@@ -209,6 +217,7 @@ class _QuranMushafState extends State<QuranMushaf> {
 
   @override
   void dispose() {
+    rasterQueue.dispose();
     scrolling?.removeListener(_onScrollingChanged);
     preparedSheets.dispose();
     pages.dispose();
@@ -220,7 +229,27 @@ class _QuranMushafState extends State<QuranMushaf> {
     page: page,
     pageController: pages,
     vertical: widget.direction == QuranPageDirection.vertical,
+    onZoomChanged: (zoomed) {
+      if (!mounted) return;
+      setState(() {
+        if (zoomed) {
+          zoomedSheets.add(page);
+        } else {
+          zoomedSheets.remove(page);
+        }
+      });
+    },
     child: child,
+  );
+
+  Widget _preparedSurface(MushafCanvas canvas) => QuranPreparedSurface(
+    key: ValueKey('mushaf-raster-${canvas.data.page}'),
+    queue: rasterQueue,
+    page: canvas.data.page,
+    enabled:
+        (canvas.data.page - current).abs() <= 3 &&
+        !zoomedSheets.contains(canvas.data.page),
+    child: canvas,
   );
 
   @override
@@ -313,6 +342,14 @@ class _QuranMushafState extends State<QuranMushaf> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final data = snapshot.data!;
+                  final keys = data.words.map((word) => word.key).toSet();
+                  final selected = keys.contains(widget.selected)
+                      ? widget.selected
+                      : null;
+                  final playing = keys.contains(widget.playing)
+                      ? widget.playing
+                      : null;
+                  final bookmarks = widget.bookmarks.intersection(keys);
                   final cached = canvases[index + 1];
                   // Remembering the current position notifies the reader while a
                   // turn can still be settling. Preserve the already-shaped sheet
@@ -321,22 +358,22 @@ class _QuranMushafState extends State<QuranMushaf> {
                       identical(cached.data, data) &&
                       identical(cached.repository, widget.repository) &&
                       cached.size == constraints.biggest &&
-                      cached.selected == widget.selected &&
-                      cached.playing == widget.playing &&
-                      setEquals(cached.bookmarks, widget.bookmarks) &&
+                      cached.selected == selected &&
+                      cached.playing == playing &&
+                      setEquals(cached.bookmarks, bookmarks) &&
                       cached.paper == widget.paper &&
                       cached.ink == widget.ink &&
                       cached.fontFamily == widget.fontFamily &&
                       cached.showTajweed == widget.showTajweed) {
-                    return cached;
+                    return _preparedSurface(cached);
                   }
-                  return canvases[index + 1] = MushafCanvas(
+                  final canvas = canvases[index + 1] = MushafCanvas(
                     size: constraints.biggest,
                     data: data,
                     repository: widget.repository,
-                    selected: widget.selected,
-                    playing: widget.playing,
-                    bookmarks: Set.unmodifiable(widget.bookmarks),
+                    selected: selected,
+                    playing: playing,
+                    bookmarks: Set.unmodifiable(bookmarks),
                     paper: widget.paper,
                     ink: widget.ink,
                     fontFamily: widget.fontFamily,
@@ -344,6 +381,7 @@ class _QuranMushafState extends State<QuranMushaf> {
                     onSelect: (verse) => widget.onSelect(verse),
                     onOptions: (verse) => widget.onOptions(verse),
                   );
+                  return _preparedSurface(canvas);
                 },
               ),
             );
