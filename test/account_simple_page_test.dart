@@ -85,6 +85,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final provider in ['Google', 'Facebook']) {
+    testWidgets('$provider sign in starts without a public username form', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.ensureVisible(find.widgetWithText(OutlinedButton, provider));
+      await tester.tap(find.widgetWithText(OutlinedButton, provider));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('اسم المستخدم للحساب الجديد'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final register in [false, true]) {
     testWidgets(
       'email ${register ? 'registration' : 'login'} is visible first and submits correctly',

@@ -1,4 +1,3 @@
-import '../../account/presentation/social_username_dialog.dart';
 import '../../account/presentation/account_sign_out_button.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/app_localization.dart';
@@ -42,16 +41,6 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
   }
 
   Future<void> _facebook() async {
-    final value = await showDialog<String>(
-      context: context,
-      builder: (_) => SocialUsernameDialog(
-        title: context.tr(
-          'requested.facebookTitle',
-          fallback: 'الدخول باستخدام Facebook',
-        ),
-      ),
-    );
-    if (value == null || !mounted) return;
     setState(() {
       googleBusy = true;
       googleError = null;
@@ -64,7 +53,6 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
         await widget.controller.account.facebook(
           credential.token,
           nonce: credential.nonce,
-          username: value,
           mergeGuest: mergeGuest,
         );
       }
@@ -81,13 +69,6 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
   }
 
   Future<void> _google() async {
-    final value = await showDialog<String>(
-      context: context,
-      builder: (_) => SocialUsernameDialog(
-        title: context.accountLabel('الدخول بحساب Google'),
-      ),
-    );
-    if (value == null || !mounted) return;
     setState(() {
       googleBusy = true;
       googleError = null;
@@ -95,11 +76,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
     try {
       final token = await HaqGoogleAccount.token();
       if (token != null && mounted) {
-        await widget.controller.account.google(
-          token,
-          username: value,
-          mergeGuest: mergeGuest,
-        );
+        await widget.controller.account.google(token, mergeGuest: mergeGuest);
       }
     } catch (_) {
       if (mounted) {
