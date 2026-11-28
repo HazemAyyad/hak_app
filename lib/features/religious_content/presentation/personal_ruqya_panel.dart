@@ -277,7 +277,14 @@ class _PersonalRuqyaPanelState extends State<PersonalRuqyaPanel> {
                       tooltip: 'مشاركة',
                       onPressed: () => chooseContentShare(
                         context,
-                        ShareCardContent.adhkar(item.text),
+                        ShareCardContent.adhkar(
+                          item.text,
+                          heading: context.tr(
+                            'sharing.fromSection',
+                            fallback: 'من قسم {section}',
+                            args: {'section': widget.title},
+                          ),
+                        ),
                       ),
                       icon: const Icon(Icons.share_outlined),
                     ),

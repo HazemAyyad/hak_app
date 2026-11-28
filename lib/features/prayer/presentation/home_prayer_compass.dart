@@ -143,7 +143,13 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
     super.dispose();
   }
 
-  void _toggle() => setState(() => _expanded = !_expanded);
+  void _toggle() {
+    setState(() => _expanded = !_expanded);
+    final controller = widget.controller;
+    if (_expanded && controller != null && controller.config.location == null) {
+      unawaited(controller.locate());
+    }
+  }
 
   String _remaining(BuildContext context) {
     final next = widget.controller?.upcoming;
@@ -293,6 +299,19 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
                           child: expandedDetails,
                         ),
                       const SizedBox(height: 8),
+                      if (difference == null && _place != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            context.prayerLabel(
+                              _heading.error ??
+                                  'الدقة منخفضة — حرّك الجهاز بشكل 8 بعيداً عن المعادن.',
+                            ),
+                            key: const ValueKey('home-qibla-calibration-hint'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: p.muted, fontSize: 12),
+                          ),
+                        ),
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 330),

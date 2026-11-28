@@ -5,6 +5,7 @@ import 'dart:async';
 import 'core/presentation/section_guide.dart';
 import 'features/settings/presentation/smart_reminders_link.dart';
 import 'package:flutter/material.dart';
+import 'core/presentation/faith_icon.dart';
 import 'features/sharing/share_card.dart';
 import 'features/association/data/account_push.dart';
 import 'features/association/presentation/association_inbox_page.dart';
@@ -786,6 +787,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     AppSection section, {
     bool showGuide = true,
   }) async {
+    if (section == AppSection.qibla) {
+      _preparePrayer();
+      // The first explicit Qibla tap opens location acquisition immediately.
+      // Its introduction remains available once a location has been selected.
+      if (_prayer?.config.location == null) showGuide = false;
+    }
     if (showGuide &&
         section != _section &&
         [
@@ -1054,6 +1061,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _preparePrayer();
     final c = _prayer;
     if (c == null) return;
+    if (!settings && c.config.location == null) unawaited(c.locate());
     Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -1536,6 +1544,7 @@ class SocialMediaSection extends StatelessWidget {
     context,
     ShareCardContent.message(
       context.homeLabel('شارك الخير مع من تحب عبر تطبيق حق'),
+      heading: 'تطبيق حق',
     ),
   );
 

@@ -291,7 +291,14 @@ class _AdhkarReaderState extends State<_AdhkarReader>
       _overlay(
         () => chooseContentShare(
           context,
-          ShareCardContent.adhkar(item.text),
+          ShareCardContent.adhkar(
+            item.text,
+            heading: context.tr(
+              'sharing.fromGroup',
+              fallback: 'من {group}',
+              args: {'group': c.group.displayTitle(context)},
+            ),
+          ),
         ),
       ),
     );

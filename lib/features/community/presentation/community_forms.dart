@@ -160,7 +160,10 @@ Future<void> _entryAction(
   if (action == 'share') {
     await chooseContentShare(
       context,
-      ShareCardContent.message(row['body'] as String),
+      ShareCardContent.message(
+        row['body'] as String,
+        heading: context.tr('sharing.prayers', fallback: 'من ادعُ معي'),
+      ),
     );
     return;
   }

@@ -1634,7 +1634,13 @@ class _PrayerCard extends StatelessWidget {
               IconButton(
                 onPressed: () => chooseContentShare(
                   context,
-                  ShareCardContent.message(row['body'] as String),
+                  ShareCardContent.message(
+                    row['body'] as String,
+                    heading: context.tr(
+                      'sharing.prayers',
+                      fallback: 'من ادعُ معي',
+                    ),
+                  ),
                 ),
                 tooltip: context.communityLabel('مشاركة'),
                 icon: const Icon(Icons.share_outlined),

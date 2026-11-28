@@ -53,118 +53,119 @@ class _HeroHeader extends StatelessWidget {
     final palette = AppPalette.of(context);
     final dark = palette.dark;
     final top = MediaQuery.paddingOf(context).top;
-    final greetingBackground =
-        (LocalizationScope.maybeOf(context)?.code ?? 'ar') == 'ar'
-        ? null
-        : palette.black
-        ? const Color(0xE6000000)
-        : dark
-        ? const Color(0xE6102D3A)
-        : const Color(0xE6FFFCF7);
-    return Container(
-      height: 238 + top + (MediaQuery.textScalerOf(context).scale(1) - 1) * 80,
-      padding: EdgeInsets.fromLTRB(22, top + 22, 22, 20),
-      decoration: BoxDecoration(
-        image: DecorationImage(
-          image: AssetImage(
-            'assets/home/header_${dark ? 'dark' : 'light'}.png',
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Transform.flip(
+            // The artwork leaves room for the greeting on the right in Arabic.
+            // Mirror only the scenery for LTR; the logo and controls stay intact.
+            flipX: Directionality.of(context) == TextDirection.ltr,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                image: DecorationImage(
+                  image: AssetImage(
+                    'assets/home/header_${dark ? 'dark' : 'light'}.png',
+                  ),
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
+                  colorFilter: palette.black
+                      ? const ColorFilter.mode(
+                          Colors.grey,
+                          BlendMode.saturation,
+                        )
+                      : null,
+                ),
+              ),
+            ),
           ),
-          fit: BoxFit.cover,
-          alignment: Alignment.topCenter,
-          colorFilter: palette.black
-              ? const ColorFilter.mode(Colors.grey, BlendMode.saturation)
-              : null,
         ),
-      ),
-      child: Stack(
-        children: [
-          Row(
+        Container(
+          height:
+              238 + top + (MediaQuery.textScalerOf(context).scale(1) - 1) * 80,
+          padding: EdgeInsets.fromLTRB(22, top + 22, 22, 20),
+          child: Stack(
             children: [
-              _RoundButton(
-                icon: Icons.person_outline,
-                onTap: onAccount,
-                tooltip: context.homeLabel('الحساب'),
-              ),
-              const SizedBox(width: 10),
-              _RoundButton(
-                icon: Icons.language,
-                onTap: onLanguage,
-                tooltip: context.tr('language.title', fallback: 'لغة التطبيق'),
-              ),
-              const Spacer(),
-              _RoundButton(
-                icon: Icons.search,
-                onTap: onSearch,
-                tooltip: context.homeLabel('البحث في حق'),
-              ),
-              const SizedBox(width: 10),
-              Stack(
-                clipBehavior: Clip.none,
+              Row(
                 children: [
                   _RoundButton(
-                    icon: Icons.notifications_none,
-                    onTap: onNotifications,
-                    tooltip: context.homeLabel('رسائل حق'),
+                    icon: Icons.person_outline,
+                    onTap: onAccount,
+                    tooltip: context.homeLabel('الحساب'),
+                  ),
+                  const SizedBox(width: 10),
+                  _RoundButton(
+                    icon: Icons.language,
+                    onTap: onLanguage,
+                    tooltip: context.tr(
+                      'language.title',
+                      fallback: 'لغة التطبيق',
+                    ),
+                  ),
+                  const Spacer(),
+                  _RoundButton(
+                    icon: Icons.search,
+                    onTap: onSearch,
+                    tooltip: context.homeLabel('البحث في حق'),
+                  ),
+                  const SizedBox(width: 10),
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      _RoundButton(
+                        icon: Icons.notifications_none,
+                        onTap: onNotifications,
+                        tooltip: context.homeLabel('رسائل حق'),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: SizedBox.square(
-                dimension: math.min(
-                  100,
-                  MediaQuery.sizeOf(context).width - 244,
-                ),
-                child: Image.asset(
-                  haqLogoAsset(darkBackground: dark),
-                  fit: BoxFit.contain,
+              Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: SizedBox.square(
+                    dimension: math.min(
+                      100,
+                      MediaQuery.sizeOf(context).width - 244,
+                    ),
+                    child: Image.asset(
+                      haqLogoAsset(darkBackground: dark),
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
               ),
-            ),
+              Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.homeLabel('مرحبًا بك'),
+                      style: _homeText(context, 13),
+                    ),
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _homeText(context, 21, weight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      context.homeLabel(
+                        'تقبّل الله طاعاتك.. وجعلنا وإياك من أهل القرآن',
+                      ),
+                      style: _homeText(context, 10, weight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          Align(
-            alignment: AlignmentDirectional.bottomStart,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.homeLabel('مرحبًا بك'),
-                  style: _homeText(
-                    context,
-                    13,
-                  ).copyWith(backgroundColor: greetingBackground),
-                ),
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _homeText(
-                    context,
-                    21,
-                    weight: FontWeight.w800,
-                  ).copyWith(backgroundColor: greetingBackground),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  context.homeLabel(
-                    'تقبّل الله طاعاتك.. وجعلنا وإياك من أهل القرآن',
-                  ),
-                  style: _homeText(
-                    context,
-                    10,
-                    weight: FontWeight.w500,
-                  ).copyWith(backgroundColor: greetingBackground),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -673,7 +674,7 @@ class DhikrCard extends StatelessWidget {
             flex: 3,
             child: Align(
               alignment: Alignment.bottomRight,
-              child: _ShareButton(text: '$invitation — $title'),
+              child: _ShareButton(text: invitation, heading: title),
             ),
           ),
         ],
@@ -886,7 +887,10 @@ class DailyVerseCard extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 6),
-                    child: _ShareButton(text: verse),
+                    child: _ShareButton(
+                      text: verse,
+                      heading: context.homeLabel('آية اليوم'),
+                    ),
                   ),
                 ),
               ],
@@ -1321,8 +1325,8 @@ class _HomeButton extends StatelessWidget {
 }
 
 class _ShareButton extends StatelessWidget {
-  const _ShareButton({required this.text});
-  final String text;
+  const _ShareButton({required this.text, required this.heading});
+  final String text, heading;
   @override
   Widget build(BuildContext context) => Material(
     color: const Color(0xEEFFFFFF),
@@ -1336,8 +1340,10 @@ class _ShareButton extends StatelessWidget {
         size: 17,
         color: appAccentFill(context, AppColors.navy),
       ),
-      onPressed: () =>
-          chooseContentShare(context, ShareCardContent.message(text)),
+      onPressed: () => chooseContentShare(
+        context,
+        ShareCardContent.message(text, heading: heading),
+      ),
     ),
   );
 }
@@ -1354,7 +1360,13 @@ class _HomeGlyph extends StatelessWidget {
   final Color color;
   final double size;
   @override
-  Widget build(BuildContext context) => kind == 'beads' || kind == 'kaaba'
+  Widget build(BuildContext context) => kind == 'book' || kind == 'dhikr'
+      ? FaithIcon(
+          kind == 'book' ? FaithSymbol.quran : FaithSymbol.adhkar,
+          size: size,
+          color: color,
+        )
+      : kind == 'beads' || kind == 'kaaba'
       ? CustomPaint(
           size: Size.square(size),
           painter: _HomeGlyphPainter(kind, color),

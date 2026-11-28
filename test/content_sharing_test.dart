@@ -106,7 +106,7 @@ void main() {
       expect(exported.single, endsWith(ShareCardContent.signature));
       if (entry == 'daily-verse') {
         expect(exported.single, isNot(contains('Tanzil.net')));
-        expect(exported.single, isNot(contains('سورة')));
+        expect(exported.single, startsWith('سورة '));
       }
       if (entry == 'audio') {
         expect(exported.single, contains('https://example.com/001.mp3'));

@@ -659,6 +659,7 @@ class _ReligiousCategoryPageState extends State<_ReligiousCategoryPage> {
                       item: items[index],
                       index: index,
                       verse: verses,
+                      shareSection: category?.title,
                     ),
                   ),
           ),
@@ -668,7 +669,7 @@ class _ReligiousCategoryPageState extends State<_ReligiousCategoryPage> {
     },
   );
   Widget _nameCard(BuildContext context, ReligiousItem item) => ReligiousCard(
-    onTap: () => host.openItem(item),
+    onTap: () => host.openItem(item, shareSection: widget.category?.title),
     padding: const EdgeInsets.all(6),
     child: Column(
       children: [

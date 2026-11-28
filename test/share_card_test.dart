@@ -30,6 +30,40 @@ void main() {
     }
   });
   test(
+    'sharing identifies the actual section and the approved public link',
+    () async {
+      for (final section in [
+        'أذكار الصباح',
+        'أذكار المساء',
+        'الأذكار الشخصية',
+        'عند الحزن',
+      ]) {
+        final content = ShareCardContent.adhkar(
+          'سُبْحَانَ اللَّهِ',
+          heading: 'من $section',
+        );
+        expect(
+          content.shareText,
+          startsWith('من $section\n\nسُبْحَانَ اللَّهِ'),
+        );
+        expect(content.shareText, endsWith('https://hak-app.com'));
+        expect('https://hak-app.com'.allMatches(content.shareText).length, 1);
+      }
+      final content = ShareCardContent.adhkar(
+        'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+        heading: 'من أذكار الصباح',
+      );
+      final rendered = await ShareCardRenderer.render(
+        content,
+        const ShareCardStyle(),
+      );
+      final file = File('build/haq-request-previews/section-sharing.png');
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(rendered.bytes);
+      expect(rendered.bytes.length, greaterThan(10000));
+    },
+  );
+  test(
     'custom background and text colors are present in exported Quran and dhikr PNGs',
     () async {
       const style = ShareCardStyle(

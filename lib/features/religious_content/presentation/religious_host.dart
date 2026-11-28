@@ -98,25 +98,29 @@ class ReligiousHostState extends State<ReligiousHost> {
     );
   }
 
-  Future<void> openItem(ReligiousItem item) async {
+  Future<void> openItem(ReligiousItem item, {String? shareSection}) async {
     if (item.id.startsWith('sahih-') && item.text.isEmpty) {
       try {
         final loaded = await SahihHadithRepository.instance.item(item.id);
         if (!mounted || !widget.active) return;
         catalog.byId[item.id] = loaded;
-        _openLoadedItem(loaded);
+        _openLoadedItem(loaded, shareSection: shareSection);
       } catch (_) {
         if (mounted) message(context, 'تعذّر تحميل الحديث؛ أعد المحاولة');
       }
     } else {
-      _openLoadedItem(item);
+      _openLoadedItem(item, shareSection: shareSection);
     }
   }
 
-  void _openLoadedItem(ReligiousItem item) => _push(
+  void _openLoadedItem(ReligiousItem item, {String? shareSection}) => _push(
     item.type == 'playlist'
         ? _ReligiousListeningPage(host: this, item: item)
-        : _ReligiousDetailsPage(host: this, item: item),
+        : _ReligiousDetailsPage(
+            host: this,
+            item: item,
+            shareSection: shareSection,
+          ),
     '/religious/content/${item.id}',
   );
   void openSaved({bool adhkar = false}) => _push(
@@ -164,14 +168,27 @@ class ReligiousHostState extends State<ReligiousHost> {
     }
   }
 
-  void share(BuildContext context, ReligiousItem item) {
+  void share(BuildContext context, ReligiousItem item, {String? section}) {
+    final category =
+        section ??
+        (item.categories.isEmpty
+            ? null
+            : catalog.byCategory[item.categories.first]?.title);
+    final heading = category == null
+        ? item.title
+        : context.tr(
+            'sharing.fromSection',
+            fallback: 'من قسم {section}',
+            args: {'section': category},
+          );
     unawaited(
       chooseContentShare(
         context,
         item.id.startsWith('hisn-')
-            ? ShareCardContent.adhkar(item.text)
+            ? ShareCardContent.adhkar(item.text, heading: heading)
             : item.verseKeys.isEmpty
             ? ShareCardContent(
+                heading: heading,
                 text: item.copyText,
                 source: item.source,
                 attribution: item.sourceUrl,
@@ -485,11 +502,13 @@ class _ItemTile extends StatelessWidget {
     required this.item,
     required this.index,
     this.verse = false,
+    this.shareSection,
   });
   final ReligiousHostState host;
   final ReligiousItem item;
   final int index;
   final bool verse;
+  final String? shareSection;
   @override
   Widget build(BuildContext context) {
     final colors = ReligiousColors(context);
@@ -497,7 +516,7 @@ class _ItemTile extends StatelessWidget {
     return ReligiousCard(
       margin: const EdgeInsets.only(bottom: 7),
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-      onTap: () => host.openItem(item),
+      onTap: () => host.openItem(item, shareSection: shareSection),
       child: Row(
         children: [
           SizedBox(
@@ -620,8 +639,9 @@ class _ItemTile extends StatelessWidget {
             ),
             size: verse ? 29 : 24,
             filled: canPlay,
-            onTap: () =>
-                canPlay ? host.play(context, item) : host.openItem(item),
+            onTap: () => canPlay
+                ? host.play(context, item)
+                : host.openItem(item, shareSection: shareSection),
           ),
         ],
       ),

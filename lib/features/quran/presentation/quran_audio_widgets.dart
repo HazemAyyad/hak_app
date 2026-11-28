@@ -1087,7 +1087,13 @@ Future<void> chooseAudioTimer(BuildContext context, QuranMedia media) {
 Future<void> shareAudio(BuildContext context, QuranAudioTrack track) async {
   await chooseContentShare(
     context,
-    ShareCardContent.message('${track.title}\n${track.url}'),
+    ShareCardContent.message(
+      '${track.title}\n${track.url}',
+      heading: context.tr(
+        'sharing.recitations',
+        fallback: 'من التلاوات القرآنية',
+      ),
+    ),
   );
 }
 

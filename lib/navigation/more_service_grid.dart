@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../core/presentation/faith_icon.dart';
 
 import '../app_appearance.dart';
 import 'feature_routes.dart';
@@ -170,11 +171,21 @@ class _ServiceTile extends StatelessWidget {
                         color: palette.paleTeal,
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: Icon(
-                        feature.icon,
-                        color: palette.tealHeading,
-                        size: 27,
-                      ),
+                      child:
+                          feature == AppFeature.quran ||
+                              feature == AppFeature.adhkar
+                          ? FaithIcon(
+                              feature == AppFeature.quran
+                                  ? FaithSymbol.quran
+                                  : FaithSymbol.adhkar,
+                              color: palette.tealHeading,
+                              size: 27,
+                            )
+                          : Icon(
+                              feature.icon,
+                              color: palette.tealHeading,
+                              size: 27,
+                            ),
                     ),
                   ),
                   const SizedBox(height: 10),

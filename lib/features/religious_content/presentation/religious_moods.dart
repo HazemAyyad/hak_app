@@ -474,12 +474,21 @@ class _MoodReadingPageState extends State<_MoodReadingPage> {
                                 final content =
                                     host.catalog.byId[item.haqContentId];
                                 if (content == null) return;
-                                if (action == 'details') host.openItem(content);
+                                if (action == 'details') {
+                                  host.openItem(
+                                    content,
+                                    shareSection: widget.title,
+                                  );
+                                }
                                 if (action == 'save') {
                                   host.controller.toggleFavorite(content.id);
                                 }
                                 if (action == 'share') {
-                                  host.share(context, content);
+                                  host.share(
+                                    context,
+                                    content,
+                                    section: widget.title,
+                                  );
                                 }
                               },
                               itemBuilder: (_) => [

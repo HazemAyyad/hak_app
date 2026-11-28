@@ -653,13 +653,13 @@ void main() {
     },
   );
   testWidgets(
-    'unknown compass does not request permission until explicit tap and denial shows no fake direction',
+    'opening an unknown compass locates once and denial remains retryable without a fake direction',
     (tester) async {
       await pump(tester, QiblaPage(controller: c));
-      expect(calls, isEmpty);
+      expect(calls.where((e) => e.method == 'requestLocation').length, 1);
       expect(find.text('الموقع غير متاح'), findsOneWidget);
       await tap(tester, 'السماح بالموقع / إعادة المحاولة');
-      expect(calls.where((e) => e.method == 'requestLocation').length, 1);
+      expect(calls.where((e) => e.method == 'requestLocation').length, 2);
       expect(c.config.location, isNull);
       expect(find.textContaining('لم يُسمح'), findsOneWidget);
       expect(
@@ -667,6 +667,28 @@ void main() {
         findsNothing,
       );
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'inactive Qibla waits for entry and does not repeat a denied request on rebuild',
+    (tester) async {
+      final active = ValueNotifier(false);
+      addTearDown(active.dispose);
+      await pump(
+        tester,
+        ValueListenableBuilder<bool>(
+          valueListenable: active,
+          builder: (_, value, _) => QiblaPage(controller: c, active: value),
+        ),
+      );
+      expect(calls.where((e) => e.method == 'requestLocation'), isEmpty);
+      active.value = true;
+      await settle(tester);
+      expect(calls.where((e) => e.method == 'requestLocation').length, 1);
+      c.notifyListeners();
+      await settle(tester);
+      expect(calls.where((e) => e.method == 'requestLocation').length, 1);
       await tester.pumpWidget(const SizedBox());
     },
   );

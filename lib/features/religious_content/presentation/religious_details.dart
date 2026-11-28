@@ -5,10 +5,12 @@ class _ReligiousDetailsPage extends StatefulWidget {
     required this.host,
     required this.item,
     this.hadithTabs = false,
+    this.shareSection,
   });
   final ReligiousHostState host;
   final ReligiousItem item;
   final bool hadithTabs;
+  final String? shareSection;
   @override
   State<_ReligiousDetailsPage> createState() => _ReligiousDetailsPageState();
 }
@@ -142,7 +144,8 @@ class _ReligiousDetailsPageState extends State<_ReligiousDetailsPage> {
                 : 'sunnah',
             onBack: host.back,
             onSaved: () => host.controller.toggleFavorite(item.id),
-            onShare: () => host.share(context, item),
+            onShare: () =>
+                host.share(context, item, section: widget.shareSection),
             tall: quran,
           ),
           Container(
@@ -408,7 +411,11 @@ class _ReligiousDetailsPageState extends State<_ReligiousDetailsPage> {
                             context,
                             Icons.share_outlined,
                             context.religiousLabel('مشاركة'),
-                            () => host.share(context, item),
+                            () => host.share(
+                              context,
+                              item,
+                              section: widget.shareSection,
+                            ),
                           ),
                           if (host.controller.hasAudio(item))
                             _detailAction(

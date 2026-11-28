@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/presentation/faith_icon.dart';
 
 import 'app_section.dart';
 import '../app_appearance.dart';
@@ -39,8 +40,11 @@ class AppBottomNavigation extends StatelessWidget {
         destinations: [
           for (final destination in AppSection.values)
             NavigationDestination(
-              icon: Icon(destination.icon),
-              selectedIcon: Icon(destination.selectedIcon),
+              icon: FaithIcon.forIcon(destination.icon),
+              selectedIcon: FaithIcon.forIcon(
+                destination.selectedIcon,
+                selected: true,
+              ),
               label: context.tr(
                 'nav.${destination.name}',
                 fallback: destination.label,

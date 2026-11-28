@@ -40,14 +40,23 @@ class ShareCardContent {
   static String get signature =>
       'تمت المشاركة بواسطة تطبيق حق\nخير أقرب إليك'
       '${publicUrl.isEmpty ? '' : '\n$publicUrl'}';
-  // Supply the public domain at release time after it has been approved.
-  static const publicUrl = String.fromEnvironment('HAQ_PUBLIC_URL');
+  // Public app domain approved by the owner on 28 November 2026.
+  static const publicUrl = String.fromEnvironment(
+    'HAQ_PUBLIC_URL',
+    defaultValue: 'https://hak-app.com',
+  );
 
   factory ShareCardContent.message(
     String text, {
     String source = 'تطبيق حق',
     String attribution = 'خير أقرب إليك',
-  }) => ShareCardContent(text: text, source: source, attribution: attribution);
+    String? heading,
+  }) => ShareCardContent(
+    text: text,
+    source: source,
+    attribution: attribution,
+    heading: heading,
+  );
 
   factory ShareCardContent.adhkar(String text, {String? heading}) =>
       ShareCardContent(
@@ -105,9 +114,9 @@ class ShareCardContent {
 
   String get shareText => reference == null
       ? '${heading == null ? '' : '$heading\n\n'}$text\n\n$signature'
-      : '﴿$text﴾ $reference'
+      : '${heading == null ? '' : '$heading\n\n'}﴿$text﴾ $reference'
             '${explanation == null ? '' : '\n\n${explanationTitle ?? 'التفسير'}\n$explanation'}'
-            '\n\nتمت المشاركة بواسطة تطبيق حق${publicUrl.isEmpty ? '' : '\n$publicUrl'}';
+            '\n\n$signature';
 }
 
 class ShareCardStyle {
@@ -273,7 +282,10 @@ class ShareCardRenderer {
         color: ink.withValues(alpha: .78),
       ),
     )..layout(maxWidth: 870);
-    final top = content.haqBranding ? 250.0 : 190.0,
+    final top = math.max(
+          content.haqBranding ? 250.0 : 190.0,
+          (content.haqBranding ? 186 : 85) + heading.height + 24,
+        ),
         bottom = size.height - 155 - footer.height - attribution.height;
     var fontSize = style.fontSize;
     TextPainter? text;

@@ -1424,7 +1424,16 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
 }
 
 Future<void> _shareTasbih(BuildContext context, String text) async {
-  await chooseContentShare(context, ShareCardContent.adhkar(text));
+  await chooseContentShare(
+    context,
+    ShareCardContent.adhkar(
+      text,
+      heading: context.tr(
+        'sharing.tasbihHeading',
+        fallback: 'من العداد والتسبيح',
+      ),
+    ),
+  );
 }
 
 Widget _card(BuildContext context, Widget child) {

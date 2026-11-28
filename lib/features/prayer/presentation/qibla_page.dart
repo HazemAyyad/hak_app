@@ -26,6 +26,7 @@ class _QiblaPageState extends State<QiblaPage>
   bool _visible = true, _foreground = true, _aligned = false, _extra = false;
   ModalRoute<dynamic>? _route;
   PrayerLocation? _place;
+  bool _locationAttempted = false, _locationQueued = false;
   @override
   void initState() {
     super.initState();
@@ -77,6 +78,8 @@ class _QiblaPageState extends State<QiblaPage>
 
   void _sync() {
     final location = widget.controller.config.location;
+    if (!widget.active) _locationAttempted = false;
+    if (location == null) _requestInitialLocation();
     if (!widget.active || !_visible || !_foreground || location == null) {
       _heading.stop();
       _place = null;
@@ -88,6 +91,32 @@ class _QiblaPageState extends State<QiblaPage>
       _aligned = false;
       _heading.start(location);
     }
+  }
+
+  void _requestInitialLocation() {
+    if (_locationAttempted ||
+        _locationQueued ||
+        !widget.active ||
+        !_visible ||
+        !_foreground ||
+        widget.controller.locating) {
+      return;
+    }
+    _locationQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _locationQueued = false;
+      if (!mounted ||
+          !widget.active ||
+          !_visible ||
+          !_foreground ||
+          widget.controller.config.location != null ||
+          widget.controller.locating ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      _locationAttempted = true;
+      unawaited(widget.controller.locate());
+    });
   }
 
   @override

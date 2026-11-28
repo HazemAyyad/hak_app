@@ -16748,5 +16748,40 @@
     "ar": "تسجيل الدخول باستخدام {provider}",
     "en": "Sign in with {provider}",
     "tr": "{provider} ile giriş yap"
+  },
+  "sharing.fromGroup": {
+    "ar": "من {group}",
+    "en": "From {group}",
+    "tr": "{group} içinden"
+  },
+  "sharing.fromSection": {
+    "ar": "من قسم {section}",
+    "en": "From {section}",
+    "tr": "{section} bölümünden"
+  },
+  "sharing.tasbihHeading": {
+    "ar": "من العداد والتسبيح",
+    "en": "From the dhikr counter",
+    "tr": "Zikir sayacından"
+  },
+  "sharing.stories": {
+    "ar": "قصص حق",
+    "en": "Haq stories",
+    "tr": "Haq hikâyeleri"
+  },
+  "sharing.messages": {
+    "ar": "رسائل حق",
+    "en": "Haq messages",
+    "tr": "Haq mesajları"
+  },
+  "sharing.prayers": {
+    "ar": "من ادعُ معي",
+    "en": "From Pray with me",
+    "tr": "Benimle dua et bölümünden"
+  },
+  "sharing.recitations": {
+    "ar": "من التلاوات القرآنية",
+    "en": "From Quran recitations",
+    "tr": "Kur’an tilavetlerinden"
   }
 }

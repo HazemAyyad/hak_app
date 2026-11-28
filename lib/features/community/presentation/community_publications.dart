@@ -209,7 +209,11 @@ class _PublicationCard extends StatelessWidget {
                     if (value == 'share' && context.mounted) {
                       await chooseContentShare(
                         context,
-                        ShareCardContent.message(publicationShareText(row)),
+                        ShareCardContent.message(
+                          publicationShareText(row),
+                          heading:
+                              '${row['channel'] == 'story' ? context.tr('sharing.stories', fallback: 'قصص حق') : context.tr('sharing.messages', fallback: 'رسائل حق')} • ${row['title']}',
+                        ),
                       );
                     }
                     if (value == 'save') await c.toggleSave(row['id'] as int);
@@ -552,7 +556,11 @@ class _CommunityStoryPageState extends State<CommunityStoryPage>
                     setState(() => paused = true);
                     await chooseContentShare(
                       context,
-                      ShareCardContent.message(publicationShareText(row)),
+                      ShareCardContent.message(
+                        publicationShareText(row),
+                        heading:
+                            '${row['channel'] == 'story' ? context.tr('sharing.stories', fallback: 'قصص حق') : context.tr('sharing.messages', fallback: 'رسائل حق')} • ${row['title']}',
+                      ),
                     );
                   },
                   icon: const Icon(Icons.share_outlined),
