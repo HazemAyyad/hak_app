@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_appearance.dart';
 import '../core/branding/haq_logo.dart';
+import '../core/presentation/khatma_icon.dart';
 import '../core/localization/app_localization.dart';
 import 'feature_routes.dart';
 
@@ -157,7 +158,14 @@ class _ServiceCard extends StatelessWidget {
                   start: 0,
                   width: usesHaqLogo ? 104 : 128,
                   child: ExcludeSemantics(
-                    child: usesHaqLogo
+                    child: feature == AppFeature.khatma
+                        ? Center(
+                            child: KhatmaIcon(
+                              size: 64,
+                              color: palette.tealHeading,
+                            ),
+                          )
+                        : usesHaqLogo
                         ? Center(
                             child: Image.asset(
                               haqLogoAsset(darkBackground: palette.dark),
@@ -174,7 +182,7 @@ class _ServiceCard extends StatelessWidget {
                           ),
                   ),
                 ),
-                if (!usesHaqLogo)
+                if (!usesHaqLogo && feature != AppFeature.khatma)
                   Positioned.directional(
                     textDirection: Directionality.of(context),
                     top: 0,

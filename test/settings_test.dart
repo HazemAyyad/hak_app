@@ -318,6 +318,42 @@ void main() {
     },
   );
   test(
+    'khatma weekday reminders carry an independent overlay choice',
+    () async {
+      await settings.set('enabled', true);
+      final k = QuranKhatma(
+        id: operationId(),
+        title: 'ختمتي',
+        startDate: '2026-10-26',
+        endDate: '2026-11-26',
+        reminderMinutes: 450,
+        reminderWeekdays: [1, 3, 7],
+        reminderOverlay: true,
+      );
+      final jobs = reminderPlan(settings, [k], []);
+      expect(jobs.map((j) => j.weekday).toSet(), {1, 3, 7});
+      expect(jobs.map((j) => j.id).toSet().length, 3);
+      expect(
+        jobs.every((j) => j.minute == 450 && j.toJson()['overlay'] == true),
+        true,
+      );
+      expect(
+        jobs.every((j) => j.start == k.startDate && j.end == k.endDate),
+        true,
+      );
+      expect(reminderPlan(settings, [k.copyWith(archived: true)], []), isEmpty);
+      final daily = reminderPlan(settings, [
+        k.copyWith(
+          reminderWeekdays: [1, 2, 3, 4, 5, 6, 7],
+          reminderOverlay: false,
+        ),
+      ], []);
+      expect(daily, hasLength(1));
+      expect(daily.single.weekday, isNull);
+      expect(daily.single.toJson().containsKey('overlay'), false);
+    },
+  );
+  test(
     'time appearance persists, crosses midnight, and manual mode overrides schedule',
     () async {
       var now = DateTime(2026, 10, 26, 5, 59);

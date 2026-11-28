@@ -6,6 +6,7 @@ import 'core/presentation/section_guide.dart';
 import 'features/settings/presentation/smart_reminders_link.dart';
 import 'package:flutter/material.dart';
 import 'core/presentation/faith_icon.dart';
+import 'core/presentation/khatma_icon.dart';
 import 'features/sharing/share_card.dart';
 import 'features/association/data/account_push.dart';
 import 'features/association/presentation/association_inbox_page.dart';
@@ -641,7 +642,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case 'quran':
         _openQuran();
       case 'khatma':
-        _openFeature(AppFeature.khatma);
+        _openFeature(AppFeature.khatma, openCurrentPortion: true);
       case 'library':
         _selectSection(AppSection.more);
       case 'friday':
@@ -1147,7 +1148,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
   }
 
-  void _openFeature(AppFeature feature) async {
+  void _openFeature(
+    AppFeature feature, {
+    bool openCurrentPortion = false,
+  }) async {
     if (_guidePending) return;
     if (![
       AppFeature.settings,
@@ -1204,6 +1208,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           feature,
           (_) => ProgressPage(
             controller: _religious,
+            reminders: _reminders,
+            loadReminders: _prepareReminders,
+            openCurrentPortion: openCurrentPortion,
             section: switch (feature) {
               AppFeature.khatma => ProgressSection.khatma,
               AppFeature.habits => ProgressSection.habits,

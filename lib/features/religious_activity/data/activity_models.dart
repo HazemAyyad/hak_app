@@ -291,6 +291,10 @@ class QuranKhatma extends PersonalEntity {
     String? epoch,
     this.archived,
     int? reminderMinutes,
+    int? pagesPerDay,
+    int? planAnchorPage,
+    List<int> reminderWeekdays = const [1, 2, 3, 4, 5, 6, 7],
+    this.reminderOverlay = false,
   }) : title = _text(title, 160),
        startDate = activityDate(startDate),
        endDate = activityDate(endDate),
@@ -300,9 +304,20 @@ class QuranKhatma extends PersonalEntity {
        reminderMinutes = reminderMinutes == null
            ? null
            : _number(reminderMinutes, 0, 1439),
+       pagesPerDay = pagesPerDay == null ? null : _number(pagesPerDay, 1, 604),
+       planAnchorPage = planAnchorPage == null
+           ? null
+           : _number(planAnchorPage, firstPage, lastPage),
+       reminderWeekdays = List.unmodifiable(
+         reminderWeekdays.map((day) => _number(day, 1, 7)),
+       ),
        super(id) {
     if (this.endDate.compareTo(this.startDate) < 0) {
       throw const FormatException('Invalid khatma dates');
+    }
+    if (this.reminderWeekdays.isEmpty ||
+        this.reminderWeekdays.toSet().length != this.reminderWeekdays.length) {
+      throw const FormatException('Invalid khatma reminder days');
     }
   }
   final String title, startDate, endDate;
@@ -310,7 +325,45 @@ class QuranKhatma extends PersonalEntity {
   final String? epoch;
   final bool? archived;
   final int? reminderMinutes;
+  final int? pagesPerDay, planAnchorPage;
+  final List<int> reminderWeekdays;
+  final bool reminderOverlay;
   String get activeEpoch => epoch ?? id;
+  QuranKhatma copyWith({
+    String? title,
+    String? startDate,
+    String? endDate,
+    int? firstPage,
+    int? lastPage,
+    String? epoch,
+    bool? archived,
+    int? reminderMinutes,
+    bool clearReminder = false,
+    int? pagesPerDay,
+    bool clearPagesPerDay = false,
+    int? planAnchorPage,
+    bool clearPlanAnchor = false,
+    List<int>? reminderWeekdays,
+    bool? reminderOverlay,
+  }) => QuranKhatma(
+    id: id,
+    title: title ?? this.title,
+    startDate: startDate ?? this.startDate,
+    endDate: endDate ?? this.endDate,
+    firstPage: firstPage ?? this.firstPage,
+    lastPage: lastPage ?? this.lastPage,
+    epoch: epoch ?? this.epoch,
+    archived: archived ?? this.archived,
+    reminderMinutes: clearReminder
+        ? null
+        : reminderMinutes ?? this.reminderMinutes,
+    pagesPerDay: clearPagesPerDay ? null : pagesPerDay ?? this.pagesPerDay,
+    planAnchorPage: clearPlanAnchor
+        ? null
+        : planAnchorPage ?? this.planAnchorPage,
+    reminderWeekdays: reminderWeekdays ?? this.reminderWeekdays,
+    reminderOverlay: reminderOverlay ?? this.reminderOverlay,
+  );
   @override
   PersonalEntityKind get kind => PersonalEntityKind.khatma;
   @override
@@ -324,6 +377,10 @@ class QuranKhatma extends PersonalEntity {
     if (epoch != null) 'epoch': epoch,
     if (archived != null) 'archived': archived,
     if (reminderMinutes != null) 'reminder_minutes': reminderMinutes,
+    if (pagesPerDay != null) 'pages_per_day': pagesPerDay,
+    if (planAnchorPage != null) 'plan_anchor_page': planAnchorPage,
+    if (reminderWeekdays.length != 7) 'reminder_weekdays': reminderWeekdays,
+    if (reminderOverlay) 'reminder_overlay': true,
   };
   factory QuranKhatma.fromJson(Map<String, dynamic> data) => QuranKhatma(
     id: data['id'] as String,
@@ -335,6 +392,12 @@ class QuranKhatma extends PersonalEntity {
     epoch: data['epoch'] as String?,
     archived: data['archived'] as bool?,
     reminderMinutes: data['reminder_minutes'] as int?,
+    pagesPerDay: data['pages_per_day'] as int?,
+    planAnchorPage: data['plan_anchor_page'] as int?,
+    reminderWeekdays: data['reminder_weekdays'] == null
+        ? const [1, 2, 3, 4, 5, 6, 7]
+        : List<int>.from(data['reminder_weekdays'] as List),
+    reminderOverlay: data['reminder_overlay'] as bool? ?? false,
   );
 }
 

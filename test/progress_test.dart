@@ -95,6 +95,76 @@ void main() {
     },
   );
   test(
+    'daily page plan folds its remainder into the last portion and replans unread pages',
+    () async {
+      var k = c.replanKhatma(khatma(), c.day, pagesPerDay: 20);
+      await c.saveKhatma(k);
+      expect(khatmaPlan(k).length, 30);
+      expect(khatmaPlan(k).first.pages, 20);
+      expect(khatmaPlan(k).last.pages, 24);
+      expect(khatmaPlan(k).last.last, 604);
+      expect(k.endDate, khatmaPlan(k).last.day);
+      await c.confirmRead(k.id, repo.verses.lastWhere((v) => v.page == 50));
+      final before = c.readPages(k);
+      final epoch = k.activeEpoch;
+      k = c.replanKhatma(k, '2026-10-26', days: 10);
+      await c.saveKhatma(k);
+      expect(k.planAnchorPage, 51);
+      expect(k.pagesPerDay, isNull);
+      expect(khatmaPlan(k).length, 10);
+      expect(khatmaPlan(k).first.first, 51);
+      expect(khatmaPlan(k).last.last, 604);
+      expect(k.activeEpoch, epoch);
+      expect(c.readPages(k), before);
+      expect(c.fraction(k), 50 / 604);
+      expect(() => c.replanKhatma(k, c.day), throwsFormatException);
+      expect(
+        () => c.replanKhatma(k, c.day, days: 10, pagesPerDay: 20),
+        throwsFormatException,
+      );
+    },
+  );
+  test(
+    'khatma extensions roundtrip and resets retain reminder settings',
+    () async {
+      final legacy = khatma();
+      expect(QuranKhatma.fromJson(legacy.toJson()).toJson(), legacy.toJson());
+      expect(legacy.reminderWeekdays, [1, 2, 3, 4, 5, 6, 7]);
+      expect(legacy.reminderOverlay, false);
+      final k = c
+          .replanKhatma(legacy, c.day, pagesPerDay: 20)
+          .copyWith(
+            reminderMinutes: 450,
+            reminderWeekdays: [1, 3, 7],
+            reminderOverlay: true,
+          );
+      expect(QuranKhatma.fromJson(k.toJson()).toJson(), k.toJson());
+      await c.saveKhatma(k);
+      await c.confirmRead(k.id, repo.verses.lastWhere((v) => v.page == 50));
+      final replanned = c.replanKhatma(k, c.day, pagesPerDay: 30);
+      await c.saveKhatma(replanned);
+      await c.resetKhatma(replanned);
+      final reset = c.khatmas.single;
+      expect(reset.planAnchorPage, isNull);
+      expect(reset.pagesPerDay, 30);
+      expect(reset.reminderMinutes, 450);
+      expect(reset.reminderWeekdays, [1, 3, 7]);
+      expect(reset.reminderOverlay, true);
+      expect(khatmaPlan(reset).first.first, 1);
+      expect(reset.endDate, khatmaPlan(reset).last.day);
+      expect(c.previousCycles(reset).single.pages, 50);
+      expect(k.copyWith(clearReminder: true).reminderMinutes, isNull);
+      for (final days in <List<int>>[
+        [],
+        [1, 1],
+        [0],
+        [8],
+      ]) {
+        expect(() => k.copyWith(reminderWeekdays: days), throwsFormatException);
+      }
+    },
+  );
+  test(
     'legacy entity JSON remains byte-shape compatible and new icon epoch are typed',
     () {
       final h = ReligiousHabit(
@@ -171,6 +241,35 @@ void main() {
       final count = (await store.events(c.scope)).length;
       await c.confirmRead(k.id, repo.byKey['1:7']!);
       expect((await store.events(c.scope)).length, count);
+    },
+  );
+  test(
+    'reading fraction counts confirmed verses before whole pages and resets',
+    () async {
+      final k = khatma();
+      await c.saveKhatma(k);
+      expect(c.readingFraction(k), 0);
+      await c.confirmRead(k.id, repo.byKey['1:1']!);
+      expect(c.readingFraction(k), closeTo(1 / 6236, 1e-12));
+      expect(c.fraction(k), 0);
+      await c.confirmRead(k.id, repo.byKey['2:5']!);
+      expect(c.readingFraction(k), closeTo(12 / 6236, 1e-12));
+      expect(c.fraction(k), 2 / 604);
+      await c.resetKhatma(k);
+      expect(c.readingFraction(c.khatmas.single), 0);
+      final part = QuranKhatma(
+        id: operationId(),
+        title: 'جزء',
+        startDate: c.day,
+        endDate: c.day,
+        firstPage: 2,
+        lastPage: 2,
+      );
+      await c.saveKhatma(part);
+      await c.confirmRead(part.id, repo.byKey['2:1']!);
+      expect(c.readingFraction(part), closeTo(1 / 5, 1e-12));
+      await c.confirmRead(part.id, repo.byKey['2:5']!);
+      expect(c.readingFraction(part), 1);
     },
   );
   test(

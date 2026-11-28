@@ -1,6 +1,25 @@
 import '../../../app_loading.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../sharing/share_card.dart';
+import '../../../core/presentation/khatma_icon.dart';
+import '../../settings/data/reminder_controller.dart';
+import '../../prayer/data/prayer_models.dart' show prayerHijriDate;
+import '../data/khatma_reader_preferences.dart';
+import '../../quran/data/quran_content.dart';
+import '../../quran/data/quran_controller.dart';
+import '../../quran/data/quran_audio.dart';
+import '../../quran/data/quran_audio_models.dart';
+import '../../quran/data/quran_downloads.dart';
+import '../../quran/presentation/quran_audio_widgets.dart'
+    show QuranRecitationInterfaceLabels;
+import '../../quran/data/quran_font_appearance.dart';
+import '../../quran/presentation/quran_script.dart';
+import '../../quran/presentation/quran_ornaments.dart';
+import '../../quran/presentation/quran_tafsir.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/locale_formats.dart';
@@ -9,7 +28,6 @@ import '../../../app_appearance.dart';
 import '../../../navigation/more_page.dart';
 import '../../quran/data/quran_repository.dart';
 import '../../quran/data/quran_sync.dart' show operationId;
-import '../../quran/presentation/quran_reader.dart';
 import '../../religious_activity/data/activity_controller.dart';
 import '../../religious_activity/data/activity_models.dart';
 import '../../religious_content/data/religious_controller.dart';
@@ -19,6 +37,8 @@ import '../../quran/presentation/quran_widgets.dart'
 
 part 'progress_forms.dart';
 part 'khatma_reader.dart';
+part 'khatma_pages.dart';
+part 'khatma_downloads.dart';
 
 LocaleFormats _progressFormats(BuildContext context) =>
     LocalizationScope.maybeOf(context)?.formats ?? const LocaleFormats('ar');
@@ -34,9 +54,15 @@ class ProgressPage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.section,
+    this.reminders,
+    this.loadReminders,
+    this.openCurrentPortion = false,
   });
   final ReligiousController controller;
   final ProgressSection section;
+  final ReminderController? reminders;
+  final Future<ReminderController?> Function()? loadReminders;
+  final bool openCurrentPortion;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
@@ -48,6 +74,7 @@ class _ProgressPageState extends State<ProgressPage>
   late Future<ProgressController> _load = _prepare();
   GlobalKey<NavigatorState> _navigation = GlobalKey();
   Timer? _midnight;
+  ReminderController? _loadedReminders;
   String? _day;
   Future<ProgressController> _prepare() async {
     final activity = await widget.controller.activity;
@@ -84,6 +111,16 @@ class _ProgressPageState extends State<ProgressPage>
   @override
   void initState() {
     super.initState();
+    final loadReminders = widget.loadReminders;
+    if (loadReminders != null) {
+      unawaited(
+        loadReminders()
+            .then((value) {
+              if (mounted) setState(() => _loadedReminders = value);
+            })
+            .catchError((Object _) {}),
+      );
+    }
     WidgetsBinding.instance.addObserver(this);
     _midnight = Timer.periodic(const Duration(seconds: 30), (_) => _checkDay());
   }
@@ -151,6 +188,8 @@ class _ProgressPageState extends State<ProgressPage>
                     c: c,
                     section: widget.section,
                     onClose: () => Navigator.of(context).pop(),
+                    reminders: _loadedReminders ?? widget.reminders,
+                    openCurrentPortion: widget.openCurrentPortion,
                   ),
                 ),
               ),
@@ -169,13 +208,11 @@ class _ProgressShell extends StatelessWidget {
     required this.subtitle,
     required this.children,
     this.onBack,
-    this.headerActions = const [],
   });
   final ProgressController c;
   final String title, subtitle;
   final List<Widget> children;
   final VoidCallback? onBack;
-  final List<Widget> headerActions;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -191,8 +228,6 @@ class _ProgressShell extends StatelessWidget {
                 title: title,
                 subtitle: subtitle,
                 maxTitleLines: 2,
-                compact: headerActions.isNotEmpty,
-                preferredHeight: headerActions.isNotEmpty ? 132 : null,
               ),
               Positioned(
                 top: MediaQuery.paddingOf(context).top + 12,
@@ -206,10 +241,6 @@ class _ProgressShell extends StatelessWidget {
                       onPressed: onBack ?? () => Navigator.pop(context),
                       icon: const Icon(Icons.arrow_forward),
                     ),
-                    for (final action in headerActions) ...[
-                      const SizedBox(width: 4),
-                      action,
-                    ],
                   ],
                 ),
               ),
@@ -271,15 +302,20 @@ class _ProgressHome extends StatefulWidget {
     required this.c,
     required this.section,
     required this.onClose,
+    this.reminders,
+    this.openCurrentPortion = false,
   });
   final ProgressController c;
   final ProgressSection section;
   final VoidCallback onClose;
+  final ReminderController? reminders;
+  final bool openCurrentPortion;
   @override
   State<_ProgressHome> createState() => _ProgressHomeState();
 }
 
 class _ProgressHomeState extends State<_ProgressHome> {
+  bool _reminderOpened = false;
   int _offset = 0;
   bool _allStats = false;
   ProgressController get c => widget.c;
@@ -289,6 +325,44 @@ class _ProgressHomeState extends State<_ProgressHome> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: c,
     builder: (context, _) {
+      if (widget.section == ProgressSection.khatma) {
+        if (widget.openCurrentPortion && !_reminderOpened) {
+          _reminderOpened = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !c.available) return;
+            final k = c.khatmas
+                .where(
+                  (k) =>
+                      k.archived != true &&
+                      !c.completed(k) &&
+                      k.startDate.compareTo(c.day) <= 0,
+                )
+                .firstOrNull;
+            if (k == null) return;
+            final verse = c.resume(k), plan = khatmaPlan(k);
+            final index = plan.indexWhere(
+              (p) =>
+                  p.pages > 0 && verse.page >= p.first && verse.page <= p.last,
+            );
+            if (index >= 0) {
+              _push(
+                _KhatmaReader(
+                  c: c,
+                  k: k,
+                  verse: verse,
+                  portion: plan[index],
+                  portionNumber: index + 1,
+                ),
+              );
+            }
+          });
+        }
+        return _KhatmaDashboard(
+          c: c,
+          onClose: widget.onClose,
+          reminders: widget.reminders,
+        );
+      }
       final title = switch (widget.section) {
         ProgressSection.khatma => context.progressLabel('الختمة'),
         ProgressSection.habits => context.progressLabel('عاداتي'),
@@ -300,7 +374,7 @@ class _ProgressHomeState extends State<_ProgressHome> {
         subtitle: context.progressLabel('خطوات صغيرة، وأثر طيب'),
         onBack: widget.onClose,
         children: switch (widget.section) {
-          ProgressSection.khatma => _khatmas(context),
+          ProgressSection.khatma => const [],
           ProgressSection.habits => _habits(context),
           ProgressSection.statistics => _statistics(context),
         },
@@ -309,93 +383,6 @@ class _ProgressHomeState extends State<_ProgressHome> {
   );
   void _push(Widget page) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
-  List<Widget> _khatmas(BuildContext context) => [
-    FilledButton.icon(
-      onPressed: () => _push(_KhatmaForm(c: c)),
-      icon: const Icon(Icons.add),
-      label: Text(context.progressLabel('إنشاء ختمة جديدة')),
-    ),
-    const SizedBox(height: 16),
-    if (c.khatmas.isEmpty)
-      _panel(
-        context,
-        Text(
-          context.progressLabel(
-            'لا توجد ختمة بعد. أنشئ خطة تناسب وقتك، ثم تابع وردك في قارئ القرآن.',
-          ),
-        ),
-      ),
-    for (final k in c.khatmas)
-      _panel(
-        context,
-        InkWell(
-          onTap: () => _push(_KhatmaDetails(c: c, id: k.id)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.menu_book_outlined,
-                    color: appAccent(context, const Color(0xFF2A8C82)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      k.title,
-                      textDirection: contentTextDirection(k.title),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.chevron_left),
-                ],
-              ),
-              const SizedBox(height: 14),
-              LinearProgressIndicator(
-                value: c.fraction(k),
-                minHeight: 7,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                context.tr(
-                  'progress.khatmaProgress',
-                  args: {
-                    'count': _progressNumber(context, c.readPages(k).length),
-                    'total': _progressNumber(
-                      context,
-                      k.lastPage - k.firstPage + 1,
-                    ),
-                    'status': c.completed(k)
-                        ? context.progressLabel('مكتملة')
-                        : k.archived == true
-                        ? context.progressLabel('متوقفة')
-                        : context.progressLabel('جارية'),
-                  },
-                ),
-              ),
-              Text(
-                '${_progressDate(context, k.startDate)}  –  ${_progressDate(context, k.endDate)}',
-                style: TextStyle(
-                  color: AppPalette.of(context).muted,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-        ),
-        tinted: k.archived != true && !c.completed(k),
-      ),
-    const SizedBox(height: 8),
-    Text(
-      context.progressLabel(
-        'سجل الختمات يحتفظ بالخطط المكتملة والمتوقفة. إعادة البدء تحفظ تاريخ القراءة السابق.',
-      ),
-    ),
-  ];
   List<Widget> _habits(BuildContext context) {
     final date = _selectedDay();
     final list = c.habits.where((h) => c.due(h, date)).toList();

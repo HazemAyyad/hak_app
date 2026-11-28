@@ -25,6 +25,7 @@ class ReminderJob {
     this.reminderVariant,
     this.dhikrSound,
     this.dhikrRecitation,
+    this.overlay,
   });
   final String id, title, body, route;
   final int minute;
@@ -35,6 +36,7 @@ class ReminderJob {
   final String? dhikrSound;
   final String? dhikrRecitation;
   final bool fullAdhan;
+  final bool? overlay;
   Map<String, Object> toJson() => {
     'id': id,
     'title': title,
@@ -51,6 +53,7 @@ class ReminderJob {
     'reminderVariant': ?reminderVariant,
     'dhikrSound': ?dhikrSound,
     'dhikrRecitation': ?dhikrRecitation,
+    'overlay': ?overlay,
     if (alertMode == 'adhan') 'fullAdhan': fullAdhan,
     'volume': ?volume,
     'showAdhanScreen': ?showAdhanScreen,
@@ -122,17 +125,22 @@ List<ReminderJob> reminderPlan(
           e.kind == ActivityKind.complete,
     );
     if (k.archived == true || k.reminderMinutes == null || completed) continue;
-    jobs.add(
-      ReminderJob(
-        id: '${settings.scope}:khatma:${k.id}:${k.activeEpoch}',
-        title: labels.text('reminder.khatma'),
-        body: k.title,
-        route: 'khatma',
-        minute: k.reminderMinutes!,
-        start: k.startDate,
-        end: k.endDate,
-      ),
-    );
+    final allDays = k.reminderWeekdays.length == 7;
+    for (final weekday in allDays ? <int?>[null] : k.reminderWeekdays) {
+      jobs.add(
+        ReminderJob(
+          id: '${settings.scope}:khatma:${k.id}:${k.activeEpoch}${weekday == null ? '' : ':$weekday'}',
+          title: labels.text('reminder.khatma'),
+          body: k.title,
+          route: 'khatma',
+          minute: k.reminderMinutes!,
+          start: k.startDate,
+          end: k.endDate,
+          weekday: weekday,
+          overlay: k.reminderOverlay ? true : null,
+        ),
+      );
+    }
   }
   if (settings.flag('smart') &&
       (hasSmartContent ?? settings.content.isNotEmpty)) {

@@ -978,7 +978,7 @@ class JourneyCards extends StatelessWidget {
             ? context.homeLabel('لم تبدأ بعد')
             : _homePlural(context, 'pages', c.readPages(active).length),
         Icons.menu_book_outlined,
-        'book',
+        'khatma',
         active == null ? 0.0 : c!.fraction(active),
       ),
     ];
@@ -1397,7 +1397,9 @@ class _HomeGlyph extends StatelessWidget {
   final Color color;
   final double size;
   @override
-  Widget build(BuildContext context) => kind == 'book' || kind == 'dhikr'
+  Widget build(BuildContext context) => kind == 'khatma'
+      ? KhatmaIcon(size: size, color: color)
+      : kind == 'book' || kind == 'dhikr'
       ? FaithIcon(
           kind == 'book' ? FaithSymbol.quran : FaithSymbol.adhkar,
           size: size,

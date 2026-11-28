@@ -592,7 +592,9 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             find.descendant(of: control, matching: find.byType(Image)),
-            layout == MoreDirectoryLayout.list ? findsOneWidget : findsNothing,
+            layout == MoreDirectoryLayout.list && feature != AppFeature.khatma
+                ? findsOneWidget
+                : findsNothing,
             reason: feature.name,
           );
           await tester.tap(control);

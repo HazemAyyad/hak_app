@@ -13,6 +13,8 @@ import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/features/progress/data/progress_controller.dart';
 import 'package:haq_app/features/progress/presentation/progress_page.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
+import 'package:haq_app/features/quran/data/quran_downloads.dart';
+import 'package:haq_app/features/quran/data/quran_audio_models.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/data/quran_sync.dart';
 import 'package:haq_app/features/religious_activity/data/activity_controller.dart';
@@ -24,6 +26,29 @@ import 'package:haq_app/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/visual_audit.dart';
+
+class _KhatmaTestDownloads extends QuranDownloads {
+  @override
+  Future<void> initialize() async {}
+  @override
+  Future<void> enqueueAll(Iterable<QuranAudioTrack> tracks) async {
+    for (final track in tracks) {
+      entries[track.id] = QuranDownload(track);
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<void> pauseAll([Iterable<String>? ids]) async {
+    for (final id in ids ?? entries.keys) {
+      entries[id]?.state = QuranDownloadState.paused;
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -76,7 +101,11 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     appearance = AppAppearance(prefs);
-    quran = QuranController(initialRepository: repo, preferences: prefs);
+    quran = QuranController(
+      initialRepository: repo,
+      preferences: prefs,
+      downloads: _KhatmaTestDownloads(),
+    );
     await quran.load();
     store = await ReligiousActivityStore.open(
       factory: databaseFactoryFfiNoIsolate,
@@ -135,6 +164,7 @@ void main() {
     ProgressSection section, {
     bool dark = false,
     bool app = false,
+    bool openCurrentPortion = false,
     AppLocalization? localization,
   }) async {
     tester.view.physicalSize = visualSize(const Size(320, 1000));
@@ -166,7 +196,11 @@ void main() {
                   ).copyWith(textScaler: TextScaler.linear(visualScale(1.3))),
                   child: child!,
                 ),
-                home: ProgressPage(controller: religious, section: section),
+                home: ProgressPage(
+                  controller: religious,
+                  section: section,
+                  openCurrentPortion: openCurrentPortion,
+                ),
               ),
       ),
     );
@@ -235,7 +269,7 @@ void main() {
   );
 
   testWidgets(
-    'English khatma form stores the Arabic plan name and selected duration without marking pages read',
+    'English goal updates remaining schedule without changing the personal title or reading progress',
     (tester) async {
       final localization = AppLocalization(
         await SharedPreferences.getInstance(),
@@ -243,33 +277,27 @@ void main() {
       await localization.select('en');
       addTearDown(localization.dispose);
       await pump(tester, ProgressSection.khatma, localization: localization);
-      await tester.tap(find.text('Create a new khatma'));
+      await tester.tap(find.byTooltip('Goal'));
       await settle(tester);
-      await tester.enterText(find.byType(TextFormField).first, 'حفظ');
-      await tester.ensureVisible(find.text('Ten days'));
+      await tester.ensureVisible(find.byKey(const ValueKey('khatma-goal-10')));
+      await tester.tap(find.byKey(const ValueKey('khatma-goal-10')));
       await settle(tester);
-      await tester.tap(find.text('Ten days'));
-      await settle(tester);
-      await tester.ensureVisible(find.text('Save plan'));
-      await settle(tester);
-      await tester.tap(find.text('Save plan'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('khatma-save-goal')),
+      );
+      await tester.tap(find.byKey(const ValueKey('khatma-save-goal')));
       await settle(tester);
       await tester.runAsync(c.refresh);
-      final created = c.khatmas.singleWhere((value) => value.title == 'حفظ');
-      expect(khatmaPlan(created).length, 10);
-      expect(c.readPages(created), isEmpty);
-      await tester.ensureVisible(find.text('حفظ'));
-      await settle(tester);
-      await tester.tap(find.text('حفظ'));
-      await settle(tester);
-      expect(find.text('حفظ'), findsOneWidget);
-      expect(find.text('Current khatma'), findsOneWidget);
-      expect(find.textContaining('of 604 pages'), findsOneWidget);
+      final updated = c.khatmas.single;
+      expect(updated.title, khatma.title);
+      expect(updated.activeEpoch, khatma.activeEpoch);
+      expect(khatmaPlan(updated).length, 10);
+      expect(c.readPages(updated), isEmpty);
+      expect(find.text('Overall progress'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );
-
   testWidgets(
     'English statistics opens remembrance details by its stable category',
     (tester) async {
@@ -347,49 +375,116 @@ void main() {
     },
   );
   testWidgets(
-    'reader exit does not count a page and explicit last ayah confirmation survives return',
+    'khatma bounded reader saves only explicit double taps and finish actions',
     (tester) async {
-      quran.setMode(QuranReadingMode.pages);
+      khatma = khatma.copyWith(
+        pagesPerDay: 1,
+        endDate: progressDay(civilDate(c.day).add(const Duration(days: 603))),
+      );
+      await tester.runAsync(() => c.saveKhatma(khatma));
       await pump(tester, ProgressSection.khatma);
-      await tester.tap(find.text(khatma.title));
-      await settle(tester);
-      await tester.ensureVisible(find.byTooltip('متابعة وردي'));
-      await tester.tap(find.byTooltip('متابعة وردي'));
+      await tester.tap(find.byKey(const ValueKey('khatma-plan-day-1')));
       await settle(tester);
       final reader = find.byKey(const ValueKey('khatma-reader'));
       expect(reader, findsOneWidget);
+      expect(find.byKey(const ValueKey('khatma-verse-2:1')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('khatma-verse-1:1')));
+      await settle(tester);
+      await tester.runAsync(c.refresh);
+      expect(c.lastRead(khatma), isNull);
+      await tester.tap(find.byTooltip('طريقة حفظ مكان التوقف'));
+      await settle(tester);
       expect(
-        tester.getRect(reader),
-        tester.getRect(find.byType(Scaffold).last),
+        find.byKey(const ValueKey('khatma-double-tap-demo')),
+        findsOneWidget,
       );
-      await tester.tap(find.byKey(const ValueKey('khatma-reading-actions')));
+      await tester.pump(const Duration(milliseconds: 1900));
+      await capture(tester, 'khatma-double-tap-help');
+      expect(c.lastRead(khatma), isNull);
+      await tester.tap(find.text('فهمت'));
       await settle(tester);
-      await tester.tap(find.text('تكبير السورة'));
+      await tester.tap(find.byKey(const ValueKey('khatma-reader-options')));
       await settle(tester);
+      await tester.drag(
+        find.byKey(const ValueKey('khatma-font-options-list')),
+        const Offset(220, 0),
+      );
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('khatma-font-scheherazade')));
+      await settle(tester);
+      expect(find.text('خط القراءة: شهرزاد'), findsOneWidget);
+      final surahSetting = find.byKey(const ValueKey('khatma-surah-names'));
+      await tester.ensureVisible(surahSetting);
+      await tester.tap(surahSetting);
+      await tester.tap(find.byKey(const ValueKey('khatma-page-separators')));
+      await settle(tester);
+      await capture(tester, 'khatma-reader-options');
       await tester.binding.handlePopRoute();
       await settle(tester);
-      expect(find.text('قبل مغادرة الورد'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('khatma-visible-surah')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('khatma-page-1')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text('تنبيه'), findsOneWidget);
+      await tester.tap(find.text('العودة'));
+      await settle(tester);
       expect(reader, findsOneWidget);
       await tester.binding.handlePopRoute();
       await settle(tester);
-      expect(find.text('قبل مغادرة الورد'), findsOneWidget);
-      await tester.tap(find.text('تأكيد'));
+      await tester.tap(find.text('تأكيد الخروج'));
       await settle(tester);
       await tester.runAsync(c.refresh);
       expect(c.readPages(khatma), isEmpty);
-      await tester.ensureVisible(find.byTooltip('متابعة وردي'));
-      await tester.tap(find.byTooltip('متابعة وردي'));
+      await tester.tap(find.byKey(const ValueKey('khatma-plan-day-1')));
       await settle(tester);
-      await tester.tap(find.byKey(const ValueKey('khatma-reading-actions')));
+      final last = find.byKey(const ValueKey('khatma-verse-1:7'));
+      await tester.scrollUntilVisible(
+        last,
+        250,
+        scrollable: find
+            .descendant(of: reader, matching: find.byType(Scrollable))
+            .first,
+      );
       await settle(tester);
-      await tester.tap(find.text('تحديد آخر آية قرأتها'));
-      await settle(tester);
-      expect(find.text('قرأت حتى هذه الآية؟'), findsOneWidget);
-      await tester.tap(find.text('تأكيد'));
+      await tester.tap(last);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(last);
       await settle(tester);
       await tester.runAsync(c.refresh);
-      expect(c.lastRead(khatma), isNotNull);
+      expect(c.lastRead(khatma)?.key, '1:7');
       await capture(tester, 'khatma-reader-confirmed');
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text('تنبيه'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('khatma-plan-day-2')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('khatma-verse-1:7')), findsNothing);
+      final finishNext = find.byKey(const ValueKey('khatma-finish-next'));
+      await tester.scrollUntilVisible(
+        finishNext,
+        300,
+        scrollable: find
+            .descendant(of: reader, matching: find.byType(Scrollable))
+            .first,
+      );
+      await settle(tester);
+      await tester.tap(finishNext);
+      await settle(tester);
+      await tester.runAsync(c.refresh);
+      expect(c.lastRead(khatma)?.key, '2:5');
+      expect(find.byKey(const ValueKey('khatma-verse-2:6')), findsOneWidget);
+      await tester.runAsync(() => c.resetKhatma(khatma));
+      await settle(tester);
+      final staleVerse = find.byKey(const ValueKey('khatma-verse-2:6'));
+      await tester.tap(staleVerse);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(staleVerse);
+      await settle(tester);
+      await tester.runAsync(c.refresh);
+      expect(c.lastRead(c.khatmas.single), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -417,72 +512,121 @@ void main() {
     },
   );
   testWidgets(
-    'new khatma form, plan editing and statistics detail remain usable on enlarged phone',
+    'khatma goal, daily pages and reminder controls fit an enlarged phone and preserve progress',
     (tester) async {
       await pump(tester, ProgressSection.khatma);
-      await tester.tap(find.text('إنشاء ختمة جديدة'));
+      await tester.tap(find.byTooltip('الهدف'));
       await settle(tester);
-      await tester.enterText(
-        find.byType(TextFormField).first,
-        'ختمة عشرة أيام',
+      await tester.ensureVisible(find.byKey(const ValueKey('khatma-goal-10')));
+      await tester.tap(find.byKey(const ValueKey('khatma-goal-10')));
+      await settle(tester);
+      await capture(tester, 'khatma-goal');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('khatma-pages-plus')),
       );
-      await tester.ensureVisible(find.text('عشرة أيام'));
+      await tester.tap(find.byKey(const ValueKey('khatma-pages-plus')));
       await settle(tester);
-      await tester.tap(find.text('عشرة أيام'));
-      await settle(tester);
-      await capture(tester, 'khatma-create');
-      await tester.ensureVisible(find.text('حفظ الخطة'));
-      await settle(tester);
-      await tester.tap(find.text('حفظ الخطة'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('khatma-save-goal')),
+      );
+      await tester.tap(find.byKey(const ValueKey('khatma-save-goal')));
       await settle(tester);
       await tester.runAsync(c.refresh);
-      final created = c.khatmas
-          .where((k) => k.title == 'ختمة عشرة أيام')
-          .single;
-      expect(khatmaPlan(created).length, 10);
-      await tester.ensureVisible(find.text(created.title));
+      final edited = c.khatmas.single;
+      expect(edited.pagesPerDay, 61);
+      expect(edited.activeEpoch, khatma.activeEpoch);
+      expect(c.readPages(edited), isEmpty);
+      await capture(tester, 'khatma-portions');
+      await tester.tap(find.byTooltip('تذكير الختمة'));
       await settle(tester);
-      await tester.tap(find.text(created.title));
+      await tester.tap(find.byKey(const ValueKey('khatma-reminder-enabled')));
       await settle(tester);
-      await capture(tester, 'khatma-details');
-      final header = tester.getRect(
-        find.byKey(const ValueKey('progress-header')),
+      await capture(tester, 'khatma-reminder');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('khatma-reminder-day-2')),
       );
-      final back = tester.getRect(find.byTooltip('رجوع').last);
-      final edit = tester.getRect(find.byTooltip('تعديل الخطة'));
-      final reminder = tester.getRect(find.byTooltip('موعد التذكير'));
-      final summary = tester.getRect(
-        find.byKey(const ValueKey('khatma-progress-summary')),
+      await tester.tap(find.byKey(const ValueKey('khatma-reminder-day-2')));
+      await settle(tester);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('khatma-save-reminder')),
       );
-      final resume = tester.getRect(find.byTooltip('متابعة وردي'));
-      expect(edit.top, closeTo(back.top, .1));
-      expect(reminder.top, closeTo(back.top, .1));
-      expect(edit.left, greaterThanOrEqualTo(back.right));
-      expect(reminder.left, greaterThanOrEqualTo(edit.right));
-      expect(reminder.bottom, lessThanOrEqualTo(header.bottom));
-      expect(summary.top - header.bottom, closeTo(16, .1));
-      expect(resume.center.dx, lessThan(summary.center.dx));
-      expect(resume.bottom, lessThanOrEqualTo(summary.bottom));
-      await tester.ensureVisible(find.byTooltip('تعديل الخطة'));
-      await tester.tap(find.byTooltip('تعديل الخطة'));
-      await settle(tester);
-      await tester.enterText(find.byType(TextFormField).last, '١٥');
-      await tester.ensureVisible(find.text('حفظ الخطة'));
-      await settle(tester);
-      await tester.tap(find.text('حفظ الخطة'));
+      await tester.tap(find.byKey(const ValueKey('khatma-save-reminder')));
       await settle(tester);
       await tester.runAsync(c.refresh);
-      expect(
-        khatmaPlan(c.khatmas.where((k) => k.id == created.id).single).length,
-        15,
-      );
+      expect(c.khatmas.single.reminderMinutes, 1260);
+      expect(c.khatmas.single.reminderWeekdays, isNot(contains(2)));
+      expect(c.khatmas.single.pagesPerDay, 61);
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await settle(tester);
       await pump(tester, ProgressSection.statistics);
       await tester.tap(find.text('الأذكار'));
       await settle(tester);
       expect(find.text('تفاصيل الأذكار'), findsOneWidget);
-      expect(find.textContaining('أذكار الصباح: 0'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'khatma reminder opens the current unread portion without recording reading',
+    (tester) async {
+      await tester.runAsync(() async {
+        await c.saveKhatma(c.replanKhatma(khatma, c.day, pagesPerDay: 1));
+        await c.confirmRead(khatma.id, repo.byKey['1:7']!);
+      });
+      await pump(tester, ProgressSection.khatma, openCurrentPortion: true);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('khatma-reader')), findsOneWidget);
+      expect(find.byKey(const ValueKey('khatma-verse-2:1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('khatma-verse-1:1')), findsNothing);
+      await tester.runAsync(c.refresh);
+      expect(c.lastRead(c.khatmas.single)?.key, '1:7');
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'khatma downloads use the selected reciter and queue only selected surahs',
+    (tester) async {
+      await tester.runAsync(() => quran.audio.initialize());
+      await pump(tester, ProgressSection.khatma);
+      await tester.tap(find.byTooltip('إدارة التحميلات'));
+      await settle(tester);
+      expect(find.text('القارئ الحالي'), findsOneWidget);
+      expect(
+        find.text(quran.audio.selection(verse: true).name),
+        findsOneWidget,
+      );
+      expect(find.text('لم يتم تحديد أي سورة'), findsOneWidget);
+      final first = find.byType(Checkbox).first;
+      await tester.scrollUntilVisible(
+        first,
+        220,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(first);
+      await settle(tester);
+      await tester.scrollUntilVisible(
+        find.text('تحميل المحدد'),
+        -220,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('تحميل المحدد'));
+      await settle(tester);
+      expect(quran.audio.downloads.entries.length, 7);
+      expect(
+        quran.audio.downloads.entries.values.every(
+          (e) =>
+              e.track.surah == 1 &&
+              e.track.recitation == quran.audio.selectedVerse,
+        ),
+        isTrue,
+      );
+      await capture(tester, 'khatma-downloads');
+      await tester.ensureVisible(find.byTooltip('تغيير القارئ'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('تغيير القارئ'));
+      await settle(tester);
+      expect(find.text('اختيار القارئ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );

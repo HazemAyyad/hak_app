@@ -234,7 +234,8 @@ object HaqReminders {
         HaqOverlayService.current?.reload()
         restore(c)
     }
-    fun hasOverlay(p: JSONObject) = p.optString("type") == "overlay" && jobs(p).any { it.has("interval") }
+    fun smartOverlayJob(p: JSONObject) = if (p.optString("type") == "overlay") jobs(p).find { it.has("interval") } else null
+    fun hasOverlay(p: JSONObject) = smartOverlayJob(p) != null || jobs(p).any { it.optBoolean("overlay") && it.optString("route") == "khatma" }
     fun next(job: JSONObject, after: Long): Long? {
         if (job.has("at")) return job.getLong("at").takeIf { it > after }
         if (job.has("interval")) return after + job.getInt("interval").coerceIn(1, 300) * 60000L
@@ -274,7 +275,7 @@ object HaqReminders {
         channels(c)
         val p = plan(c)
         for (job in jobs(p)) {
-            if (job.has("interval") && hasOverlay(p) && HaqOverlayService.current != null) {
+            if (job.has("interval") && smartOverlayJob(p) != null && HaqOverlayService.current != null) {
                 c.getSystemService(AlarmManager::class.java).cancel(pending(c, job.getString("id")))
                 continue
             }
@@ -320,6 +321,9 @@ object HaqReminders {
             else if (mode == "vibration") builder.setVibrate(longArrayOf(0, 350, 150, 350))
         }
         c.getSystemService(NotificationManager::class.java).notify("$ROOT:${job.getString("id")}", 0, builder.build())
+        if (job.optBoolean("overlay") && job.optString("route") == "khatma" && Settings.canDrawOverlays(c)) {
+            HaqOverlayService.current?.showScheduled(job, body)
+        }
     }
     fun communityMessage(c: Context, scope: String, id: Int, sound: Boolean): Boolean {
         if (!allowed(c) || plan(c).optString("scope") != scope) return false
@@ -974,9 +978,10 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
             val p = HaqReminders.plan(this@HaqOverlayService)
             if (!HaqReminders.hasOverlay(p) || !Settings.canDrawOverlays(this@HaqOverlayService) || !HaqReminders.allowed(this@HaqOverlayService)) { stopSelf(); return }
             if (SystemClock.elapsedRealtime() >= nextAt) {
-                val job = HaqReminders.jobs(p).find { it.has("interval") } ?: return
-                showCard(HaqReminders.body(this@HaqOverlayService, job), p)
-                nextAt = SystemClock.elapsedRealtime() + job.getInt("interval").coerceIn(1, 300) * 60000L
+                HaqReminders.smartOverlayJob(p)?.let { job ->
+                    showCard(HaqReminders.body(this@HaqOverlayService, job), p)
+                    nextAt = SystemClock.elapsedRealtime() + job.getInt("interval").coerceIn(1, 300) * 60000L
+                }
             }
             handler.postDelayed(this, 1500)
         }
@@ -1006,10 +1011,16 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
     fun reload() {
         handler.removeCallbacksAndMessages(null); removeCard()
         val p = HaqReminders.plan(this)
-        val job = HaqReminders.jobs(p).find { it.has("interval") }
-        if (!HaqReminders.hasOverlay(p) || job == null) { stopSelf(); return }
-        nextAt = SystemClock.elapsedRealtime() + job.getInt("interval").coerceIn(1, 300) * 60000L
+        val job = HaqReminders.smartOverlayJob(p)
+        if (!HaqReminders.hasOverlay(p)) { stopSelf(); return }
+        nextAt = if (job == null) Long.MAX_VALUE else SystemClock.elapsedRealtime() + job.getInt("interval").coerceIn(1, 300) * 60000L
         handler.post(tick)
+    }
+    fun showScheduled(job: JSONObject, body: String) {
+        val p = HaqReminders.plan(this)
+        if (!Settings.canDrawOverlays(this) || !HaqReminders.allowed(this) ||
+            !HaqReminders.jobs(p).any { it.getString("id") == job.getString("id") && it.optBoolean("overlay") }) return
+        showCard(job.optString("title") + "\n" + body, p)
     }
     private fun removeCard() {
         handler.removeCallbacks(hideCard)

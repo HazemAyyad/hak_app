@@ -6,6 +6,14 @@ import java.util.TimeZone
 
 /** Runs the actual native calendar calculation on the JVM, without an app. */
 fun main() {
+    val khatmaOverlay = JSONObject().put("route", "khatma").put("overlay", true)
+    val khatmaPlan = JSONObject().put("type", "center").put("jobs", org.json.JSONArray().put(khatmaOverlay))
+    check(HaqReminders.hasOverlay(khatmaPlan))
+    check(HaqReminders.smartOverlayJob(khatmaPlan) == null)
+    check(!HaqReminders.hasOverlay(JSONObject().put("jobs", org.json.JSONArray().put(JSONObject(khatmaOverlay.toString()).put("overlay", false)))))
+    val mixedOverlay = JSONObject(khatmaPlan.toString()).put("jobs", org.json.JSONArray().put(khatmaOverlay).put(JSONObject().put("interval", 5)))
+    check(HaqReminders.smartOverlayJob(mixedOverlay) == null)
+    check(HaqReminders.smartOverlayJob(mixedOverlay.put("type", "overlay")) != null)
     var gain = .6f
     var pauses = 0
     var resumes = 0

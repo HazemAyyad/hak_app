@@ -120,7 +120,7 @@ enum AppFeature {
     'الختمة',
     Icons.bookmark_added_outlined,
     subtitle: 'متابعة ختمة القرآن الكريم',
-    image: 'open_quran',
+    image: 'khatma',
     ready: true,
   ),
   friday(
@@ -187,6 +187,8 @@ enum AppFeature {
   String get routeName => '/services/$name';
   String? get imageAsset => image == null
       ? null
+      : image == 'khatma'
+      ? 'assets/religious/khatma.svg'
       : image == 'sakinah'
       ? 'assets/navigation/sakinah.png'
       : 'assets/religious/$image.png';

@@ -28,13 +28,27 @@ List<KhatmaPortion> khatmaPlan(QuranKhatma value) {
   final start = civilDate(value.startDate);
   final days = civilDate(value.endDate).difference(start).inDays + 1;
   if (days > 3650) throw const FormatException('Plan exceeds ten years');
-  final total = value.lastPage - value.firstPage + 1;
+  final anchor = value.planAnchorPage ?? value.firstPage;
+  final total = value.lastPage - anchor + 1;
+  if (value.pagesPerDay case final pages?) {
+    // Athkari's current adaptive schedule folds a short remainder into its
+    // last portion, instead of adding an extra reading day.
+    final count = math.max(1, total ~/ pages);
+    return List.generate(
+      count,
+      (i) => KhatmaPortion(
+        progressDay(start.add(Duration(days: i))),
+        anchor + pages * i,
+        i == count - 1 ? value.lastPage : anchor + pages * (i + 1) - 1,
+      ),
+    );
+  }
   return List.generate(
     days,
     (i) => KhatmaPortion(
       progressDay(start.add(Duration(days: i))),
-      value.firstPage + total * i ~/ days,
-      value.firstPage + total * (i + 1) ~/ days - 1,
+      anchor + total * i ~/ days,
+      anchor + total * (i + 1) ~/ days - 1,
     ),
   );
 }
@@ -326,6 +340,45 @@ class ProgressController extends ChangeNotifier {
 
   double fraction(QuranKhatma k) =>
       readPages(k).length / (k.lastPage - k.firstPage + 1);
+
+  /// Continuous progress includes confirmed verses on an unfinished page.
+  double readingFraction(QuranKhatma k) {
+    final read = lastRead(k);
+    if (read == null) return 0;
+    final first = verseIndex(firstVerse(k));
+    final total = verseIndex(lastVerse(k)) - first + 1;
+    return ((verseIndex(read) - first + 1) / total).clamp(0.0, 1.0);
+  }
+
+  /// Rebuild only the remaining reading schedule, retaining the current cycle.
+  QuranKhatma replanKhatma(
+    QuranKhatma k,
+    String startDate, {
+    int? days,
+    int? pagesPerDay,
+  }) {
+    final start = civilDate(startDate);
+    if ((days == null) == (pagesPerDay == null) ||
+        days != null && (days < 1 || days > 3650) ||
+        pagesPerDay != null && (pagesPerDay < 1 || pagesPerDay > 604)) {
+      throw const FormatException('Choose a duration or daily page count');
+    }
+    final done = readPages(k);
+    var anchor = k.firstPage;
+    while (anchor < k.lastPage && done.contains(anchor)) {
+      anchor++;
+    }
+    final count =
+        days ?? math.max(1, (k.lastPage - anchor + 1) ~/ pagesPerDay!);
+    return k.copyWith(
+      startDate: startDate,
+      endDate: progressDay(start.add(Duration(days: count - 1))),
+      planAnchorPage: anchor,
+      pagesPerDay: pagesPerDay,
+      clearPagesPerDay: pagesPerDay == null,
+    );
+  }
+
   Future<void> saveKhatma(QuranKhatma value) => _enqueue(() async {
     khatmaPlan(value); // Validate before writing, including plan duration.
     await activity.store.save(scope, value);
@@ -378,18 +431,25 @@ class ProgressController extends ChangeNotifier {
     await _publish();
   });
   Future<void> resetKhatma(QuranKhatma k) => saveKhatma(
-    QuranKhatma(
-      id: k.id,
-      title: k.title,
+    k.copyWith(
       startDate: day,
       endDate: progressDay(
-        civilDate(day).add(Duration(days: khatmaPlan(k).length - 1)),
+        civilDate(day).add(
+          Duration(
+            days:
+                (k.pagesPerDay == null
+                    ? khatmaPlan(k).length
+                    : math.max(
+                        1,
+                        (k.lastPage - k.firstPage + 1) ~/ k.pagesPerDay!,
+                      )) -
+                1,
+          ),
+        ),
       ),
-      firstPage: k.firstPage,
-      lastPage: k.lastPage,
       epoch: operationId(),
       archived: false,
-      reminderMinutes: k.reminderMinutes,
+      clearPlanAnchor: true,
     ),
   );
 
