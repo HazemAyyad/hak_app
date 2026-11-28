@@ -246,6 +246,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final scenario in [
+    (
+      label: 'RTL horizontal',
+      text: TextDirection.rtl,
+      direction: QuranPageDirection.horizontal,
+      travel: const Offset(390, 0),
+    ),
+    (
+      label: 'LTR horizontal',
+      text: TextDirection.ltr,
+      direction: QuranPageDirection.horizontal,
+      travel: const Offset(-390, 0),
+    ),
+    (
+      label: 'RTL vertical',
+      text: TextDirection.rtl,
+      direction: QuranPageDirection.vertical,
+      travel: const Offset(0, -730),
+    ),
+    (
+      label: 'LTR vertical',
+      text: TextDirection.ltr,
+      direction: QuranPageDirection.vertical,
+      travel: const Offset(0, -730),
+    ),
+  ]) {
+    testWidgets(
+      'a fast release near the page edge never overshoots and recoils: ${scenario.label}',
+      (tester) async {
+        final controller = await showPager(
+          tester,
+          textDirection: scenario.text,
+          direction: scenario.direction,
+        );
+        await tester.fling(pager, scenario.travel, 7000);
+        await tester.pump();
+        var previous = controller.page!;
+        for (var frame = 0; frame < 40; frame++) {
+          await tester.pump(const Duration(milliseconds: 8));
+          final current = controller.page!;
+          expect(current, lessThanOrEqualTo(3.0001));
+          expect(current, greaterThanOrEqualTo(previous - .0001));
+          previous = current;
+        }
+        expect(controller.page, closeTo(3, .001));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('a deliberate short drag completes after a paused release', (
     tester,
   ) async {

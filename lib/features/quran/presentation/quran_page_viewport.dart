@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -159,6 +161,32 @@ class _QuranPageViewportState extends State<QuranPageViewport> {
     speed = speed.abs() < physics.minFlingVelocity
         ? 0
         : speed.clamp(-physics.maxFlingVelocity, physics.maxFlingVelocity);
+    // Critical damping alone does not prevent overshoot when a fast finger
+    // releases close to the destination. Bound the incoming spring velocity
+    // by the remaining distance so it never passes the sheet and recoils.
+    if (speed != 0 && !position.outOfRange) {
+      final reversed =
+          position.axisDirection == AxisDirection.left ||
+          position.axisDirection == AxisDirection.up;
+      final logicalSpeed = reversed ? speed : -speed;
+      final page = widget.pageController.page!;
+      final tolerance = physics.toleranceFor(position);
+      final target =
+          (page +
+                  (logicalSpeed > tolerance.velocity
+                      ? .5
+                      : logicalSpeed < -tolerance.velocity
+                      ? -.5
+                      : 0))
+              .roundToDouble();
+      final remaining = (target - page) * position.viewportDimension;
+      if (remaining * logicalSpeed > 0) {
+        final spring = physics.spring;
+        final limit =
+            remaining.abs() * math.sqrt(spring.stiffness / spring.mass);
+        speed = speed.clamp(-limit, limit);
+      }
+    }
     activeDrag.end(
       DragEndDetails(
         velocity: Velocity(
