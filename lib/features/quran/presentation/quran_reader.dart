@@ -1601,7 +1601,7 @@ class QuranReadingSettings extends StatelessWidget {
                     color: qAccent(context),
                   ),
                   title: Text(
-                    context.quranLabel('الحساب والمزامنة'),
+                    context.tr('account.simple.title', fallback: 'حسابي'),
                     style: qText(context, size: 16, weight: FontWeight.w700),
                   ),
                   subtitle: Text(

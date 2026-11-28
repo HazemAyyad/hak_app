@@ -31,7 +31,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
       email = TextEditingController(),
       password = TextEditingController();
   bool register = false, mergeGuest = true, obscure = true;
-  bool googleBusy = false;
+  bool googleBusy = false, emailExpanded = false;
   String? googleError;
   @override
   void initState() {
@@ -59,19 +59,21 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
       final credential = await HaqFacebookAccount.credential(
         widget.controller.account.dio,
       );
-      if (credential != null && mounted)
+      if (credential != null && mounted) {
         await widget.controller.account.facebook(
           credential.token,
           nonce: credential.nonce,
           username: value,
           mergeGuest: mergeGuest,
         );
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => googleError =
               'تعذّر فتح Facebook. تحقق من إعدادات الدخول وحاول مجددًا.',
         );
+      }
     } finally {
       if (mounted) setState(() => googleBusy = false);
     }
@@ -225,12 +227,20 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
       final unifiedLogin =
           appSession != null && !creating && !account.sessionExpired;
       final busy = account.busy || appSession?.busy == true;
+      final socialAvailable =
+          (HaqGoogleAccount.configured && account.googleAvailable) ||
+          (HaqFacebookAccount.configured && account.facebookAvailable);
+      final showEmail =
+          emailExpanded || !socialAvailable || account.sessionExpired;
       return ListView(
         padding: const EdgeInsets.only(bottom: 100),
         children: [
           SettingsHeader(
-            title: context.accountLabel('الحساب والمزامنة'),
-            subtitle: context.accountLabel('حسابك ومحفوظاتك ونسخك الاحتياطية'),
+            title: context.tr('account.simple.title', fallback: 'حسابي'),
+            subtitle: context.tr(
+              'account.simple.subtitle',
+              fallback: 'محفوظاتك وتقدمك معك',
+            ),
             icon: Icons.account_circle_outlined,
           ),
           Padding(
@@ -253,48 +263,86 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                           style: qText(context, size: 13),
                         ),
                         const SizedBox(height: 16),
-                        Text(
-                          account.syncing
-                              ? context.accountLabel(
-                                  'جارٍ مزامنة بيانات القرآن…',
-                                )
-                              : accountPendingChanges(
-                                  context,
-                                  account.ledger.pending.length,
-                                ),
-                          style: qText(context),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              account.syncing
+                                  ? Icons.sync
+                                  : Icons.account_circle_outlined,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                account.syncing
+                                    ? context.tr(
+                                        'account.simple.saving',
+                                        fallback: 'جارٍ حفظ تغييراتك…',
+                                      )
+                                    : account.ledger.pending.isNotEmpty
+                                    ? context.tr(
+                                        'account.simple.waiting',
+                                        fallback: 'تغييرات بانتظار الحفظ',
+                                      )
+                                    : context.tr(
+                                        'account.simple.connected',
+                                        fallback: 'متصل بحسابك',
+                                      ),
+                                style: qText(context, size: 13),
+                              ),
+                            ),
+                          ],
                         ),
-                        if (account.lastSync != null)
-                          Text(
-                            accountLastSync(context, account.lastSync!),
-                            style: qText(context, size: 12),
-                          ),
-                        if (account.profile!['username'] != null)
-                          Text(
-                            '@${account.profile!['username']}',
-                            textAlign: TextAlign.center,
+                        ExpansionTile(
+                          key: const ValueKey('account-save-details'),
+                          title: Text(
+                            context.tr(
+                              'account.simple.saveDetails',
+                              fallback: 'تفاصيل حفظ القرآن',
+                            ),
                             style: qText(context, size: 13),
                           ),
-                        const SizedBox(height: 12),
-                        QPrimaryButton(
-                          label: context.accountLabel('مزامنة الآن'),
-                          icon: Icons.sync,
-                          onTap: account.syncing || account.busy
-                              ? null
-                              : account.sync,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          context.accountLabel(
-                            'لكل حساب محفوظاته الخاصة. عند تعارض تعديلين يُعتمد الإصدار الأحدث الموجود على الحساب، وتبقى عمليات الحذف محفوظة.',
-                          ),
-                          style: qText(context, size: 12),
+                          children: [
+                            Text(
+                              accountPendingChanges(
+                                context,
+                                account.ledger.pending.length,
+                              ),
+                              style: qText(context, size: 12),
+                            ),
+                            if (account.lastSync != null)
+                              Text(
+                                accountLastSync(context, account.lastSync!),
+                                style: qText(context, size: 12),
+                              ),
+                            if (account.profile!['username'] != null)
+                              Text(
+                                '@${account.profile!['username']}',
+                                textDirection: TextDirection.ltr,
+                                style: qText(context, size: 12),
+                              ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: account.syncing || account.busy
+                                  ? null
+                                  : account.sync,
+                              icon: const Icon(Icons.sync),
+                              label: Text(
+                                context.tr(
+                                  'account.simple.saveNow',
+                                  fallback: 'حفظ الآن',
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         TextButton(
                           onPressed: account.busy ? null : account.logout,
                           child: Text(
-                            context.accountLabel(
-                              'تسجيل الخروج والعودة لبيانات الضيف',
+                            context.tr(
+                              'account.simple.logout',
+                              fallback: 'تسجيل الخروج',
                             ),
                           ),
                         ),
@@ -332,131 +380,26 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                               ),
                               style: qText(context, size: 13),
                             ),
-                          if (creating)
-                            TextFormField(
-                              controller: name,
-                              decoration: InputDecoration(
-                                labelText: context.accountLabel('الاسم'),
-                              ),
-                              maxLength: 100,
-                              validator: (v) => v!.trim().isEmpty
-                                  ? context.accountLabel('أدخل الاسم')
-                                  : null,
+                          Text(
+                            context.tr(
+                              'account.simple.loginHelp',
+                              fallback: 'احفظ مفضلتك وتقدمك، وتابع من أي جهاز.',
                             ),
-                          TextFormField(
-                            controller: email,
-                            textDirection: TextDirection.ltr,
-                            keyboardType: TextInputType.emailAddress,
-                            autofillHints: const [AutofillHints.email],
-                            decoration: InputDecoration(
-                              labelText: context.accountLabel(
-                                'البريد الإلكتروني',
-                              ),
-                            ),
-                            validator: (v) =>
-                                RegExp(
-                                  r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                                ).hasMatch(v!.trim())
-                                ? null
-                                : context.accountLabel('أدخل بريدًا صحيحًا'),
+                            textAlign: TextAlign.center,
+                            style: qText(context, size: 13),
                           ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: password,
-                            obscureText: obscure,
-                            textDirection: TextDirection.ltr,
-                            autofillHints: [
-                              creating
-                                  ? AutofillHints.newPassword
-                                  : AutofillHints.password,
-                            ],
-                            decoration: InputDecoration(
-                              labelText: context.accountLabel('كلمة المرور'),
-                              suffixIcon: IconButton(
-                                onPressed: () =>
-                                    setState(() => obscure = !obscure),
-                                icon: Icon(
-                                  obscure
-                                      ? Icons.visibility_off
-                                      : Icons.visibility,
-                                ),
-                              ),
-                            ),
-                            validator: (v) => v!.length < (creating ? 10 : 1)
-                                ? (creating
-                                      ? context.accountLabel(
-                                          'استخدم 10 أحرف على الأقل',
-                                        )
-                                      : context.accountLabel(
-                                          'أدخل كلمة المرور',
-                                        ))
-                                : null,
-                          ),
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            value: mergeGuest,
-                            onChanged: busy
-                                ? null
-                                : (v) => setState(() => mergeGuest = v!),
-                            title: Text(
-                              context.accountLabel(
-                                'دمج محفوظات الضيف مع هذا الحساب',
-                              ),
-                              style: qText(context, size: 13),
-                            ),
-                            subtitle: Text(
-                              context.accountLabel(
-                                'تُضاف المحفوظات غير الموجودة، وتُحترم العناصر المحذوفة وإعدادات الحساب السابقة.',
-                              ),
-                              style: qText(context, size: 11),
-                            ),
-                          ),
-                          QPrimaryButton(
-                            label: busy
-                                ? context.accountLabel('جارٍ الاتصال…')
-                                : creating
-                                ? context.accountLabel('إنشاء الحساب')
-                                : context.accountLabel('تسجيل الدخول'),
-                            icon: Icons.login,
-                            onTap: busy
-                                ? null
-                                : () async {
-                                    if (!form.currentState!.validate()) return;
-                                    if (unifiedLogin) {
-                                      final ok = await appSession.login(
-                                        email.text,
-                                        password.text,
-                                        mergeGuest: mergeGuest,
-                                      );
-                                      if (mounted && ok) password.clear();
-                                    } else {
-                                      await account.authenticate(
-                                        register: creating,
-                                        name: name.text,
-                                        email: email.text,
-                                        password: password.text,
-                                        mergeGuest: mergeGuest,
-                                      );
-                                    }
-                                  },
-                          ),
-                          TextButton(
-                            onPressed: busy || account.sessionExpired
-                                ? null
-                                : () => setState(() => register = !register),
-                            child: Text(
-                              register
-                                  ? context.accountLabel(
-                                      'لديك حساب؟ تسجيل الدخول',
-                                    )
-                                  : context.accountLabel('إنشاء حساب جديد'),
-                            ),
-                          ),
-                          if (account.recoveryAvailable)
-                            TextButton(
-                              onPressed: busy ? null : _recover,
-                              child: Text(
-                                context.accountLabel('نسيت كلمة المرور؟'),
+                          const SizedBox(height: 14),
+                          if (HaqGoogleAccount.configured &&
+                              account.googleAvailable)
+                            OutlinedButton.icon(
+                              onPressed: busy || googleBusy ? null : _google,
+                              icon: const Icon(Icons.account_circle_outlined),
+                              label: Text(
+                                googleBusy
+                                    ? context.accountLabel('جارٍ فتح Google…')
+                                    : context.accountLabel(
+                                        'المتابعة باستخدام Google',
+                                      ),
                               ),
                             ),
                           if (HaqFacebookAccount.configured &&
@@ -471,19 +414,155 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                                 ),
                               ),
                             ),
-                          if (HaqGoogleAccount.configured &&
-                              account.googleAvailable)
-                            OutlinedButton.icon(
-                              onPressed: busy || googleBusy ? null : _google,
-                              icon: const Icon(Icons.account_circle_outlined),
+                          if (socialAvailable && !account.sessionExpired)
+                            TextButton.icon(
+                              key: const ValueKey('account-email-toggle'),
+                              onPressed: busy || googleBusy
+                                  ? null
+                                  : () => setState(
+                                      () => emailExpanded = !emailExpanded,
+                                    ),
+                              icon: const Icon(Icons.email_outlined),
                               label: Text(
-                                googleBusy
-                                    ? context.accountLabel('جارٍ فتح Google…')
-                                    : context.accountLabel(
-                                        'المتابعة باستخدام Google',
-                                      ),
+                                context.tr(
+                                  emailExpanded
+                                      ? 'account.simple.hideEmail'
+                                      : 'account.simple.useEmail',
+                                  fallback: emailExpanded
+                                      ? 'إغلاق الدخول بالبريد'
+                                      : 'الدخول بالبريد الإلكتروني',
+                                ),
                               ),
                             ),
+                          if (showEmail) ...[
+                            if (creating)
+                              TextFormField(
+                                controller: name,
+                                decoration: InputDecoration(
+                                  labelText: context.accountLabel('الاسم'),
+                                ),
+                                maxLength: 100,
+                                validator: (v) => v!.trim().isEmpty
+                                    ? context.accountLabel('أدخل الاسم')
+                                    : null,
+                              ),
+                            TextFormField(
+                              controller: email,
+                              textDirection: TextDirection.ltr,
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.email],
+                              decoration: InputDecoration(
+                                labelText: context.accountLabel(
+                                  'البريد الإلكتروني',
+                                ),
+                              ),
+                              validator: (v) =>
+                                  RegExp(
+                                    r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                                  ).hasMatch(v!.trim())
+                                  ? null
+                                  : context.accountLabel('أدخل بريدًا صحيحًا'),
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: password,
+                              obscureText: obscure,
+                              textDirection: TextDirection.ltr,
+                              autofillHints: [
+                                creating
+                                    ? AutofillHints.newPassword
+                                    : AutofillHints.password,
+                              ],
+                              decoration: InputDecoration(
+                                labelText: context.tr(
+                                  'account.simple.password',
+                                  fallback: 'كلمة مرور حق',
+                                ),
+                                suffixIcon: IconButton(
+                                  onPressed: () =>
+                                      setState(() => obscure = !obscure),
+                                  icon: Icon(
+                                    obscure
+                                        ? Icons.visibility_off
+                                        : Icons.visibility,
+                                  ),
+                                ),
+                              ),
+                              validator: (v) => v!.length < (creating ? 10 : 1)
+                                  ? (creating
+                                        ? context.accountLabel(
+                                            'استخدم 10 أحرف على الأقل',
+                                          )
+                                        : context.accountLabel(
+                                            'أدخل كلمة المرور',
+                                          ))
+                                  : null,
+                            ),
+                            QPrimaryButton(
+                              label: busy
+                                  ? context.accountLabel('جارٍ الاتصال…')
+                                  : creating
+                                  ? context.accountLabel('إنشاء الحساب')
+                                  : context.accountLabel('تسجيل الدخول'),
+                              icon: Icons.login,
+                              onTap: busy
+                                  ? null
+                                  : () async {
+                                      if (!form.currentState!.validate()) {
+                                        return;
+                                      }
+                                      if (unifiedLogin) {
+                                        final ok = await appSession.login(
+                                          email.text,
+                                          password.text,
+                                          mergeGuest: mergeGuest,
+                                        );
+                                        if (mounted && ok) password.clear();
+                                      } else {
+                                        await account.authenticate(
+                                          register: creating,
+                                          name: name.text,
+                                          email: email.text,
+                                          password: password.text,
+                                          mergeGuest: mergeGuest,
+                                        );
+                                      }
+                                    },
+                            ),
+                            TextButton(
+                              onPressed: busy || account.sessionExpired
+                                  ? null
+                                  : () => setState(() => register = !register),
+                              child: Text(
+                                register
+                                    ? context.accountLabel(
+                                        'لديك حساب؟ تسجيل الدخول',
+                                      )
+                                    : context.accountLabel('إنشاء حساب جديد'),
+                              ),
+                            ),
+                            if (account.recoveryAvailable)
+                              TextButton(
+                                onPressed: busy ? null : _recover,
+                                child: Text(
+                                  context.accountLabel('نسيت كلمة المرور؟'),
+                                ),
+                              ),
+                          ],
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            value: mergeGuest,
+                            onChanged: busy
+                                ? null
+                                : (v) => setState(() => mergeGuest = v!),
+                            title: Text(
+                              context.tr(
+                                'account.simple.addLocal',
+                                fallback: 'أضف محفوظات هذا الجهاز إلى حسابي',
+                              ),
+                              style: qText(context, size: 13),
+                            ),
+                          ),
                           if (account.sessionExpired)
                             TextButton(
                               onPressed: account.busy ? null : account.logout,
@@ -494,8 +573,9 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                               ),
                             ),
                           Text(
-                            context.accountLabel(
-                              'يمكنك قراءة القرآن وحفظ تقدمك كضيف دون إنشاء حساب.',
+                            context.tr(
+                              'account.simple.guest',
+                              fallback: 'يمكنك استخدام حق دون إنشاء حساب.',
                             ),
                             textAlign: TextAlign.center,
                             style: qText(context, size: 12),

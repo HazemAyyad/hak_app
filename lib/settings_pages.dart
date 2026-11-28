@@ -125,7 +125,7 @@ class SettingsPage extends StatelessWidget {
 }
 
 enum SettingKind {
-  account('الحساب والمزامنة', 'احتفظ بتقدمك وإعداداتك', Icons.person_outline),
+  account('حسابي', 'احتفظ بتقدمك وإعداداتك', Icons.person_outline),
   appearance(
     'المظهر وإعدادات العرض',
     'خصص الألوان ونوع الخط وحجمه',

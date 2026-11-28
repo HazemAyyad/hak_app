@@ -858,9 +858,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('الإعدادات'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('الحساب والمزامنة'));
+      await tester.tap(find.text('حسابي'));
       await tester.pumpAndSettle();
-      expect(find.text('الحساب والمزامنة'), findsOneWidget);
+      expect(find.text('حسابي'), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

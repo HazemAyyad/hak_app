@@ -1,0 +1,9 @@
+# Account and sign-in review — 28 November 2026
+
+- The shared account page and its entry points now use “My account”. Google and Facebook are the first sign-in choices; email fields open on request, and remain immediately visible if social providers are unavailable or the session needs renewal.
+- Email registration, field validation, password visibility, recovery capability gating, session ownership and the local-data merge choice retain their behavior. The password label explicitly refers to the Haq password.
+- The signed-in page leads with the photo, name, email and connection status. Quran saving details, additional account options and backup tools are collapsed. Saving status does not imply that every section has finished syncing.
+- Backup activity storage is opened when its disclosure is expanded. Association pending requests are shown only for accounts with association access.
+- All new labels have Arabic, English and Turkish translations. The existing colors and typography are retained.
+- Real Google and Facebook sign-in and synchronization succeeded on the connected Redmi before this presentation update. Google profile photo upload and deletion also succeeded using the public Haq logo. The separate test accounts were not merged with the original manager account.
+- Focused tests cover email registration/login through the disclosure, preserving the local-data choice, social dialog dismissal, account isolation, and navigation from settings. Current device acceptance evidence and the final APK manifest are in the dated F-drive QA artifacts.

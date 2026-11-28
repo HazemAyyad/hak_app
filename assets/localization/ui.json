@@ -16658,5 +16658,90 @@
     "ar": "الأحاديث",
     "en": "Hadith",
     "tr": "Hadis"
+  },
+  "account.simple.title": {
+    "ar": "حسابي",
+    "en": "My account",
+    "tr": "Hesabım"
+  },
+  "account.simple.subtitle": {
+    "ar": "محفوظاتك وتقدمك معك",
+    "en": "Keep your saved items and progress",
+    "tr": "Kaydettikleriniz ve ilerlemeniz yanınızda"
+  },
+  "account.simple.saving": {
+    "ar": "جارٍ حفظ تغييراتك…",
+    "en": "Saving your changes…",
+    "tr": "Değişiklikleriniz kaydediliyor…"
+  },
+  "account.simple.waiting": {
+    "ar": "تغييرات بانتظار الحفظ",
+    "en": "Changes waiting to be saved",
+    "tr": "Kaydedilmeyi bekleyen değişiklikler"
+  },
+  "account.simple.connected": {
+    "ar": "متصل بحسابك",
+    "en": "Signed in",
+    "tr": "Oturum açık"
+  },
+  "account.simple.saveDetails": {
+    "ar": "تفاصيل حفظ القرآن",
+    "en": "Quran saving details",
+    "tr": "Kur’an kayıt ayrıntıları"
+  },
+  "account.simple.saveNow": {
+    "ar": "حفظ الآن",
+    "en": "Save now",
+    "tr": "Şimdi kaydet"
+  },
+  "account.simple.logout": {
+    "ar": "تسجيل الخروج",
+    "en": "Sign out",
+    "tr": "Çıkış yap"
+  },
+  "account.simple.loginHelp": {
+    "ar": "احفظ مفضلتك وتقدمك، وتابع من أي جهاز.",
+    "en": "Save your favorites and progress, and continue on any device.",
+    "tr": "Favorilerinizi ve ilerlemenizi kaydedin, herhangi bir cihazda devam edin."
+  },
+  "account.simple.useEmail": {
+    "ar": "الدخول بالبريد الإلكتروني",
+    "en": "Sign in with email",
+    "tr": "E-posta ile giriş yap"
+  },
+  "account.simple.hideEmail": {
+    "ar": "إغلاق الدخول بالبريد",
+    "en": "Hide email sign-in",
+    "tr": "E-posta girişini kapat"
+  },
+  "account.simple.addLocal": {
+    "ar": "أضف محفوظات هذا الجهاز إلى حسابي",
+    "en": "Add saved items from this device to my account",
+    "tr": "Bu cihazda kaydedilenleri hesabıma ekle"
+  },
+  "account.simple.guest": {
+    "ar": "يمكنك استخدام حق دون إنشاء حساب.",
+    "en": "You can use Haq without creating an account.",
+    "tr": "Haq’ı hesap oluşturmadan kullanabilirsiniz."
+  },
+  "account.simple.tools": {
+    "ar": "إعدادات الحساب والحفظ",
+    "en": "Account and saving settings",
+    "tr": "Hesap ve kayıt ayarları"
+  },
+  "account.simple.help": {
+    "ar": "المساعدة وخيارات إضافية",
+    "en": "Help and more options",
+    "tr": "Yardım ve ek seçenekler"
+  },
+  "settings.label.simpleAccount": {
+    "ar": "حسابي",
+    "en": "My account",
+    "tr": "Hesabım"
+  },
+  "account.simple.password": {
+    "ar": "كلمة مرور حق",
+    "en": "Haq password",
+    "tr": "Haq parolası"
   }
 }

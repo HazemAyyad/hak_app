@@ -198,9 +198,9 @@ void main() {
     await tester.tap(find.byTooltip('الإعدادات'));
     await tester.pumpAndSettle();
     expect(find.text('إعدادات التطبيق'), findsOneWidget);
-    expect(find.text('الحساب والمزامنة'), findsOneWidget);
+    expect(find.text('حسابي'), findsOneWidget);
 
-    await tester.tap(find.text('الحساب والمزامنة'));
+    await tester.tap(find.text('حسابي'));
     await tester.pumpAndSettle();
     expect(find.text('تسجيل الدخول'), findsAtLeastNWidgets(1));
   });
