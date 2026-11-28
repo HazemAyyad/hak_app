@@ -81,8 +81,8 @@ class _HeroHeader extends StatelessWidget {
         ),
         Container(
           height:
-              238 + top + (MediaQuery.textScalerOf(context).scale(1) - 1) * 80,
-          padding: EdgeInsets.fromLTRB(22, top + 22, 22, 20),
+              198 + top + (MediaQuery.textScalerOf(context).scale(1) - 1) * 80,
+          padding: EdgeInsets.fromLTRB(20, top + 14, 20, 12),
           child: Stack(
             children: [
               Row(
@@ -126,7 +126,7 @@ class _HeroHeader extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 4),
                   child: SizedBox.square(
                     dimension: math.min(
-                      100,
+                      82,
                       MediaQuery.sizeOf(context).width - 244,
                     ),
                     child: Image.asset(
@@ -150,13 +150,13 @@ class _HeroHeader extends StatelessWidget {
                     children: [
                       Text(
                         context.homeLabel('مرحبًا بك'),
-                        style: _homeText(context, 13),
+                        style: _homeText(context, 12),
                       ),
                       Text(
                         name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _homeText(context, 21, weight: FontWeight.w800),
+                        style: _homeText(context, 19, weight: FontWeight.w800),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -258,7 +258,7 @@ class PrayerCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(24),
       child: _Surface(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(10),
         child: Column(
           children: [
             HomePrayerCompass(
@@ -387,9 +387,9 @@ class PrayerCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.all(5),
+              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
                 color: palette.dark
                     ? const Color(0xFF142F3B)
@@ -415,7 +415,7 @@ class PrayerCard extends StatelessWidget {
                             ),
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: const EdgeInsets.symmetric(vertical: 5),
                         decoration: selected
                             ? BoxDecoration(
                                 gradient: LinearGradient(
@@ -437,7 +437,7 @@ class PrayerCard extends StatelessWidget {
                           children: [
                             HomePrayerIcon(
                               prayer: prayer.$3,
-                              size: 23,
+                              size: 20,
                               color:
                                   palette.accent != null &&
                                       !palette.accent!.original
@@ -448,18 +448,18 @@ class PrayerCard extends StatelessWidget {
                                   ? color
                                   : _homeGold,
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             Text(
                               context.prayerLabel(prayer.$1),
-                              style: _homeText(context, 11, color: color),
+                              style: _homeText(context, 10, color: color),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 1),
                             Text(
                               prayer.$2,
                               textDirection: TextDirection.ltr,
                               style: _homeText(
                                 context,
-                                11,
+                                10.5,
                                 weight: FontWeight.w700,
                                 color: color,
                               ),
@@ -522,11 +522,11 @@ class QuickServices extends StatelessWidget {
         shrinkWrap: true,
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 4,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
           mainAxisExtent: math.max(
-            (constraints.maxWidth - 30) / 4 * scale,
-            translated ? 32 + 7 + 29 * scale + 6 : 0,
+            (constraints.maxWidth - 24) / 4 * .82 * scale,
+            28 + 4 + (translated ? 26 : 16) * scale + 8,
           ),
         ),
         itemCount: items.length,
@@ -584,9 +584,9 @@ class QuickServices extends StatelessWidget {
                     kind: items[index].$3,
                     fallback: items[index].$2,
                     color: color,
-                    size: 32,
+                    size: 28,
                   ),
-                  const SizedBox(height: 7),
+                  const SizedBox(height: 4),
                   Text(
                     index == 7
                         ? AppFeature.sakinah.localizedTitle(context)

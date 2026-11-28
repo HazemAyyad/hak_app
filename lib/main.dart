@@ -1349,7 +1349,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
       ),
       SliverPadding(
-        padding: EdgeInsets.fromLTRB(16, 14, 16, 116),
+        padding: EdgeInsets.fromLTRB(16, 10, 16, 116),
         sliver: SliverList(
           delegate: SliverChildListDelegate.fixed([
             PrayerCard(
@@ -1359,7 +1359,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               active: _section == AppSection.home,
               onQiblaTap: () => _selectSection(AppSection.qibla),
             ),
-            SizedBox(height: 14),
+            SizedBox(height: 10),
             QuickServices(
               onHadithTap: () => _openFeature(AppFeature.hadith),
               onAdhkarTap: () => _selectSection(AppSection.adhkar),
@@ -1370,7 +1370,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               onQuranTap: () => _openQuran(),
               onMoreTap: () => _selectSection(AppSection.more),
             ),
-            SizedBox(height: 18),
+            SizedBox(height: 12),
             DhikrCard(onTap: _openDailyAdhkar),
             SizedBox(height: 14),
             ReadingCard(

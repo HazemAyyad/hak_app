@@ -162,7 +162,7 @@ class QuranHeader extends StatelessWidget {
 
   Widget _homeHeader(BuildContext context) => SizedBox(
     height:
-        182 + (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 1) * 70,
+        142 + (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 1) * 70,
     child: Stack(
       fit: StackFit.expand,
       children: [
@@ -200,7 +200,7 @@ class QuranHeader extends StatelessWidget {
         Positioned(
           left: 30,
           right: 30,
-          top: 32,
+          top: 24,
           child: Column(
             children: [
               Text(
@@ -210,7 +210,7 @@ class QuranHeader extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: qText(
                   context,
-                  size: 24,
+                  size: 22,
                   weight: FontWeight.w800,
                   color: qNavy,
                 ),
@@ -618,16 +618,22 @@ class QPrimaryButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.icon = Icons.chevron_left,
+    this.compact = false,
   });
   final String label;
   final VoidCallback? onTap;
   final IconData icon;
+  final bool compact;
   @override
   Widget build(BuildContext context) => FilledButton.icon(
     style: FilledButton.styleFrom(
       backgroundColor: qAccentFill(context),
       foregroundColor: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 12 : 18,
+        vertical: compact ? 8 : 11,
+      ),
+      minimumSize: compact ? const Size(0, 44) : null,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
     ),
     onPressed: onTap,

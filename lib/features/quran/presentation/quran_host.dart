@@ -324,7 +324,7 @@ class QuranHomePage extends StatelessWidget {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 Row(
@@ -362,8 +362,9 @@ class QuranHomePage extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 QCard(
+                  padding: const EdgeInsets.all(12),
                   child: Row(
                     children: [
                       Expanded(
@@ -374,11 +375,11 @@ class QuranHomePage extends StatelessWidget {
                               context.quranLabel('آخر قراءة'),
                               style: qText(
                                 context,
-                                size: 20,
+                                size: 17,
                                 weight: FontWeight.w800,
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 5),
                             Text(
                               verse == null
                                   ? context.quranLabel('ابدأ رحلتك مع القرآن')
@@ -387,7 +388,7 @@ class QuranHomePage extends StatelessWidget {
                                         .localizedTitle(context),
                               style: qText(
                                 context,
-                                size: 17,
+                                size: 15,
                                 weight: FontWeight.w800,
                               ),
                             ),
@@ -415,7 +416,7 @@ class QuranHomePage extends StatelessWidget {
                                 color: AppPalette.of(context).muted,
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 6),
                             if (verse != null)
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
@@ -423,19 +424,20 @@ class QuranHomePage extends StatelessWidget {
                                   value:
                                       verse.ayah /
                                       repo.surah(verse.surah).ayahCount,
-                                  minHeight: 5,
+                                  minHeight: 4,
                                   color: qAccent(context),
                                   backgroundColor: AppPalette.of(
                                     context,
                                   ).border,
                                 ),
                               ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 6),
                             QPrimaryButton(
                               label: verse == null
                                   ? context.quranLabel('بدء القراءة')
                                   : context.quranLabel('متابعة القراءة'),
                               onTap: onResume,
+                              compact: true,
                             ),
                           ],
                         ),
@@ -443,23 +445,23 @@ class QuranHomePage extends StatelessWidget {
                       const SizedBox(width: 12),
                       Image.asset(
                         'assets/quran/quran_cover.png',
-                        width: 78,
-                        height: 118,
+                        width: 60,
+                        height: 92,
                         fit: BoxFit.contain,
                         semanticLabel: context.quranLabel('القرآن الكريم'),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 QuranAudioBanner(onOpen: onAudio),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 QSectionTitle(
                   context.quranLabel('استكشف القرآن'),
                   action: context.quranLabel('عرض الكل'),
                   onAction: () => onIndex(),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 5),
                 Row(
                   children: [
                     _explore(
@@ -487,9 +489,9 @@ class QuranHomePage extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 12),
                 QSectionTitle(context.quranLabel('أدوات إضافية')),
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
                 IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -524,9 +526,9 @@ class QuranHomePage extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 QuranDailyVerse(repository: repo, onExplain: onVerseExplain),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 QCard(
                   onTap: onSettings,
                   child: Row(
@@ -562,7 +564,7 @@ class QuranHomePage extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 Center(
                   child: TextButton(
                     onPressed: () => showDialog<void>(
@@ -595,17 +597,17 @@ class QuranHomePage extends StatelessWidget {
     bool primary = false,
   }) => Expanded(
     child: QCard(
-      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
       color: primary ? qAccentFill(context) : AppPalette.of(context).neutral,
       onTap: onTap,
       child: Column(
         children: [
           Icon(
             icon,
-            size: 25,
+            size: 23,
             color: primary ? Colors.white : qAccent(context),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             label,
             style: qText(
@@ -629,13 +631,13 @@ class QuranHomePage extends StatelessWidget {
     child: QCard(
       color: AppPalette.of(context).paleTeal,
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       child: Column(
         children: [
-          Icon(icon, color: qAccent(context), size: 40),
-          const SizedBox(height: 8),
+          Icon(icon, color: qAccent(context), size: 30),
+          const SizedBox(height: 5),
           Text(title, style: qText(context, weight: FontWeight.w800)),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             subtitle,
             textAlign: TextAlign.center,
@@ -645,7 +647,7 @@ class QuranHomePage extends StatelessWidget {
               color: AppPalette.of(context).muted,
             ),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 3),
           Align(
             alignment: Alignment.centerLeft,
             child: Icon(Icons.chevron_left, color: qAccent(context), size: 18),

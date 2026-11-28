@@ -32,7 +32,7 @@ class QuranAudioBanner extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               child: Row(
                 children: [
                   Expanded(
@@ -43,7 +43,7 @@ class QuranAudioBanner extends StatelessWidget {
                           context.quranLabel('التلاوة الصوتية'),
                           style: qText(
                             context,
-                            size: 18,
+                            size: 16,
                             weight: FontWeight.w800,
                             color: Colors.white,
                           ),
@@ -54,7 +54,7 @@ class QuranAudioBanner extends StatelessWidget {
                           ),
                           style: qText(context, size: 11, color: Colors.white),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 5),
                         Text(
                           context.quranLabel('اختر القارئ  ‹'),
                           style: qText(
@@ -71,7 +71,7 @@ class QuranAudioBanner extends StatelessWidget {
                   const Icon(
                     Icons.headphones_outlined,
                     color: Colors.white,
-                    size: 45,
+                    size: 34,
                   ),
                 ],
               ),
@@ -101,6 +101,7 @@ class QuranDailyVerse extends StatelessWidget {
         Duration.millisecondsPerDay;
     final verse = repository.byKey[keys[day % keys.length]]!;
     return QCard(
+      padding: const EdgeInsets.all(12),
       color: AppPalette.of(context).dark
           ? AppPalette.of(context).notice
           : const Color(0xFFFFF8E9),
@@ -113,11 +114,11 @@ class QuranDailyVerse extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 context.quranLabel('آية اليوم'),
-                style: qText(context, size: 17, weight: FontWeight.w800),
+                style: qText(context, size: 15, weight: FontWeight.w800),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Text(
             verse.text,
             textDirection: TextDirection.rtl,
@@ -125,7 +126,7 @@ class QuranDailyVerse extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: 'AmiriQuran',
-              fontSize: 22,
+              fontSize: 20,
               height: 1.65,
               color: AppPalette.of(context).heading,
             ),

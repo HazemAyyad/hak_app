@@ -208,7 +208,7 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
             name,
             style: TextStyle(
               color: p.heading,
-              fontSize: compact ? 17 : 22,
+              fontSize: compact ? 16 : 22,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -217,7 +217,7 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
             textDirection: TextDirection.ltr,
             style: TextStyle(
               color: p.heading,
-              fontSize: compact ? 17 : 22,
+              fontSize: compact ? 16 : 22,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -229,7 +229,7 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
           compact ? 'home-prayer-countdown' : 'home-prayer-expanded-countdown',
         ),
         textAlign: TextAlign.center,
-        style: TextStyle(color: p.muted, fontSize: compact ? 11 : 13),
+        style: TextStyle(color: p.muted, fontSize: compact ? 10.5 : 13),
       );
       final summary = Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -241,7 +241,7 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
               onTap: _toggle,
               behavior: HitTestBehavior.opaque,
               child: SizedBox.square(
-                dimension: 42,
+                dimension: 38,
                 child: CustomPaint(
                   key: const ValueKey('home-qibla-live-indicator'),
                   painter: HomeQiblaIndicatorPainter(
@@ -279,7 +279,7 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
                 : const Duration(milliseconds: 250),
             child: !_expanded
                 ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
                       key: const ValueKey('home-prayer-summary'),
                       children: [
