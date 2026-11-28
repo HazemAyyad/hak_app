@@ -138,28 +138,35 @@ class _HeroHeader extends StatelessWidget {
               ),
               Align(
                 alignment: AlignmentDirectional.bottomStart,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.homeLabel('مرحبًا بك'),
-                      style: _homeText(context, 13),
-                    ),
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _homeText(context, 21, weight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      context.homeLabel(
-                        'تقبّل الله طاعاتك.. وجعلنا وإياك من أهل القرآن',
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Directionality.of(context) == TextDirection.ltr
+                        ? (MediaQuery.sizeOf(context).width - 44) * .68
+                        : double.infinity,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        context.homeLabel('مرحبًا بك'),
+                        style: _homeText(context, 13),
                       ),
-                      style: _homeText(context, 10, weight: FontWeight.w500),
-                    ),
-                  ],
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _homeText(context, 21, weight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        context.homeLabel(
+                          'تقبّل الله طاعاتك.. وجعلنا وإياك من أهل القرآن',
+                        ),
+                        style: _homeText(context, 10, weight: FontWeight.w500),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
