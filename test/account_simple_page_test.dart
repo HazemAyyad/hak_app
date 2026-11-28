@@ -16,8 +16,10 @@ void main() {
   late QuranController controller;
   late AppAppearance appearance;
   final calls = <RequestOptions>[];
+  bool recoveryEnabled = false;
   setUp(() async {
     calls.clear();
+    recoveryEnabled = false;
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -27,7 +29,15 @@ void main() {
         calls.add(request);
         final Object data;
         if (request.path.endsWith('/capabilities')) {
-          data = {'google': true, 'facebook': true, 'recovery': false};
+          data = {
+            'google': true,
+            'facebook': true,
+            'recovery': recoveryEnabled,
+          };
+        } else if (request.path.endsWith('/forgot-password')) {
+          data = {'message': 'إذا كان البريد مسجلًا فستصلك رسالة استعادة.'};
+        } else if (request.path.endsWith('/reset-password')) {
+          data = {'reset': true};
         } else if (request.path.endsWith('/register') ||
             request.path.endsWith('/login')) {
           data = {
@@ -84,6 +94,57 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'recovery validates input and submits the emailed token before returning to login',
+    (tester) async {
+      recoveryEnabled = true;
+      await open(tester);
+      await tester.ensureVisible(find.text('نسيت كلمة المرور؟'));
+      await tester.tap(find.text('نسيت كلمة المرور؟'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'إرسال رمز الاستعادة'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('أدخل بريدًا إلكترونيًا صحيحًا'), findsOneWidget);
+      expect(calls.where((r) => r.path.endsWith('/forgot-password')), isEmpty);
+      await tester.enterText(
+        find.byType(TextFormField).last,
+        'reader@example.test',
+      );
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'إرسال رمز الاستعادة'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('رمز الاستعادة من البريد'), findsOneWidget);
+      final dialog = find.byType(AlertDialog);
+      final fields = find.descendant(
+        of: dialog,
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(fields.at(1), '123456');
+      await tester.enterText(fields.at(2), 'short');
+      await tester.tap(find.widgetWithText(FilledButton, 'تغيير كلمة المرور'));
+      await tester.pumpAndSettle();
+      expect(calls.where((r) => r.path.endsWith('/reset-password')), isEmpty);
+      await tester.enterText(fields.at(2), 'new-password-123');
+      await tester.tap(find.widgetWithText(FilledButton, 'تغيير كلمة المرور'));
+      await tester.pumpAndSettle();
+      final request = calls.singleWhere(
+        (r) => r.path.endsWith('/reset-password'),
+      );
+      expect(request.data, {
+        'email': 'reader@example.test',
+        'token': '123456',
+        'password': 'new-password-123',
+        'password_confirmation': 'new-password-123',
+      });
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('تم تغيير كلمة المرور؛ ادخل مجددًا'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final provider in ['Google', 'Facebook']) {
     testWidgets('$provider sign in starts without a public username form', (

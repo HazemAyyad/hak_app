@@ -3,7 +3,6 @@ import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../navigation/settings_header.dart';
 import '../../account/data/app_session.dart';
-import '../../account/presentation/account_labels.dart';
 import 'package:flutter/material.dart';
 import '../data/quran_controller.dart';
 import 'quran_widgets.dart';
@@ -130,51 +129,91 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
     final address = TextEditingController(text: email.text),
         code = TextEditingController(),
         next = TextEditingController();
+    final recoveryForm = GlobalKey<FormState>();
     String? notice;
     bool sent = false, working = false;
-    await showDialog<void>(
+    final recoveryRoute = DialogRoute<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, update) => AlertDialog(
           title: Text(context.accountLabel('استعادة كلمة المرور')),
           content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: address,
-                  keyboardType: TextInputType.emailAddress,
-                  textDirection: TextDirection.ltr,
-                  decoration: InputDecoration(
-                    labelText: context.accountLabel('البريد الإلكتروني'),
-                  ),
-                ),
-                if (sent) ...[
-                  TextField(
-                    controller: code,
+            child: Form(
+              key: recoveryForm,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: address,
+                    enabled: !sent && !working,
+                    autofillHints: const [AutofillHints.email],
+                    validator: (value) =>
+                        value != null &&
+                            RegExp(
+                              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                            ).hasMatch(value.trim())
+                        ? null
+                        : context.accountLabel('أدخل بريدًا إلكترونيًا صحيحًا'),
+                    keyboardType: TextInputType.emailAddress,
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
-                      labelText: context.accountLabel(
-                        'رمز الاستعادة من البريد',
-                      ),
+                      labelText: context.accountLabel('البريد الإلكتروني'),
                     ),
                   ),
-                  TextField(
-                    controller: next,
-                    obscureText: true,
-                    decoration: InputDecoration(
-                      labelText: context.accountLabel(
-                        'كلمة مرور جديدة (10 أحرف على الأقل)',
+                  if (sent) ...[
+                    TextFormField(
+                      controller: code,
+                      enabled: !working,
+                      autofillHints: const [AutofillHints.oneTimeCode],
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? context.accountLabel('أدخل رمز الاستعادة من البريد')
+                          : null,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: context.accountLabel(
+                          'رمز الاستعادة من البريد',
+                        ),
                       ),
                     ),
-                  ),
+                    TextFormField(
+                      controller: next,
+                      enabled: !working,
+                      autofillHints: const [AutofillHints.newPassword],
+                      validator: (value) => value == null || value.length < 10
+                          ? context.accountLabel(
+                              'كلمة مرور جديدة (10 أحرف على الأقل)',
+                            )
+                          : null,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: context.accountLabel(
+                          'كلمة مرور جديدة (10 أحرف على الأقل)',
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (sent)
+                    TextButton(
+                      onPressed: working
+                          ? null
+                          : () => update(() {
+                              sent = false;
+                              notice = null;
+                              code.clear();
+                              next.clear();
+                            }),
+                      child: Text(
+                        context.accountLabel('تغيير البريد أو طلب رمز جديد'),
+                      ),
+                    ),
+                  if (notice != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(context.accountLabel(notice!)),
+                    ),
                 ],
-                if (notice != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(context.accountLabel(notice!)),
-                  ),
-              ],
+              ),
             ),
           ),
           actions: [
@@ -186,6 +225,9 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
               onPressed: working
                   ? null
                   : () async {
+                      if (!recoveryForm.currentState!.validate()) return;
+                      FocusScope.of(ctx).unfocus();
+                      final resetting = sent;
                       update(() => working = true);
                       final result = await widget.controller.account.recovery(
                         address.text,
@@ -198,8 +240,15 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                         notice = result ?? widget.controller.account.error;
                         if (result != null && !sent) sent = true;
                       });
-                      if (result != null && sent && code.text.isNotEmpty) {
+                      if (result != null && resetting) {
                         if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(context.accountLabel(result)),
+                            ),
+                          );
+                        }
                       }
                     },
               child: Text(
@@ -214,6 +263,8 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
         ),
       ),
     );
+    await Navigator.of(context).push(recoveryRoute);
+    await recoveryRoute.completed;
     address.dispose();
     code.dispose();
     next.dispose();
@@ -301,49 +352,6 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                                         fallback: 'متصل بحسابك',
                                       ),
                                 style: qText(context, size: 13),
-                              ),
-                            ),
-                          ],
-                        ),
-                        ExpansionTile(
-                          key: const ValueKey('account-save-details'),
-                          title: Text(
-                            context.tr(
-                              'account.simple.saveDetails',
-                              fallback: 'تفاصيل حفظ القرآن',
-                            ),
-                            style: qText(context, size: 13),
-                          ),
-                          children: [
-                            Text(
-                              accountPendingChanges(
-                                context,
-                                account.ledger.pending.length,
-                              ),
-                              style: qText(context, size: 12),
-                            ),
-                            if (account.lastSync != null)
-                              Text(
-                                accountLastSync(context, account.lastSync!),
-                                style: qText(context, size: 12),
-                              ),
-                            if (account.profile!['username'] != null)
-                              Text(
-                                '@${account.profile!['username']}',
-                                textDirection: TextDirection.ltr,
-                                style: qText(context, size: 12),
-                              ),
-                            const SizedBox(height: 8),
-                            OutlinedButton.icon(
-                              onPressed: account.syncing || account.busy
-                                  ? null
-                                  : account.sync,
-                              icon: const Icon(Icons.sync),
-                              label: Text(
-                                context.tr(
-                                  'account.simple.saveNow',
-                                  fallback: 'حفظ الآن',
-                                ),
                               ),
                             ),
                           ],

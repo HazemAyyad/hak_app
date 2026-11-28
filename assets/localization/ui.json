@@ -16783,5 +16783,45 @@
     "ar": "من التلاوات القرآنية",
     "en": "From Quran recitations",
     "tr": "Kur’an tilavetlerinden"
+  },
+  "account.label.05b43e82c08c": {
+    "ar": "محفوظاتك وتقدمك",
+    "en": "Your saved items and progress",
+    "tr": "Kaydettikleriniz ve ilerlemeniz"
+  },
+  "account.label.2f30bb50e0ed": {
+    "ar": "محفوظاتك محفوظة على هذا الجهاز. سجّل الدخول للاحتفاظ بها مع حسابك.",
+    "en": "Your saved items are on this device. Sign in to keep them with your account.",
+    "tr": "Kaydettikleriniz bu cihazda saklanır. Hesabınızla saklamak için giriş yapın."
+  },
+  "account.label.f54404ca3f3b": {
+    "ar": "محفوظاتك وتقدمك مرتبطة بحسابك وتُحفظ تلقائيًا عند الاتصال.",
+    "en": "Your saved items and progress are saved to your account automatically when connected.",
+    "tr": "Kaydettikleriniz ve ilerlemeniz bağlantı olduğunda hesabınıza otomatik kaydedilir."
+  },
+  "account.label.fa944895d219": {
+    "ar": "احتفظ بنسخة من محفوظاتك وتقدمك لاستعادتها لاحقًا. احفظ الملف في مكان خاص لأنه غير مشفّر.",
+    "en": "Keep a copy of your saved items and progress to restore later. Store the file privately because it is not encrypted.",
+    "tr": "Kaydettiklerinizi ve ilerlemenizi daha sonra geri yüklemek için yedekleyin. Şifrelenmediği için dosyayı özel bir yerde saklayın."
+  },
+  "account.label.54b326430497": {
+    "ar": "تعديل الملف الشخصي",
+    "en": "Edit profile",
+    "tr": "Profili düzenle"
+  },
+  "account.label.bad7b4b5f618": {
+    "ar": "تغيير البريد أو طلب رمز جديد",
+    "en": "Change email or request a new code",
+    "tr": "E-postayı değiştir veya yeni kod iste"
+  },
+  "account.label.9f8f09f1fd6a": {
+    "ar": "أدخل بريدًا إلكترونيًا صحيحًا",
+    "en": "Enter a valid email address",
+    "tr": "Geçerli bir e-posta adresi girin"
+  },
+  "account.label.19d6d1de4efe": {
+    "ar": "أدخل رمز الاستعادة من البريد",
+    "en": "Enter the recovery code from your email",
+    "tr": "E-postanızdaki kurtarma kodunu girin"
   }
 }

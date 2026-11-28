@@ -277,19 +277,6 @@ class _AppAccessPanel extends StatelessWidget {
                     icon: const Icon(Icons.notifications_outlined),
                     label: const Text('إشعارات حسابي'),
                   ),
-                  Text(
-                    session.profile?['name'] as String? ??
-                        context.tr('account.title'),
-                  ),
-                  Text(
-                    context.tr(
-                      session.areas.length == 2
-                          ? 'account.both'
-                          : session.areas.contains('association')
-                          ? 'account.associationOnly'
-                          : 'account.religiousOnly',
-                    ),
-                  ),
                   if (_hasBeneficiaryProfile)
                     OutlinedButton.icon(
                       onPressed: session.verified
@@ -315,7 +302,9 @@ class _AppAccessPanel extends StatelessWidget {
                       onPressed: session.refresh,
                       child: Text(context.tr('common.retry')),
                     ),
-                  if (session.verified && session.areas.length == 1)
+                  if (_hasBeneficiaryProfile &&
+                      session.verified &&
+                      session.areas.length == 1)
                     OutlinedButton(
                       onPressed: session.busy
                           ? null
@@ -371,31 +360,9 @@ class _AccountTools extends StatefulWidget {
 class _AccountToolsState extends State<_AccountTools> {
   bool working = false;
   String? message;
-  int pending = 0, personal = 0;
   late final backup = HaqBackup(widget.activity, widget.controller);
   String get scope => widget.activity.scope;
   QuranAccount get account => widget.controller.quran.account;
-  @override
-  void initState() {
-    super.initState();
-    _refresh();
-  }
-
-  Future<void> _refresh() async {
-    final captured = scope;
-    final p = await widget.activity.store.pendingPersonal(captured);
-    final events = await widget.activity.store.events(
-      captured,
-      pendingOnly: true,
-    );
-    if (mounted && scope == captured) {
-      setState(() {
-        pending = events.length;
-        personal = p.length;
-      });
-    }
-  }
-
   Future<void> _run(Future<void> Function() job) async {
     if (working) return;
     setState(() {
@@ -417,7 +384,6 @@ class _AccountToolsState extends State<_AccountTools> {
     } finally {
       if (mounted) {
         setState(() => working = false);
-        await _refresh();
       }
     }
   }
@@ -554,12 +520,9 @@ class _AccountToolsState extends State<_AccountTools> {
     }
   });
   Future<void> _edit() async {
-    final username = TextEditingController(
-          text: account.profile?['username'] as String? ?? '',
-        ),
-        name = TextEditingController(
-          text: account.profile?['name'] as String? ?? '',
-        );
+    final name = TextEditingController(
+      text: account.profile?['name'] as String? ?? '',
+    );
     final save = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -572,17 +535,6 @@ class _AccountToolsState extends State<_AccountTools> {
               maxLength: 100,
               decoration: InputDecoration(
                 labelText: context.accountLabel('الاسم'),
-              ),
-            ),
-            TextField(
-              controller: username,
-              maxLength: 30,
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: context.accountLabel('اسم المستخدم'),
-                helperText: context.accountLabel(
-                  '7–30 حرفًا أو رقمًا، يبدأ بحرف إنجليزي',
-                ),
               ),
             ),
           ],
@@ -601,7 +553,7 @@ class _AccountToolsState extends State<_AccountTools> {
     );
     if (save == true && mounted) {
       await _run(() async {
-        final done = await account.updateProfile(username.text, name.text);
+        final done = await account.updateProfile(null, name.text);
         if (mounted) {
           setState(
             () => message = done
@@ -611,7 +563,6 @@ class _AccountToolsState extends State<_AccountTools> {
         }
       });
     }
-    username.dispose();
     name.dispose();
   }
 
@@ -722,40 +673,23 @@ class _AccountToolsState extends State<_AccountTools> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  context.accountLabel('حالة بياناتك'),
+                  context.accountLabel('محفوظاتك وتقدمك'),
                   style: qText(context, size: 19, weight: FontWeight.w800),
                 ),
                 const SizedBox(height: 12),
-                _status(
-                  context.accountLabel('القرآن'),
-                  account.ledger.pending.length,
-                  account.error,
-                  account.syncing,
-                ),
-                _status(
-                  context.accountLabel('المحتوى والمفضلة'),
-                  widget.controller.ledger.pending.length,
-                  widget.controller.syncError,
-                  widget.controller.syncing,
-                ),
-                _status(
-                  context.accountLabel('الأذكار والعادات والختمة والسجل'),
-                  pending + personal,
-                  widget.activity.syncError,
-                  false,
-                ),
-                if (account.profile == null)
-                  Text(
-                    context.accountLabel(
-                      'بيانات ضيف على هذا الجهاز. إنشاء حساب اختياري للمزامنة.',
-                    ),
-                    style: qText(context, size: 12),
+                Text(
+                  context.accountLabel(
+                    account.profile == null
+                        ? 'محفوظاتك محفوظة على هذا الجهاز. سجّل الدخول للاحتفاظ بها مع حسابك.'
+                        : 'محفوظاتك وتقدمك مرتبطة بحسابك وتُحفظ تلقائيًا عند الاتصال.',
                   ),
+                  style: qText(context, size: 13),
+                ),
                 const SizedBox(height: 10),
                 QPrimaryButton(
                   label: working
                       ? context.accountLabel('جارٍ التنفيذ…')
-                      : context.accountLabel('مزامنة جميع الأقسام'),
+                      : context.accountLabel('حفظ الآن'),
                   icon: Icons.sync,
                   onTap: working || account.token == null
                       ? null
@@ -780,7 +714,7 @@ class _AccountToolsState extends State<_AccountTools> {
                 const SizedBox(height: 8),
                 Text(
                   context.accountLabel(
-                    'نسخة خاصة بمحفوظاتك وتقدمك وسجل نشاطك وإعداداتك، بما فيها الموقع المختار. الملف غير مشفّر؛ احفظه في مكان خاص. كلمات المرور ورموز الدخول والتنزيلات لا تُضمّن.',
+                    'احتفظ بنسخة من محفوظاتك وتقدمك لاستعادتها لاحقًا. احفظ الملف في مكان خاص لأنه غير مشفّر.',
                   ),
                   style: qText(context, size: 13),
                 ),
@@ -807,11 +741,7 @@ class _AccountToolsState extends State<_AccountTools> {
                   OutlinedButton.icon(
                     onPressed: working ? null : _edit,
                     icon: const Icon(Icons.person_outline),
-                    label: Text(
-                      account.profile?['username'] == null
-                          ? context.accountLabel('إكمال اسم المستخدم')
-                          : context.accountLabel('الاسم واسم المستخدم'),
-                    ),
+                    label: Text(context.accountLabel('تعديل الملف الشخصي')),
                   ),
                   if (HaqFacebookAccount.configured &&
                       account.facebookAvailable &&
@@ -879,44 +809,4 @@ class _AccountToolsState extends State<_AccountTools> {
       ),
     ),
   );
-  Widget _status(String title, int count, String? error, bool syncing) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              syncing
-                  ? Icons.sync
-                  : error != null
-                  ? Icons.cloud_off_outlined
-                  : Icons.folder_outlined,
-              color: AppPalette.of(context).tealHeading,
-              size: 22,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.accountLabel(title),
-                    style: qText(context, size: 14, weight: FontWeight.w700),
-                  ),
-                  Text(
-                    account.profile == null
-                        ? context.accountLabel('محفوظ محليًا')
-                        : error != null
-                        ? context.accountLabel(error)
-                        : (syncing
-                              ? context.accountLabel('جارٍ المزامنة…')
-                              : accountPendingChanges(context, count)),
-                    style: qText(context, size: 12),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
 }

@@ -391,8 +391,9 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
           headers: {if (link) 'Authorization': 'Bearer $credential'},
         ),
       );
-      if (_disposed || profile?['id'] != owner || token != credential)
+      if (_disposed || profile?['id'] != owner || token != credential) {
         return false;
+      }
       final data = Map<String, dynamic>.from(response.data!['data'] as Map);
       if (link) {
         profile = data;
@@ -439,8 +440,9 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
                 headers: {'Authorization': 'Bearer $credential'},
               ),
             );
-      if (_disposed || profile?['id'] != owner || token != credential)
+      if (_disposed || profile?['id'] != owner || token != credential) {
         return false;
+      }
       profile = Map<String, dynamic>.from(response.data!['data'] as Map);
       await controller.preferences!.setString(
         'quran.account.profile',
@@ -456,17 +458,21 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> updateProfile(String username, String name) async {
+  Future<bool> updateProfile(String? username, String name) async {
     if (busy || maintenance || profile == null || token == null) return false;
     busy = true;
     error = null;
     final owner = profile!['id'], credential = token;
     _emit();
     try {
+      final changes = <String, dynamic>{'name': name};
+      if (username != null) {
+        changes['username'] = username;
+      }
       final data =
           (await dio.patch<Map<String, dynamic>>(
                 '/religious/account/profile',
-                data: {'username': username, 'name': name},
+                data: changes,
                 options: Options(
                   headers: {'Authorization': 'Bearer $credential'},
                 ),

@@ -162,9 +162,9 @@ void main() {
         scale: 1.2,
         localization: localization,
       );
-      expect(find.text('Account and sync'), findsOneWidget);
+      expect(find.text('My account'), findsOneWidget);
       expect(find.text('Email'), findsOneWidget);
-      expect(find.text('Password'), findsOneWidget);
+      expect(find.text('Haq password'), findsOneWidget);
       await tester.ensureVisible(find.text('Create a new account'));
       await tester.tap(find.text('Create a new account'));
       await tester.pumpAndSettle();
@@ -190,11 +190,19 @@ void main() {
   );
 
   testWidgets(
-    'guest sees local backup and real section status without unconfigured Google or deletion',
+    'guest sees useful backup without technical sync counters or account-only actions',
     (tester) async {
       await mount(tester, size: const Size(360, 2600));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('account-tools-disclosure')),
+      );
+      await tester.tap(find.byKey(const ValueKey('account-tools-disclosure')));
+      await tester.pumpAndSettle();
       expect(find.text('النسخ الاحتياطي والاستعادة'), findsOneWidget);
-      expect(find.text('المحتوى والمفضلة'), findsOneWidget);
+      expect(find.text('محفوظاتك وتقدمك'), findsOneWidget);
+      expect(find.text('حالة بياناتك'), findsNothing);
+      expect(find.text('المحتوى والمفضلة'), findsNothing);
+      expect(find.text('مزامنة جميع الأقسام'), findsNothing);
       expect(find.text('المتابعة باستخدام Google'), findsNothing);
       expect(find.text('حذف حساب حق'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -212,7 +220,7 @@ void main() {
     },
   );
   testWidgets(
-    'account profile exposes username completion and deletion only for signed in account',
+    'account profile exposes editing and deletion without internal save details',
     (tester) async {
       quran.account.profile = {
         'id': 1,
@@ -220,7 +228,13 @@ void main() {
         'email': 'reader@example.test',
       };
       await mount(tester, size: const Size(360, 2600));
-      expect(find.text('إكمال اسم المستخدم'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('account-tools-disclosure')),
+      );
+      await tester.tap(find.byKey(const ValueKey('account-tools-disclosure')));
+      await tester.pumpAndSettle();
+      expect(find.text('تعديل الملف الشخصي'), findsOneWidget);
+      expect(find.byKey(const ValueKey('account-save-details')), findsNothing);
       expect(find.text('حذف حساب حق'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
