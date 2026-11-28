@@ -240,11 +240,11 @@ class PrayerCard extends StatelessWidget {
     final gregorian =
         formats?.gregorianDate(localNow) ?? prayerGregorianDate(localNow);
     final prayers = [
-      ('الفجر', time(PrayerName.fajr), Icons.wb_sunny_outlined),
-      ('الظهر', time(PrayerName.dhuhr), Icons.light_mode_outlined),
-      ('العصر', time(PrayerName.asr), Icons.wb_twilight),
-      ('المغرب', time(PrayerName.maghrib), Icons.wb_twilight),
-      ('العشاء', time(PrayerName.isha), Icons.dark_mode),
+      ('الفجر', time(PrayerName.fajr), PrayerName.fajr),
+      ('الظهر', time(PrayerName.dhuhr), PrayerName.dhuhr),
+      ('العصر', time(PrayerName.asr), PrayerName.asr),
+      ('المغرب', time(PrayerName.maghrib), PrayerName.maghrib),
+      ('العشاء', time(PrayerName.isha), PrayerName.isha),
     ];
     return InkWell(
       onTap: onTap,
@@ -427,8 +427,8 @@ class PrayerCard extends StatelessWidget {
                             : null,
                         child: Column(
                           children: [
-                            Icon(
-                              prayer.$3,
+                            HomePrayerIcon(
+                              prayer: prayer.$3,
                               size: 23,
                               color:
                                   palette.accent != null &&

@@ -136,13 +136,12 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
                     else data.word("الصلاة القادمة", "Next prayer", "Sıradaki namaz")
                 if (style !in setOf(WidgetStyle.NEXT_COMPACT, WidgetStyle.PRAYER_BOARD)) card.background(photograph)
                 if (prayer == null) {
-                    if (style == WidgetStyle.PRAYER_BOARD) card.background()
                     val message = if (data.hasLocation) data.word("المواقيت غير متاحة", "Times unavailable", "Vakitler yok")
                         else data.word("حدّد موقعك في حق", "Set location in Haq", "Haq’ta konum seçin")
-                    if (style == WidgetStyle.NEXT_COMPACT) card.transparentText(message, false)
-                    else card.stack(listOf(heading, message), listOf(10f, 14f),
-                        listOf(if (photograph) gold else accent, if (photograph) white else ink))
-                    spoken.add(message)
+                    val hint = if (data.hasLocation) data.word("افتح حق لتحديث المواقيت", "Open Haq to refresh", "Vakitleri yenilemek için açın")
+                        else data.word("اضغط لتحديد الموقع", "Tap to set location", "Konumu seçmek için dokunun")
+                    card.locationSetup(message, hint)
+                    spoken.addAll(listOf(message, hint))
                     null
                 } else {
                     val name = data.prayerLabel(prayer)
@@ -309,6 +308,51 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
 
         fun caption(value: String, y: Float, size: Float, color: Int, weight: Boolean = false) =
             text(value, pad, y, w - pad * 2, size, color, weight)
+
+        fun locationSetup(message: String, hint: String) {
+            // Missing location is a branded setup state, never an empty timetable.
+            background()
+            val compact = h < 80f
+            val logoSize = if (compact) min(h * .65f, w * .23f)
+                else min(54f, min(w * .30f, h * .32f))
+            val logoX = if (compact) {
+                if (data.rtl) w - pad - logoSize else pad
+            } else (w - logoSize) / 2
+            val logoY = if (compact) (h - logoSize) / 2
+                else ((h - min(h - 12f, 140f)) / 2).coerceAtLeast(8f)
+            val image = haqTransparentLogo ?: haqLogo
+            image?.let {
+                val scale = min(logoSize / it.width, logoSize / it.height)
+                val iw = it.width * scale; val ih = it.height * scale
+                paint.style = Paint.Style.FILL; paint.shader = null
+                canvas.drawBitmap(it, null, RectF(logoX + (logoSize-iw)/2, logoY + (logoSize-ih)/2,
+                    logoX + (logoSize+iw)/2, logoY + (logoSize+ih)/2), paint)
+            }
+            val pinR = (logoSize * .15f).coerceIn(3.2f, 7f)
+            val pinX = logoX + logoSize * .88f
+            val pinY = logoY + logoSize * .78f
+            paint.style = Paint.Style.FILL; paint.color = if (night) navy else Color.WHITE
+            canvas.drawCircle(pinX, pinY + pinR * .25f, pinR * 1.65f, paint)
+            val pin = android.graphics.Path().apply {
+                moveTo(pinX, pinY + pinR * 1.7f)
+                cubicTo(pinX-pinR*1.7f, pinY, pinX-pinR, pinY-pinR, pinX, pinY-pinR)
+                cubicTo(pinX+pinR, pinY-pinR, pinX+pinR*1.7f, pinY, pinX, pinY+pinR*1.7f)
+                close()
+            }
+            paint.color = accent; canvas.drawPath(pin, paint)
+            paint.color = if (night) navy else Color.WHITE
+            canvas.drawCircle(pinX, pinY, pinR * .34f, paint)
+            if (compact) {
+                val left = if (data.rtl) pad else pad + logoSize + 10
+                text(message, left, h / 2, w - 2*pad - logoSize - 10,
+                    min(13f, h * .24f), ink, true, maxLines = 2)
+            } else {
+                val titleY = logoY + logoSize + min(25f, h * .18f)
+                text(message, pad, titleY, w-2*pad, min(17f, w * .115f), ink, true, maxLines = 2)
+                if (h >= 115) text(hint, pad, titleY + 29, w-2*pad,
+                    min(11f, w * .075f), secondary, maxLines = 2)
+            }
+        }
 
         fun transparentText(value: String, weight: Boolean) {
             text(value, pad, h / 2, w - pad * 2, if (weight) 19f else 15f, white, weight,

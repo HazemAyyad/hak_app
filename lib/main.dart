@@ -1,3 +1,4 @@
+import 'features/prayer/presentation/home_prayer_icon.dart';
 import 'features/prayer/presentation/home_prayer_compass.dart';
 import 'dart:math' as math;
 import 'dart:async';

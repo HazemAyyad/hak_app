@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../app_appearance.dart';
@@ -414,13 +415,10 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Icon(
-                        _expanded
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
-                        key: const ValueKey('home-prayer-expand-chevron'),
-                        size: 19,
-                        color: _expanded ? p.gold : p.muted,
+                      _HomeExpandChevron(
+                        expanded: _expanded,
+                        active: widget.active && _foreground && _visible,
+                        color: p.gold,
                       ),
                     ],
                   ),
@@ -596,4 +594,98 @@ class HomeQiblaIndicatorPainter extends CustomPainter {
       color != old.color ||
       alignedColor != old.alignedColor ||
       muted != old.muted;
+}
+
+class _HomeExpandChevron extends StatefulWidget {
+  const _HomeExpandChevron({
+    required this.expanded,
+    required this.active,
+    required this.color,
+  });
+  final bool expanded, active;
+  final Color color;
+  @override
+  State<_HomeExpandChevron> createState() => _HomeExpandChevronState();
+}
+
+class _HomeExpandChevronState extends State<_HomeExpandChevron>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+  )..addStatusListener(_status);
+  Timer? _pause;
+  bool _enabled = false;
+
+  void _status(AnimationStatus status) {
+    if (!_enabled) return;
+    if (status == AnimationStatus.completed) _pulse.reverse();
+    if (status == AnimationStatus.dismissed) {
+      _pause?.cancel();
+      _pause = Timer(const Duration(seconds: 3), () {
+        if (mounted && _enabled) _pulse.forward();
+      });
+    }
+  }
+
+  void _sync() {
+    final enabled =
+        widget.active &&
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (_enabled == enabled) return;
+    _enabled = enabled;
+    _pause?.cancel();
+    if (enabled) {
+      _pulse.forward(from: 0);
+    } else {
+      _pulse.stop();
+      _pulse.value = 0;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_HomeExpandChevron old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _pause?.cancel();
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _pulse,
+    builder: (context, _) {
+      final value = Curves.easeInOut.transform(_pulse.value);
+      return Transform.translate(
+        key: const ValueKey('home-prayer-chevron-motion'),
+        offset: Offset(0, (widget.expanded ? -1 : 1) * value * 1.2),
+        child: Icon(
+          widget.expanded
+              ? Icons.expand_less_rounded
+              : Icons.expand_more_rounded,
+          key: const ValueKey('home-prayer-expand-chevron'),
+          size: 19,
+          color: widget.color,
+          shadows: [
+            Shadow(
+              color: widget.color.withValues(alpha: .15 + value * .5),
+              blurRadius: 2 + value * 9,
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

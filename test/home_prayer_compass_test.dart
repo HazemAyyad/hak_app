@@ -21,6 +21,34 @@ void main() {
     )..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
   });
 
+  testWidgets('the expansion hint pulses and stops when home is inactive', (
+    tester,
+  ) async {
+    final active = ValueNotifier(true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<bool>(
+          valueListenable: active,
+          builder: (_, enabled, _) => Scaffold(
+            body: HomePrayerCompass(active: enabled, onOpen: () {}),
+          ),
+        ),
+      ),
+    );
+    final hint = find.byKey(const ValueKey('home-prayer-chevron-motion'));
+    double offset() => tester.widget<Transform>(hint).transform.storage[13];
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(offset(), greaterThan(0));
+    active.value = false;
+    await tester.pump();
+    expect(offset(), 0);
+    await tester.pump(const Duration(seconds: 10));
+    expect(offset(), 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    active.dispose();
+  });
+
   test(
     'sea-level altitude survives persistence without inventing a missing reading',
     () {
