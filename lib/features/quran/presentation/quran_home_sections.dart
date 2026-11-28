@@ -101,7 +101,7 @@ class QuranDailyVerse extends StatelessWidget {
         Duration.millisecondsPerDay;
     final verse = repository.byKey[keys[day % keys.length]]!;
     return QCard(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       color: AppPalette.of(context).dark
           ? AppPalette.of(context).notice
           : const Color(0xFFFFF8E9),
@@ -110,15 +110,31 @@ class QuranDailyVerse extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome_outlined, color: qGold, size: 21),
-              const SizedBox(width: 8),
+              const Icon(Icons.auto_awesome_outlined, color: qGold, size: 18),
+              const SizedBox(width: 6),
               Text(
                 context.quranLabel('آية اليوم'),
-                style: qText(context, size: 15, weight: FontWeight.w800),
+                style: qText(context, size: 14, weight: FontWeight.w800),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  quranVerseTitle(
+                    context,
+                    repository.surah(verse.surah),
+                    verse.ayah,
+                  ),
+                  textAlign: TextAlign.end,
+                  style: qText(
+                    context,
+                    size: 10,
+                    color: AppPalette.of(context).muted,
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             verse.text,
             textDirection: TextDirection.rtl,
@@ -127,23 +143,23 @@ class QuranDailyVerse extends StatelessWidget {
             style: TextStyle(
               fontFamily: 'AmiriQuran',
               fontSize: 20,
-              height: 1.65,
+              height: 1.5,
               color: AppPalette.of(context).heading,
             ),
           ),
-          Text(
-            quranVerseTitle(context, repository.surah(verse.surah), verse.ayah),
-            style: qText(
-              context,
-              size: 10,
-              color: AppPalette.of(context).muted,
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Row(
             children: [
               Expanded(
                 child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                  ),
                   onPressed: () => onExplain(verse),
                   icon: const Icon(Icons.menu_book_outlined, size: 17),
                   label: Text(
@@ -154,6 +170,14 @@ class QuranDailyVerse extends StatelessWidget {
               ),
               Expanded(
                 child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                  ),
                   onPressed: () => chooseContentShare(
                     context,
                     ShareCardContent.quran(repository, [verse.key]),

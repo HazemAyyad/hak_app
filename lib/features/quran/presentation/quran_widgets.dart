@@ -514,22 +514,43 @@ class QSegments extends StatelessWidget {
 }
 
 class QSectionTitle extends StatelessWidget {
-  const QSectionTitle(this.title, {super.key, this.action, this.onAction});
+  const QSectionTitle(
+    this.title, {
+    super.key,
+    this.action,
+    this.onAction,
+    this.compact = false,
+  });
   final String title;
   final String? action;
   final VoidCallback? onAction;
+  final bool compact;
   @override
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
         child: Text(
           context.quranLabel(title),
-          style: qText(context, size: 17, weight: FontWeight.w800),
+          style: qText(
+            context,
+            size: compact ? 15 : 17,
+            weight: FontWeight.w800,
+          ),
         ),
       ),
       if (action != null)
         TextButton(
           onPressed: onAction,
+          style: compact
+              ? TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  minimumSize: const Size(0, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                )
+              : null,
           child: Text(
             context.quranLabel(action!),
             style: qText(context, size: 12, color: qAccent(context)),

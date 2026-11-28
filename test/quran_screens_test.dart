@@ -377,9 +377,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       final texts = find.descendant(of: daily, matching: find.byType(Text));
-      final text = tester.widget<Text>(texts.at(1)).data!;
+      final displayed = tester
+          .widgetList<Text>(texts)
+          .map((widget) => widget.data)
+          .whereType<String>()
+          .toSet();
       final verse = controller.repository!.verses.singleWhere(
-        (v) => v.text == text,
+        (v) => displayed.contains(v.text),
       );
       await capture(tester, 'quran-home-daily');
       await tester.tap(
