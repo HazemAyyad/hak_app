@@ -1,6 +1,7 @@
 import '../../../app_loading.dart';
 import '../../../core/localization/ui_text.dart';
 import 'account_labels.dart';
+import 'account_sign_out_button.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
@@ -327,9 +328,8 @@ class _AppAccessPanel extends StatelessWidget {
                             ),
                       child: Text(context.tr('account.link')),
                     ),
-                  TextButton(
+                  AccountSignOutButton(
                     onPressed: session.busy ? null : session.logout,
-                    child: Text(context.tr('account.logout')),
                   ),
                 ],
                 if (session.profile != null && session.error != null)

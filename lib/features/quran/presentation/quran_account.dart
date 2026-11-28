@@ -1,4 +1,5 @@
 import '../../account/presentation/social_username_dialog.dart';
+import '../../account/presentation/account_sign_out_button.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../navigation/settings_header.dart';
@@ -337,14 +338,8 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                             ),
                           ],
                         ),
-                        TextButton(
+                        AccountSignOutButton(
                           onPressed: account.busy ? null : account.logout,
-                          child: Text(
-                            context.tr(
-                              'account.simple.logout',
-                              fallback: 'تسجيل الخروج',
-                            ),
-                          ),
                         ),
                       ],
                     )
@@ -564,13 +559,8 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                             ),
                           ),
                           if (account.sessionExpired)
-                            TextButton(
+                            AccountSignOutButton(
                               onPressed: account.busy ? null : account.logout,
-                              child: Text(
-                                context.accountLabel(
-                                  'تسجيل الخروج والعودة للضيف',
-                                ),
-                              ),
                             ),
                           Text(
                             context.tr(
