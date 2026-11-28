@@ -13,6 +13,7 @@ import 'religious_catalog.dart';
 import '../../religious_activity/data/activity_controller.dart';
 import '../../adhkar/data/adhkar_repository.dart';
 import '../../admin/data/managed_app_content.dart';
+import '../../articles/data/home_article.dart';
 
 class ReligiousController extends ChangeNotifier {
   ReligiousController({
@@ -37,6 +38,9 @@ class ReligiousController extends ChangeNotifier {
   final AdhkarRepository? initialAdhkarCatalog;
   final Dio dio;
   ManagedAppContent? managedContent;
+  List<HomeArticle> _bundledArticles = const [];
+  List<HomeArticle> get articles =>
+      managedContent?.articles ?? _bundledArticles;
   String? _managedHash;
   DateTime? _lastManagedCheck;
   DateTime? _lastCatalogCheck;
@@ -61,6 +65,7 @@ class ReligiousController extends ChangeNotifier {
   }
 
   Future<void> _fetchManagedContent(bool silent) async {
+    if (!silent) updateError = null;
     try {
       final response = await dio.get<Map<String, dynamic>>(
         '$haqApiBase/v2/app-content/managed',
@@ -167,8 +172,7 @@ class ReligiousController extends ChangeNotifier {
     loading = true;
     error = null;
     try {
-      catalog = initialCatalog ?? await ReligiousCatalog.load();
-      _bundledCatalog = catalog;
+      _bundledArticles = await HomeArticle.loadBundled();
       final managedCache = quran.preferences!.getString(
         'haq.managed-content.v1',
       );
@@ -185,6 +189,11 @@ class ReligiousController extends ChangeNotifier {
           /* Keep bundled content on corrupt cache. */
         }
       }
+      if (_disposed) return;
+      // Home content is independent of loading the larger religious library.
+      _emit();
+      catalog = initialCatalog ?? await ReligiousCatalog.load();
+      _bundledCatalog = catalog;
       if (_disposed) return;
       final cached = quran.preferences!.getString('religious.catalog.v1');
       if (initialCatalog == null && cached != null) {

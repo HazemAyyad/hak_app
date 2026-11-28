@@ -12,6 +12,8 @@ import 'package:haq_app/main.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/presentation/quran_host.dart';
+import 'package:haq_app/features/religious_content/data/religious_controller.dart';
+import 'package:haq_app/features/religious_content/data/religious_catalog.dart';
 import 'package:haq_app/navigation/app_bottom_navigation.dart';
 import 'package:haq_app/navigation/app_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +24,7 @@ void main() {
   late QuranRepository repository;
   late AppAppearance appearance;
   late QuranController quran;
+  late ReligiousController religious;
   setUpAll(() async {
     await loadVisualAuditFonts();
     repository = QuranRepository.fromJson(
@@ -56,9 +59,18 @@ void main() {
       preferences: preferences,
     );
     await quran.load();
+    religious = ReligiousController(
+      quran: quran,
+      initialCatalog: ReligiousCatalog.fromJson(
+        jsonDecode(File('assets/religious/catalog.json').readAsStringSync())
+            as Map<String, dynamic>,
+      ),
+    );
+    await religious.load();
   });
   tearDown(() {
     appearance.dispose();
+    religious.dispose();
     quran.dispose();
   });
 
@@ -70,6 +82,7 @@ void main() {
           showStartup: false,
           appearance: appearance,
           quranController: quran,
+          religiousController: religious,
         ),
       );
       await tester.pumpAndSettle();
@@ -158,6 +171,7 @@ void main() {
             showStartup: false,
             appearance: appearance,
             quranController: quran,
+            religiousController: religious,
           ),
         ),
       );
@@ -190,6 +204,17 @@ void main() {
       expect(find.text('الآية 255'), findsOneWidget);
       expect(find.text('محتوى اليوم'), findsOneWidget);
       expect(find.text('سورة الطلاق - الآية 4'), findsOneWidget);
+      final content = tester
+          .widgetList<ListenableBuilder>(find.byType(ListenableBuilder))
+          .map((builder) => builder.listenable)
+          .whereType<ReligiousController>()
+          .first;
+      expect(
+        content.articles.length,
+        greaterThanOrEqualTo(2),
+        reason:
+            'loading=${content.loading}; error=${content.error}; catalog=${content.catalog != null}',
+      );
       expect(find.text('مقالة'), findsNWidgets(2));
       await tester.runAsync(() async {
         final boundary =
@@ -223,6 +248,7 @@ void main() {
             showStartup: false,
             appearance: appearance,
             quranController: quran,
+            religiousController: religious,
           ),
         );
         await tester.pumpAndSettle();

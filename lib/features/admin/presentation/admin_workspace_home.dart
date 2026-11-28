@@ -94,6 +94,7 @@ const _applicationModules = [
       'adhkar-groups',
       'sakinah',
       'daily',
+      'articles',
       'moods',
       'ramadan',
       'smart-reminders',

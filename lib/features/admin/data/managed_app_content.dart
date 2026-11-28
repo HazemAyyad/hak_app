@@ -3,6 +3,7 @@ import 'package:crypto/crypto.dart';
 import '../../adhkar/data/adhkar_repository.dart';
 import '../../quran/data/quran_repository.dart';
 import 'managed_audio.dart';
+import '../../articles/data/home_article.dart';
 
 /// Validated public snapshot. Drafts and service settings never enter this model.
 class ManagedAppContent {
@@ -16,6 +17,7 @@ class ManagedAppContent {
     this.smartReminderIds,
     this.calendarPolicy,
     this.controlsAdhkar,
+    this.articles,
   );
   final AdhkarRepository adhkar;
   final Map<String, Map<String, dynamic>> sakinah;
@@ -24,6 +26,7 @@ class ManagedAppContent {
   final List<String>? quranReaderOrder, smartReminderIds;
   final CalendarPolicy calendarPolicy;
   final bool controlsAdhkar;
+  final List<HomeArticle> articles;
   void activateAudio() {
     ManagedAudioRegistry.entries = audio;
     ManagedReferenceRegistry.tafsirs = tafsirs;
@@ -123,6 +126,7 @@ class ManagedAppContent {
       },
       CalendarPolicy.parse(_activePolicy(data['calendar-policy'])),
       (data['adhkar'] as Map)['editorial_visibility'] == true,
+      HomeArticle.parse(data['articles']),
     );
   }
 

@@ -55,6 +55,8 @@ import 'features/community/presentation/community_page.dart';
 import 'features/assistant/data/assistant_controller.dart';
 import 'features/assistant/presentation/assistant_page.dart';
 import 'startup/startup_flow.dart';
+import 'features/articles/data/home_article.dart';
+import 'features/articles/presentation/home_articles_page.dart';
 
 import 'navigation/app_section.dart';
 import 'navigation/app_bottom_navigation.dart';
@@ -1014,24 +1016,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _openHomeArticle(String title, String key) async {
-    final verse = _quran.repository?.byKey[key];
-    if (verse == null) return;
-    final explain = await Navigator.push<bool>(
+  void _openHomeArticles() {
+    Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => _HomeArticlePage(
-          title: title,
-          verse: verse,
-          surah: _quran.repository!.surah(verse.surah).name,
-        ),
+        builder: (_) => HomeArticlesPage(controller: _religious),
       ),
     );
-    if (!mounted || explain != true) return;
-    _openQuran();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _quranKey.currentState?.openExplanation(verse: verse);
-    });
   }
 
   String get _dailyVerseKey {
@@ -1404,17 +1395,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             SectionHeader(
               title: context.homeLabel('مقالات ومعلومات'),
               action: context.homeLabel('عرض الكل'),
-              onTap: () => _selectSection(AppSection.more),
+              onTap: _openHomeArticles,
             ),
             SizedBox(height: 8),
-            ArticlesRow(
-              onCongregation: () => _openHomeArticle(
-                context.homeLabel('فضل صلاة الجماعة'),
-                '2:43',
-              ),
-              onCharity: () => _openHomeArticle(
-                context.homeLabel('فضل الصدقة في الإسلام'),
-                '2:261',
+            ListenableBuilder(
+              listenable: _religious,
+              builder: (context, _) => ArticlesRow(
+                articles: _religious.articles,
+                onOpen: (article) => openHomeArticle(context, article),
               ),
             ),
           ]),

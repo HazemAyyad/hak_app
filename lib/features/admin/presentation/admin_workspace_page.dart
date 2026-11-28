@@ -23,6 +23,7 @@ const workspaceSections = <String, (String, IconData, String)>{
     'publications.manage',
   ),
   'daily': ('محتوى الرئيسية', Icons.today_outlined, 'catalogs.manage'),
+  'articles': ('مقالات ومعلومات', Icons.article_outlined, 'catalogs.manage'),
   'tafsirs': ('مصادر التفسير', Icons.auto_stories_outlined, 'catalogs.manage'),
   'push': ('إشعارات الرسائل', Icons.notifications_outlined, 'services.manage'),
   'circles': ('حلقات الذكر', Icons.groups_outlined, 'community.manage'),
@@ -175,6 +176,7 @@ class AdminWorkspacePage extends StatelessWidget {
           'stories': 'القصص والوسائط ومواعيد عرضها',
           'schedule': 'المنشورات القادمة ومواعيد نشرها',
           'daily': 'اختيار آية اليوم ومحتوى الرئيسية',
+          'articles': 'المقالات والمعلومات والغلاف وترتيب ظهورها في الرئيسية',
           'library': 'المواد الأصلية والنصوص والمراجع',
           'categories': 'تصنيف مواد المكتبة وترتيب عرضها',
           'adhkar-items': 'نصوص الأذكار والتكرار والمصادر',
@@ -205,6 +207,7 @@ class AdminWorkspacePage extends StatelessWidget {
             final createLabel = switch (key) {
               'messages' => 'رسالة جديدة',
               'stories' => 'قصة جديدة',
+              'articles' => 'مقال جديد',
               _ => null,
             };
             links.add(
@@ -229,7 +232,7 @@ class AdminWorkspacePage extends StatelessWidget {
           AdminWorkspaceArea.content,
           'رسائل وقصص حق',
           'المنشورات والجدولة ومحتوى الرئيسية',
-          ['messages', 'stories', 'schedule', 'daily'],
+          ['messages', 'stories', 'schedule', 'daily', 'articles'],
         );
         group(
           AdminWorkspaceArea.content,
@@ -474,9 +477,9 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
           context,
           label,
           action == 'publish'
-              ? 'سيُنشر الإصدار المراجَع للأذكار وسكينة وبطاقات الرئيسية والتسجيلات معًا. يصل بعد تحديث محتوى التطبيق.'
+              ? 'سيُنشر الإصدار المراجَع للأذكار وسكينة وبطاقات الرئيسية والمقالات والتسجيلات معًا. يصل بعد تحديث محتوى التطبيق.'
               : action == 'review'
-              ? 'راجع جميع مسودات الأذكار وسكينة وبطاقات الرئيسية والتسجيلات؛ الاعتماد يشمل الإصدار كاملًا.'
+              ? 'راجع جميع مسودات الأذكار وسكينة وبطاقات الرئيسية والمقالات والتسجيلات؛ الاعتماد يشمل الإصدار كاملًا.'
               : action == 'publish_record'
               ? 'ستُنشر هذه المادة وحدها بعد مراجعتها، وتبقى مسودات المواد الأخرى محفوظة.'
               : action == 'review_record'
@@ -508,6 +511,14 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
   String _label(Map row) =>
       '${row['title'] ?? row['name'] ?? row['body'] ?? row['reason'] ?? row['month'] ?? row['id'] ?? row['day'] ?? ''}';
   String _summary(Map row) {
+    if (section == 'articles') {
+      return [
+        row['category'],
+        row['published'] == true ? 'ظاهر' : 'مخفي',
+        if (row['is_demo'] == true) 'محتوى تجريبي',
+        row['summary'],
+      ].whereType<String>().join(' · ');
+    }
     if (section == 'circles') {
       return 'الهدف: ${row['goal']} · المساهمات: ${row['contributions']} · المشاركون: ${row['participants']}';
     }
@@ -980,6 +991,13 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
     super.initState();
     if (_values['id'] == null && fields.any((f) => f['type'] == 'id')) {
       _values['id'] = 'custom-${DateTime.now().microsecondsSinceEpoch}';
+    }
+    if (widget.section == 'articles' && widget.record.isEmpty) {
+      _values.addAll({
+        'kind': 'article',
+        'image': 'mosque',
+        'author': 'فريق حق',
+      });
     }
   }
 

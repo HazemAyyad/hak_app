@@ -1102,72 +1102,93 @@ class FridayCard extends StatelessWidget {
 }
 
 class ArticlesRow extends StatelessWidget {
-  const ArticlesRow({super.key, this.onCongregation, this.onCharity});
-  final VoidCallback? onCongregation, onCharity;
+  const ArticlesRow({super.key, required this.articles, required this.onOpen});
+  final List<HomeArticle> articles;
+  final ValueChanged<HomeArticle> onOpen;
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: _ArticleCard(
-          onTap: onCongregation,
-          title: context.homeLabel('فضل صلاة الجماعة'),
-          image: 'assets/home/header_dark.png',
-        ),
-      ),
-      SizedBox(width: 8),
-      Expanded(
-        child: _ArticleCard(
-          onTap: onCharity,
-          title: context.homeLabel('فضل الصدقة في الإسلام'),
-          image: 'assets/home/lantern.png',
-        ),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => articles.isEmpty
+      ? _Surface(
+          child: Text(context.homeLabel('لا توجد مقالات مطابقة حاليًا.')),
+        )
+      : Row(
+          children: [
+            for (var i = 0; i < math.min(2, articles.length); i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: _ArticleCard(
+                  article: articles[i],
+                  onTap: () => onOpen(articles[i]),
+                ),
+              ),
+            ],
+          ],
+        );
 }
 
 class _ArticleCard extends StatelessWidget {
-  const _ArticleCard({required this.title, required this.image, this.onTap});
+  const _ArticleCard({required this.article, this.onTap});
   final VoidCallback? onTap;
-  final String title, image;
+  final HomeArticle article;
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Container(
-      constraints: BoxConstraints(
-        minHeight: 82 * MediaQuery.textScalerOf(context).scale(1),
-      ),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        image: DecorationImage(image: AssetImage(image), fit: BoxFit.cover),
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: article.title,
+    child: GestureDetector(
+      onTap: onTap,
+      child: ClipRRect(
         borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: AppPalette.of(context).border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-            decoration: BoxDecoration(
-              color: _homeGold,
-              borderRadius: BorderRadius.circular(7),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ArticleCover(article: article, height: double.infinity),
             ),
-            child: Text(
-              context.homeLabel('مقالة'),
-              style: _homeText(context, 10, color: Colors.white),
+            Positioned.fill(
+              child: ColoredBox(color: Colors.black.withValues(alpha: .35)),
             ),
-          ),
-          Text(
-            title,
-            style: _homeText(
-              context,
-              11,
-              color: Colors.white,
-              weight: FontWeight.w700,
+            Container(
+              constraints: BoxConstraints(
+                minHeight: 82 * MediaQuery.textScalerOf(context).scale(1),
+              ),
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: AppPalette.of(context).border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _homeGold,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      context.homeLabel(
+                        article.kind == 'information' ? 'معلومة' : 'مقالة',
+                      ),
+                      style: _homeText(context, 10, color: Colors.white),
+                    ),
+                  ),
+                  Text(
+                    article.title,
+                    textDirection: TextDirection.rtl,
+                    style: _homeText(
+                      context,
+                      11,
+                      color: Colors.white,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );
