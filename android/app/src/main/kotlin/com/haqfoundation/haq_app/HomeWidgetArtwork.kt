@@ -324,7 +324,7 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
             image?.let {
                 val scale = min(logoSize / it.width, logoSize / it.height)
                 val iw = it.width * scale; val ih = it.height * scale
-                paint.style = Paint.Style.FILL; paint.shader = null
+                paint.style = Paint.Style.FILL; paint.shader = null; paint.alpha = 255
                 canvas.drawBitmap(it, null, RectF(logoX + (logoSize-iw)/2, logoY + (logoSize-ih)/2,
                     logoX + (logoSize+iw)/2, logoY + (logoSize+ih)/2), paint)
             }
