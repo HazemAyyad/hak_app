@@ -202,6 +202,12 @@ void main() {
         isFalse,
       );
       expect(session.error, 'account.invalidCredentials');
+      expect(
+        requests
+            .singleWhere((r) => r.path == '/account/login')
+            .headers['Accept'],
+        'application/json',
+      );
       expect(session.profile, isNull);
       expect(quran.account.profile, isNull);
     },

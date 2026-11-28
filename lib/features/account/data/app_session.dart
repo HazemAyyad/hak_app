@@ -171,7 +171,10 @@ class AppSession extends ChangeNotifier {
         method: method,
         receiveTimeout: timeout,
         sendTimeout: timeout,
-        headers: {if (token != null) 'Authorization': 'Bearer $token'},
+        headers: {
+          'Accept': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
       ),
     );
     final result = response.data!['data'];

@@ -16704,16 +16704,6 @@
     "en": "Save your favorites and progress, and continue on any device.",
     "tr": "Favorilerinizi ve ilerlemenizi kaydedin, herhangi bir cihazda devam edin."
   },
-  "account.simple.useEmail": {
-    "ar": "الدخول بالبريد الإلكتروني",
-    "en": "Sign in with email",
-    "tr": "E-posta ile giriş yap"
-  },
-  "account.simple.hideEmail": {
-    "ar": "إغلاق الدخول بالبريد",
-    "en": "Hide email sign-in",
-    "tr": "E-posta girişini kapat"
-  },
   "account.simple.addLocal": {
     "ar": "أضف محفوظات هذا الجهاز إلى حسابي",
     "en": "Add saved items from this device to my account",
@@ -16748,5 +16738,15 @@
     "ar": "البريد أو كلمة مرور حق غير صحيحة.",
     "en": "The email or Haq password is incorrect.",
     "tr": "E-posta veya Haq parolası yanlış."
+  },
+  "account.simple.orContinue": {
+    "ar": "أو تابع باستخدام",
+    "en": "Or continue with",
+    "tr": "Veya şununla devam et"
+  },
+  "account.simple.providerSignIn": {
+    "ar": "تسجيل الدخول باستخدام {provider}",
+    "en": "Sign in with {provider}",
+    "tr": "{provider} ile giriş yap"
   }
 }

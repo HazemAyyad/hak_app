@@ -32,7 +32,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
       email = TextEditingController(),
       password = TextEditingController();
   bool register = false, mergeGuest = true, obscure = true;
-  bool googleBusy = false, emailExpanded = false;
+  bool googleBusy = false;
   String? googleError;
   @override
   void initState() {
@@ -113,6 +113,41 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
       if (mounted) setState(() => googleBusy = false);
     }
   }
+
+  Widget _providerButton({
+    required String name,
+    required String logo,
+    required VoidCallback? onPressed,
+  }) => Semantics(
+    label: context.tr(
+      'account.simple.providerSignIn',
+      fallback: 'تسجيل الدخول باستخدام {provider}',
+      args: {'provider': name},
+    ),
+    button: true,
+    child: OutlinedButton.icon(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF1F1F1F),
+        side: const BorderSide(color: Color(0xFF747775)),
+        minimumSize: const Size.fromHeight(48),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+      ),
+      icon: Image.asset(
+        logo,
+        width: 20,
+        height: 20,
+        excludeFromSemantics: true,
+      ),
+      label: Text(
+        name,
+        textDirection: TextDirection.ltr,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+    ),
+  );
 
   Future<void> _recover() async {
     final address = TextEditingController(text: email.text),
@@ -231,8 +266,6 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
       final socialAvailable =
           (HaqGoogleAccount.configured && account.googleAvailable) ||
           (HaqFacebookAccount.configured && account.facebookAvailable);
-      final showEmail =
-          emailExpanded || !socialAvailable || account.sessionExpired;
       return ListView(
         padding: const EdgeInsets.only(bottom: 100),
         children: [
@@ -384,52 +417,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                             style: qText(context, size: 13),
                           ),
                           const SizedBox(height: 14),
-                          if (HaqGoogleAccount.configured &&
-                              account.googleAvailable)
-                            OutlinedButton.icon(
-                              onPressed: busy || googleBusy ? null : _google,
-                              icon: const Icon(Icons.account_circle_outlined),
-                              label: Text(
-                                googleBusy
-                                    ? context.accountLabel('جارٍ فتح Google…')
-                                    : context.accountLabel(
-                                        'المتابعة باستخدام Google',
-                                      ),
-                              ),
-                            ),
-                          if (HaqFacebookAccount.configured &&
-                              account.facebookAvailable)
-                            OutlinedButton.icon(
-                              onPressed: busy || googleBusy ? null : _facebook,
-                              icon: const Icon(Icons.facebook),
-                              label: Text(
-                                context.tr(
-                                  'requested.facebookContinue',
-                                  fallback: 'المتابعة باستخدام Facebook',
-                                ),
-                              ),
-                            ),
-                          if (socialAvailable && !account.sessionExpired)
-                            TextButton.icon(
-                              key: const ValueKey('account-email-toggle'),
-                              onPressed: busy || googleBusy
-                                  ? null
-                                  : () => setState(
-                                      () => emailExpanded = !emailExpanded,
-                                    ),
-                              icon: const Icon(Icons.email_outlined),
-                              label: Text(
-                                context.tr(
-                                  emailExpanded
-                                      ? 'account.simple.hideEmail'
-                                      : 'account.simple.useEmail',
-                                  fallback: emailExpanded
-                                      ? 'إغلاق الدخول بالبريد'
-                                      : 'الدخول بالبريد الإلكتروني',
-                                ),
-                              ),
-                            ),
-                          if (showEmail) ...[
+                          ...[
                             if (creating)
                               TextFormField(
                                 controller: name,
@@ -493,6 +481,20 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                                           ))
                                   : null,
                             ),
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              value: mergeGuest,
+                              onChanged: busy
+                                  ? null
+                                  : (v) => setState(() => mergeGuest = v!),
+                              title: Text(
+                                context.tr(
+                                  'account.simple.addLocal',
+                                  fallback: 'أضف محفوظات هذا الجهاز إلى حسابي',
+                                ),
+                                style: qText(context, size: 13),
+                              ),
+                            ),
                             QPrimaryButton(
                               label: busy
                                   ? context.accountLabel('جارٍ الاتصال…')
@@ -544,20 +546,63 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                                 ),
                               ),
                           ],
-                          CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            value: mergeGuest,
-                            onChanged: busy
-                                ? null
-                                : (v) => setState(() => mergeGuest = v!),
-                            title: Text(
-                              context.tr(
-                                'account.simple.addLocal',
-                                fallback: 'أضف محفوظات هذا الجهاز إلى حسابي',
-                              ),
-                              style: qText(context, size: 13),
+                          if (socialAvailable) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                const Expanded(child: Divider()),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: Text(
+                                    context.tr(
+                                      'account.simple.orContinue',
+                                      fallback: 'أو تابع باستخدام',
+                                    ),
+                                    style: qText(context, size: 12),
+                                  ),
+                                ),
+                                const Expanded(child: Divider()),
+                              ],
                             ),
-                          ),
+                            const SizedBox(height: 12),
+                            Row(
+                              key: const ValueKey('account-social-buttons'),
+                              children: [
+                                if (HaqGoogleAccount.configured &&
+                                    account.googleAvailable)
+                                  Expanded(
+                                    child: _providerButton(
+                                      name: 'Google',
+                                      logo:
+                                          'assets/branding/google_sign_in.png',
+                                      onPressed: busy || googleBusy
+                                          ? null
+                                          : _google,
+                                    ),
+                                  ),
+                                if (HaqGoogleAccount.configured &&
+                                    account.googleAvailable &&
+                                    HaqFacebookAccount.configured &&
+                                    account.facebookAvailable)
+                                  const SizedBox(width: 12),
+                                if (HaqFacebookAccount.configured &&
+                                    account.facebookAvailable)
+                                  Expanded(
+                                    child: _providerButton(
+                                      name: 'Facebook',
+                                      logo:
+                                          'assets/branding/facebook_sign_in.png',
+                                      onPressed: busy || googleBusy
+                                          ? null
+                                          : _facebook,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                           if (account.sessionExpired)
                             AccountSignOutButton(
                               onPressed: account.busy ? null : account.logout,

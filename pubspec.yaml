@@ -116,6 +116,8 @@ flutter:
     - assets/prayer/reminders/pn-old/
     - assets/prayer/reminders/pn-general/
     - assets/branding/haq_logo_transparent.png
+    - assets/branding/google_sign_in.png
+    - assets/branding/facebook_sign_in.png
     - assets/branding/haq_splash_logo.png
     - assets/branding/haq_logo_light.png
     - assets/images/mosque_sunrise.png

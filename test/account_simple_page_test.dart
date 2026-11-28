@@ -87,12 +87,27 @@ void main() {
 
   for (final register in [false, true]) {
     testWidgets(
-      'email ${register ? 'registration' : 'login'} remains usable behind disclosure',
+      'email ${register ? 'registration' : 'login'} is visible first and submits correctly',
       (tester) async {
         await open(tester);
-        expect(find.byType(TextFormField), findsNothing);
-        await tester.tap(find.byKey(const ValueKey('account-email-toggle')));
-        await tester.pumpAndSettle();
+        expect(find.byType(TextFormField), findsNWidgets(2));
+        expect(
+          find.byKey(const ValueKey('account-email-toggle')),
+          findsNothing,
+        );
+        expect(
+          tester.getTopLeft(find.byType(TextFormField).first).dy,
+          lessThan(
+            tester
+                .getTopLeft(
+                  find.byKey(const ValueKey('account-social-buttons')),
+                )
+                .dy,
+          ),
+        );
+        final google = find.widgetWithText(OutlinedButton, 'Google');
+        final facebook = find.widgetWithText(OutlinedButton, 'Facebook');
+        expect(tester.getTopLeft(google).dy, tester.getTopLeft(facebook).dy);
         if (register) {
           await tester.ensureVisible(find.text('إنشاء حساب جديد'));
           await tester.tap(find.text('إنشاء حساب جديد'));

@@ -90,6 +90,7 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
           Dio(
             BaseOptions(
               baseUrl: '$haqApiBase/v1',
+              headers: {'Accept': 'application/json'},
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 25),
             ),
