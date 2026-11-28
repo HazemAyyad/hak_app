@@ -1372,12 +1372,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
             SizedBox(height: 12),
             DhikrCard(onTap: _openDailyAdhkar),
-            SizedBox(height: 14),
+            SizedBox(height: 8),
             ReadingCard(
               controller: _quran,
               onContinue: () => _openQuran(resume: true),
             ),
-            SizedBox(height: 14),
+            SizedBox(height: 8),
             ListenableBuilder(
               listenable: _religious,
               builder: (context, _) => DailyVerseCard(
@@ -1390,23 +1390,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     .name,
               ),
             ),
-            SizedBox(height: 20),
+            SizedBox(height: 12),
             SectionHeader(
               title: context.homeLabel('رحلتك اليوم'),
               action: context.homeLabel('عرض الكل'),
               onTap: () => _openFeature(AppFeature.statistics),
             ),
-            SizedBox(height: 10),
+            SizedBox(height: 8),
             JourneyCards(controller: _religious, onFeature: _openFeature),
-            SizedBox(height: 20),
+            SizedBox(height: 12),
             FridayCard(onTap: () => _openReligious('friday')),
-            SizedBox(height: 20),
+            SizedBox(height: 12),
             SectionHeader(
               title: context.homeLabel('مقالات ومعلومات'),
               action: context.homeLabel('عرض الكل'),
               onTap: () => _selectSection(AppSection.more),
             ),
-            SizedBox(height: 10),
+            SizedBox(height: 8),
             ArticlesRow(
               onCongregation: () => _openHomeArticle(
                 context.homeLabel('فضل صلاة الجماعة'),
@@ -1727,7 +1727,7 @@ class SectionHeader extends StatelessWidget {
           flex: 2,
           child: Text(
             title,
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
         ),
         const SizedBox(width: 8),

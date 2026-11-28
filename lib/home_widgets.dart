@@ -629,7 +629,7 @@ class DhikrCard extends StatelessWidget {
         : context.homeLabel('اختم يومك بذكر الله');
     return _PhotoCard(
       image: day ? 'assets/home/dawn.png' : 'assets/home/lantern.png',
-      height: 180,
+      height: 140,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -645,19 +645,19 @@ class DhikrCard extends StatelessWidget {
                           ? Icons.wb_sunny_outlined
                           : Icons.nights_stay_outlined,
                       color: appAccent(context, _homeGold),
-                      size: 35,
+                      size: 28,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         title,
-                        style: _homeText(context, 18, weight: FontWeight.w800),
+                        style: _homeText(context, 16, weight: FontWeight.w800),
                       ),
                     ),
                   ],
                 ),
                 Text(invitation, style: _homeText(context, 11)),
-                const SizedBox(height: 9),
+                const SizedBox(height: 5),
                 Text(
                   day
                       ? context.homeLabel(
@@ -708,7 +708,7 @@ class ReadingCard extends StatelessWidget {
         : controller!.repository!.surah(verse.surah);
     return _PhotoCard(
       image: 'assets/home/reading.png',
-      height: 170,
+      height: 130,
       child: Row(
         children: [
           Expanded(
@@ -718,7 +718,7 @@ class ReadingCard extends StatelessWidget {
               children: [
                 Text(
                   context.homeLabel('أكمل من حيث توقفت'),
-                  style: _homeText(context, 14, weight: FontWeight.w800),
+                  style: _homeText(context, 13, weight: FontWeight.w800),
                 ),
                 const Spacer(),
                 Text(
@@ -740,17 +740,17 @@ class ReadingCard extends StatelessWidget {
                     color: AppPalette.of(context).muted,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 5),
                 LinearProgressIndicator(
                   value: verse == null ? 0 : verse.ayah / surah!.ayahCount,
-                  minHeight: 6,
+                  minHeight: 4,
                   borderRadius: BorderRadius.circular(6),
                   color: appAccent(context, _homeTeal),
                   backgroundColor: AppPalette.of(context).dark
                       ? const Color(0xFF29404A)
                       : const Color(0xFFE4E1DB),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
                 _HomeButton(
                   label: context.homeLabel('متابعة القراءة'),
                   onPressed: onContinue,
@@ -789,34 +789,42 @@ class DailyVerseCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  context.homeLabel('محتوى اليوم'),
-                  style: _homeText(context, 14, weight: FontWeight.w800),
-                ),
-                const SizedBox(height: 7),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.dark
-                        ? const Color(0xFF06525A)
-                        : const Color(0xFFF8EBCB),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    context.homeLabel('آية اليوم'),
-                    style: _homeText(
-                      context,
-                      10,
-                      color: palette.dark
-                          ? Colors.white
-                          : const Color(0xFFB18A43),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        context.homeLabel('محتوى اليوم'),
+                        style: _homeText(context, 13, weight: FontWeight.w800),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.dark
+                              ? const Color(0xFF06525A)
+                              : const Color(0xFFF8EBCB),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          context.homeLabel('آية اليوم'),
+                          style: _homeText(
+                            context,
+                            10,
+                            color: palette.dark
+                                ? Colors.white
+                                : const Color(0xFFB18A43),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 5),
                 Text(
                   '${selectedVerse?.text ?? verse} ﴿${selectedVerse?.ayah.toString() ?? '4'}﴾',
                   textDirection: TextDirection.rtl,
@@ -824,18 +832,18 @@ class DailyVerseCard extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: 'AmiriQuran',
                     fontSize: 18,
-                    height: 1.65,
+                    height: 1.5,
                     color: palette.heading,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 5),
                 Text(
                   selectedVerse == null || selectedVerse!.key == '65:4'
                       ? context.homeLabel('سورة الطلاق - الآية 4')
                       : '${surahName ?? ''} — ${selectedVerse!.ayah}',
                   style: _homeText(context, 10, color: palette.tealHeading),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 5),
                 OutlinedButton(
                   onPressed:
                       onTafsir ??
@@ -860,7 +868,8 @@ class DailyVerseCard extends StatelessWidget {
                     foregroundColor: palette.heading,
                     backgroundColor: palette.neutral,
                     side: BorderSide(color: palette.border),
-                    minimumSize: const Size(120, 36),
+                    minimumSize: const Size(120, 44),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -873,10 +882,10 @@ class DailyVerseCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Container(
-            width: 100,
-            height: 168,
+            width: 80,
+            height: 126,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
@@ -895,7 +904,7 @@ class DailyVerseCard extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: _ShareButton(
-                      text: verse,
+                      text: selectedVerse?.text ?? verse,
                       heading: context.homeLabel('آية اليوم'),
                     ),
                   ),
@@ -984,8 +993,8 @@ class JourneyCards extends StatelessWidget {
               ),
               child: _Surface(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 14,
+                  horizontal: 10,
+                  vertical: 9,
                 ),
                 child: Column(
                   children: [
@@ -996,19 +1005,19 @@ class JourneyCards extends StatelessWidget {
                         context,
                         palette.dark ? const Color(0xFF9ED9DF) : _homeTeal,
                       ),
-                      size: 29,
+                      size: 23,
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(height: 4),
                     Text(
                       items[i].$1,
                       style: _homeText(context, 11, weight: FontWeight.w800),
                     ),
-                    const SizedBox(height: 9),
+                    const SizedBox(height: 6),
                     Directionality(
                       textDirection: TextDirection.ltr,
                       child: LinearProgressIndicator(
                         value: items[i].$5,
-                        minHeight: 7,
+                        minHeight: 5,
                         borderRadius: BorderRadius.circular(8),
                         color: appAccent(context, _homeTeal),
                         backgroundColor: palette.dark
@@ -1016,7 +1025,7 @@ class JourneyCards extends StatelessWidget {
                             : const Color(0xFFEAE7E1),
                       ),
                     ),
-                    const SizedBox(height: 9),
+                    const SizedBox(height: 5),
                     Text(
                       items[i].$2,
                       maxLines: 1,
@@ -1041,8 +1050,8 @@ class FridayCard extends StatelessWidget {
   Widget build(BuildContext context) => _PhotoCard(
     image:
         'assets/home/header_${AppPalette.of(context).dark ? 'dark' : 'light'}.png',
-    height: 146,
-    minimumHeight: 146,
+    height: 118,
+    minimumHeight: 118,
     imageAlignment: Alignment.bottomLeft,
     child: Row(
       children: [
@@ -1067,12 +1076,12 @@ class FridayCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 7),
+              const SizedBox(height: 5),
               Text(
                 context.homeLabel('يوم الجمعة'),
                 style: _homeText(context, 16, weight: FontWeight.w800),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Text(
                 context.homeLabel('سورة الكهف . الصلاة على النبي ﷺ'),
                 style: _homeText(context, 10),
@@ -1126,9 +1135,9 @@ class _ArticleCard extends StatelessWidget {
     onTap: onTap,
     child: Container(
       constraints: BoxConstraints(
-        minHeight: 104 * MediaQuery.textScalerOf(context).scale(1),
+        minHeight: 82 * MediaQuery.textScalerOf(context).scale(1),
       ),
-      padding: const EdgeInsets.all(9),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         image: DecorationImage(image: AssetImage(image), fit: BoxFit.cover),
         borderRadius: BorderRadius.circular(9),
@@ -1269,7 +1278,7 @@ class _PhotoCard extends StatelessWidget {
                 ),
               ),
             ),
-            Padding(padding: const EdgeInsets.all(13), child: child),
+            Padding(padding: const EdgeInsets.all(10), child: child),
           ],
         ),
       ),
@@ -1297,7 +1306,7 @@ class _HomeButton extends StatelessWidget {
         foregroundColor: gold && AppPalette.of(context).dark
             ? AppColors.navy
             : Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       ),
       child: Row(

@@ -116,6 +116,27 @@ void main() {
     });
   }
 
+  testWidgets('home daily card shares the verse actually displayed', (
+    tester,
+  ) async {
+    final verse = repository.byKey['2:255']!;
+    await pump(
+      tester,
+      DailyVerseCard(selectedVerse: verse, surahName: 'البقرة'),
+    );
+    expect(find.text('${verse.text} ﴿${verse.ayah}﴾'), findsOneWidget);
+    final share = find.byIcon(Icons.share_outlined).first;
+    await tester.ensureVisible(share);
+    await tester.tap(share);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مشاركة النص'));
+    await tester.pumpAndSettle();
+    expect(exported.single, contains(verse.text));
+    expect(exported.single, isNot(contains(DailyVerseCard.verse)));
+    expect(exported.single, endsWith(ShareCardContent.signature));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('image choice opens the branded editor without sharing text', (
     tester,
   ) async {
