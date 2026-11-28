@@ -23,6 +23,7 @@ void main() {
   late AppSession session;
   var admin = false, deny = false;
   var conflict = false, rootOwnsSession = false;
+  var invalidLogin = false;
   final requests = <RequestOptions>[];
   final languageRows = <Map<String, dynamic>>[];
   var permissions = <String>['admin.enter', 'translations.edit'];
@@ -36,6 +37,7 @@ void main() {
     admin = false;
     deny = false;
     conflict = false;
+    invalidLogin = false;
     rootOwnsSession = false;
     requests.clear();
     languageRows.clear();
@@ -76,6 +78,19 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'https://backend.test/api/v2'))
       ..httpClientAdapter = StubHttp((request) {
         requests.add(request);
+        if (invalidLogin && request.path == '/account/login') {
+          return ResponseBody.fromString(
+            jsonEncode({
+              'errors': {
+                'email': ['invalid_credentials'],
+              },
+            }),
+            422,
+            headers: {
+              'content-type': ['application/json'],
+            },
+          );
+        }
         if (rejectContentPublish && request.path.endsWith('/publish')) {
           return ResponseBody.fromString(
             jsonEncode({
@@ -177,6 +192,20 @@ void main() {
     if (!rootOwnsSession) session.dispose();
     quran.dispose();
   });
+
+  test(
+    'invalid email credentials have a clear error without creating a session',
+    () async {
+      invalidLogin = true;
+      expect(
+        await session.login('reader@example.test', 'wrong-password'),
+        isFalse,
+      );
+      expect(session.error, 'account.invalidCredentials');
+      expect(session.profile, isNull);
+      expect(quran.account.profile, isNull);
+    },
+  );
 
   testWidgets(
     'administrator changes source visibility through app settings and failed writes do not enable it',

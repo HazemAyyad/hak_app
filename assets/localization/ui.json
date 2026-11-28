@@ -16743,5 +16743,10 @@
     "ar": "كلمة مرور حق",
     "en": "Haq password",
     "tr": "Haq parolası"
+  },
+  "account.invalidCredentials": {
+    "ar": "البريد أو كلمة مرور حق غير صحيحة.",
+    "en": "The email or Haq password is incorrect.",
+    "tr": "E-posta veya Haq parolası yanlış."
   }
 }

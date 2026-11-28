@@ -239,6 +239,10 @@ class AppSession extends ChangeNotifier {
       if (emailErrors is List &&
           emailErrors.contains('ambiguous_credentials')) {
         error = 'account.ambiguousCredentials';
+      } else if (e.response?.statusCode == 422 &&
+          emailErrors is List &&
+          emailErrors.contains('invalid_credentials')) {
+        error = 'account.invalidCredentials';
       } else if (e.response?.statusCode == 503 &&
           response is Map &&
           response['message'] == 'app_accounts_disabled') {

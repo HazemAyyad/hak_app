@@ -2,6 +2,7 @@
 
 - The shared account page and its entry points now use “My account”. Google and Facebook are the first sign-in choices; email fields open on request, and remain immediately visible if social providers are unavailable or the session needs renewal.
 - Email registration, field validation, password visibility, recovery capability gating, session ownership and the local-data merge choice retain their behavior. The password label explicitly refers to the Haq password.
+- Invalid email credentials show a specific translated message. Network and ambiguous-account errors keep their separate handling. Real email registration, logout and re-login succeeded on Redmi; a deliberately wrong password was rejected.
 - The signed-in page leads with the photo, name, email and connection status. Quran saving details, additional account options and backup tools are collapsed. Saving status does not imply that every section has finished syncing.
 - Backup activity storage is opened when its disclosure is expanded. Association pending requests are shown only for accounts with association access.
 - All new labels have Arabic, English and Turkish translations. The existing colors and typography are retained.
