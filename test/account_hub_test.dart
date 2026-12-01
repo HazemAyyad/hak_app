@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:haq_app/features/account/presentation/account_hub.dart';
+import 'package:haq_app/features/account/data/app_session.dart';
+import 'package:haq_app/features/account/presentation/account_sign_out_button.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/data/quran_sync.dart';
@@ -103,6 +105,7 @@ void main() {
     double scale = 1,
     Size size = const Size(360, 1000),
     AppLocalization? localization,
+    AppSession? session,
   }) async {
     await tester.binding.setSurfaceSize(visualSize(size));
     final screen = MaterialApp(
@@ -129,7 +132,9 @@ void main() {
             key: capture,
             child: AppearanceScope(
               controller: appearance,
-              child: Scaffold(body: AccountHubPage(controller: content)),
+              child: Scaffold(
+                body: AccountHubPage(controller: content, appSession: session),
+              ),
             ),
           ),
         ),
@@ -186,6 +191,59 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'independent account options preserve access rules and keep one sign-out',
+    (tester) async {
+      quran.account.profile = {
+        'id': 1,
+        'name': 'قارئ',
+        'email': 'reader@example.test',
+      };
+      final session = AppSession(quran.account)
+        ..profile = {
+          'id': 1,
+          'name': 'قارئ',
+          'areas': ['religious'],
+          'beneficiary_access': false,
+        }
+        ..verified = true;
+      addTearDown(session.dispose);
+      await mount(tester, session: session, size: const Size(360, 2600));
+      expect(
+        find.byKey(const ValueKey('account-help-disclosure')),
+        findsNothing,
+      );
+      expect(find.byType(AccountSignOutButton), findsOneWidget);
+      expect(find.text('لغة التطبيق'), findsNothing);
+      expect(find.text('الدعم الفني'), findsOneWidget);
+      expect(
+        find.text('أرسل مشكلة أو استفسار وتابع رد فريق الدعم'),
+        findsOneWidget,
+      );
+      expect(find.text('ملفي لدى الجمعية ورمزي'), findsNothing);
+      expect(find.text('دعواتي واستفادتي'), findsNothing);
+      session.profile = {...session.profile!, 'beneficiary_access': true};
+      session.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.text('ملفي لدى الجمعية ورمزي'), findsOneWidget);
+      expect(find.text('دعواتي واستفادتي'), findsOneWidget);
+      expect(find.byType(AccountSignOutButton), findsOneWidget);
+      session.verified = false;
+      session.notifyListeners();
+      await tester.pumpAndSettle();
+      final support = tester.widget<ListTile>(
+        find.ancestor(
+          of: find.text('الدعم الفني'),
+          matching: find.byType(ListTile),
+        ),
+      );
+      expect(support.onTap, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() => quran.account.logout());
     },
   );
 

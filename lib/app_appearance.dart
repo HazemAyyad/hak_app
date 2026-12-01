@@ -117,6 +117,9 @@ class AppAppearance extends ChangeNotifier {
       orElse: () => MoreDirectoryLayout.grid,
     );
     timed = preferences.getBool('appearance.timed') ?? false;
+    if (!timed && mode == ThemeMode.system) {
+      darkStyle = AppDarkStyle.black;
+    }
     dayStart = (preferences.getInt('appearance.dayStart') ?? 360).clamp(
       0,
       1439,
@@ -204,6 +207,10 @@ class AppAppearance extends ChangeNotifier {
 
   Future<void> setTimed(bool value) async {
     timed = value;
+    if (!timed && mode == ThemeMode.system) {
+      darkStyle = AppDarkStyle.black;
+      await preferences.setString('appearance.darkStyle', darkStyle.name);
+    }
     _startClock();
     notifyListeners();
     await preferences.setBool('appearance.timed', value);
@@ -229,15 +236,18 @@ class AppAppearance extends ChangeNotifier {
 
   Future<void> setMode(ThemeMode value, {AppDarkStyle? darkStyle}) async {
     mode = value;
-    if (darkStyle != null) this.darkStyle = darkStyle;
+    final selectedDarkStyle = value == ThemeMode.system
+        ? AppDarkStyle.black
+        : darkStyle;
+    if (selectedDarkStyle != null) this.darkStyle = selectedDarkStyle;
     timed = false;
     _startClock();
     notifyListeners();
     await Future.wait([
       preferences.setBool('appearance.timed', false),
       preferences.setString('appearance.mode', value.name),
-      if (darkStyle != null)
-        preferences.setString('appearance.darkStyle', darkStyle.name),
+      if (selectedDarkStyle != null)
+        preferences.setString('appearance.darkStyle', selectedDarkStyle.name),
     ]);
   }
 

@@ -408,12 +408,28 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
     String key, {
     bool search = false,
   }) {
-    final accent = quranReadingAccent(context, _paper(context));
-    if (audioVerseKey == key) return accent.withValues(alpha: .18);
-    if (selected?.key == key || search) return accent.withValues(alpha: .12);
+    final paper = _paper(context);
+    if (audioVerseKey == key) {
+      return quranVerseHighlightColor(
+        context,
+        paper,
+        QuranVerseHighlight.playing,
+      );
+    }
+    if (selected?.key == key || search) {
+      return quranVerseHighlightColor(
+        context,
+        paper,
+        QuranVerseHighlight.selected,
+      );
+    }
     if (controller.bookmarks.containsKey(key) ||
         controller.favorites.containsKey(key)) {
-      return accent.withValues(alpha: .1);
+      return quranVerseHighlightColor(
+        context,
+        paper,
+        QuranVerseHighlight.saved,
+      );
     }
     return null;
   }
@@ -525,7 +541,9 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                   alignment: AlignmentDirectional.centerEnd,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: ReadingDurationBadge(active: TickerMode.valuesOf(context).enabled),
+                    child: ReadingDurationBadge(
+                      active: TickerMode.valuesOf(context).enabled,
+                    ),
                   ),
                 ),
                 if (!_usesFullReadingSpace) const SizedBox(height: 78),
@@ -772,11 +790,18 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
             'quran.verseLabel',
             args: {'ayah': quranNumber(context, selected!.ayah)},
           ),
-          style: qText(context, size: 12, color: qAccent(context)),
+          style: qText(
+            context,
+            size: 12,
+            color: quranReadingAccent(context, _paper(context)),
+          ),
         ),
         const Spacer(),
         TextButton.icon(
           onPressed: () => _explanation(selected!),
+          style: TextButton.styleFrom(
+            foregroundColor: quranReadingAccent(context, _paper(context)),
+          ),
           icon: const Icon(Icons.menu_book_outlined, size: 18),
           label: Text(context.quranLabel('التفسير')),
         ),
@@ -1099,7 +1124,9 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
       onPressed: () => controller.toggleBookmark(verse.key),
       icon: Icon(
         saved ? Icons.bookmark : Icons.bookmark_outline,
-        color: saved ? qAccent(context) : _ink(context),
+        color: saved
+            ? quranReadingAccent(context, _paper(context))
+            : _ink(context),
         size: 21,
       ),
     );
@@ -1389,7 +1416,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                   const SizedBox(height: 12),
                   ListTile(
                     key: const ValueKey('quran-reading-from-verse'),
-                    leading: Icon(Icons.playlist_play, color: qAccent(context)),
+                    leading: Icon(
+                      Icons.playlist_play,
+                      color: AppPalette.of(context).tealHeading,
+                    ),
                     title: Text(context.tr('quran.startReadingFrom')),
                     onTap: () {
                       Navigator.pop(sheetContext);
@@ -1397,7 +1427,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     },
                   ),
                   ListTile(
-                    leading: Icon(Icons.play_arrow, color: qAccent(context)),
+                    leading: Icon(
+                      Icons.play_arrow,
+                      color: AppPalette.of(context).tealHeading,
+                    ),
                     title: Text(context.quranLabel('استماع إلى الآية')),
                     onTap: () {
                       Navigator.pop(sheetContext);
@@ -1405,7 +1438,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.menu_book_outlined, color: qNavy),
+                    leading: Icon(
+                      Icons.menu_book_outlined,
+                      color: AppPalette.of(context).heading,
+                    ),
                     title: Text(context.quranLabel('تفسير الآية')),
                     onTap: () {
                       Navigator.pop(sheetContext);
@@ -1413,9 +1449,9 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     },
                   ),
                   ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.description_outlined,
-                      color: qNavy,
+                      color: AppPalette.of(context).heading,
                     ),
                     title: Text(context.quranLabel('معاني الكلمات')),
                     onTap: () {
@@ -1424,7 +1460,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     },
                   ),
                   ListTile(
-                    leading: Icon(Icons.repeat, color: qAccent(context)),
+                    leading: Icon(
+                      Icons.repeat,
+                      color: AppPalette.of(context).tealHeading,
+                    ),
                     title: Text(context.quranLabel('استماع وتكرار نطاق آيات')),
                     onTap: () {
                       Navigator.pop(sheetContext);
@@ -1432,7 +1471,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     },
                   ),
                   ListTile(
-                    leading: Icon(Icons.headphones, color: qAccent(context)),
+                    leading: Icon(
+                      Icons.headphones,
+                      color: AppPalette.of(context).tealHeading,
+                    ),
                     title: Text(context.quranLabel('اختيار قارئ الآيات')),
                     onTap: () {
                       Navigator.pop(sheetContext);
@@ -1442,7 +1484,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                   ListTile(
                     leading: Icon(
                       Icons.favorite_border,
-                      color: qAccent(context),
+                      color: AppPalette.of(context).tealHeading,
                     ),
                     title: Text(
                       controller.favorites.containsKey(verse.key)
@@ -1452,7 +1494,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     onTap: () => controller.toggleFavorite(verse.key),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.bookmark_outline, color: qGold),
+                    leading: Icon(
+                      Icons.bookmark_outline,
+                      color: AppPalette.of(context).gold,
+                    ),
                     title: Text(
                       controller.bookmarks.containsKey(verse.key)
                           ? context.quranLabel('إزالة العلامة المرجعية')
@@ -1461,7 +1506,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     onTap: () => controller.toggleBookmark(verse.key),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.copy_outlined, color: qNavy),
+                    leading: Icon(
+                      Icons.copy_outlined,
+                      color: AppPalette.of(context).heading,
+                    ),
                     title: Text(context.quranLabel('نسخ الآية')),
                     onTap: () async {
                       await Clipboard.setData(
@@ -1481,7 +1529,10 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.share_outlined, color: qNavy),
+                    leading: Icon(
+                      Icons.share_outlined,
+                      color: AppPalette.of(context).heading,
+                    ),
                     title: Text(context.quranLabel('مشاركة الآية')),
                     onTap: () {
                       Navigator.pop(sheetContext);

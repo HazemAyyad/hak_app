@@ -996,15 +996,13 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
         if (intent?.action == "stop") { stopSelf(); return START_NOT_STICKY }
         if (!Settings.canDrawOverlays(this) || !HaqReminders.allowed(this) || !HaqReminders.hasOverlay(HaqReminders.plan(this))) { stopSelf(); return START_NOT_STICKY }
         HaqReminders.channels(this)
-        val stop = PendingIntent.getService(this, 0, Intent(this, HaqOverlayService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "haq_overlay") else Notification.Builder(this)
         startForeground(7249, builder.setSmallIcon(R.drawable.ic_haq_reminder).setContentTitle(HaqReminders.ui(this@HaqOverlayService, "native.overlayTitle", "تذكيرات حق العائمة تعمل"))
-            .setContentText(HaqReminders.ui(this@HaqOverlayService, "native.overlayBody", "اضغط إيقاف لإنهاء الظهور فوق التطبيقات")).setOngoing(true)
+            .setContentText(HaqReminders.ui(this@HaqOverlayService, "native.overlayRunningBody", "التذكيرات العائمة مفعّلة. يمكنك إيقافها من إعدادات تطبيق حق")).setOngoing(true)
             .setOnlyAlertOnce(true).setShowWhen(false).setCategory(Notification.CATEGORY_SERVICE)
             .setContentIntent(HaqReminders.open(this, "settings", HaqReminders.plan(this).optString("scope")))
             .setSound(null).setDefaults(0)
-            .apply { if (Build.VERSION.SDK_INT < 26) setPriority(Notification.PRIORITY_LOW) }
-            .addAction(Notification.Action.Builder(null, HaqReminders.ui(this@HaqOverlayService, "native.stop", "إيقاف"), stop).build()).build())
+            .apply { if (Build.VERSION.SDK_INT < 26) setPriority(Notification.PRIORITY_LOW) }.build())
         reload(); HaqReminders.restore(this)
         return START_NOT_STICKY
     }

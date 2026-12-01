@@ -208,11 +208,23 @@ class _ReflowParagraphState extends State<_ReflowParagraph> {
     final options = widget.options;
     final isMarker = marker.hasMatch(word.text.trim());
     final background = word.key == options.playing
-        ? widget.accent.withValues(alpha: .18)
+        ? quranVerseHighlightColor(
+            context,
+            options.paper,
+            QuranVerseHighlight.playing,
+          )
         : word.key == options.selected
-        ? widget.accent.withValues(alpha: .12)
+        ? quranVerseHighlightColor(
+            context,
+            options.paper,
+            QuranVerseHighlight.selected,
+          )
         : options.bookmarks.contains(word.key)
-        ? widget.accent.withValues(alpha: .1)
+        ? quranVerseHighlightColor(
+            context,
+            options.paper,
+            QuranVerseHighlight.saved,
+          )
         : Colors.transparent;
     final target = firstWords.add(word.key)
         ? targets.putIfAbsent(word.key, GlobalKey.new)

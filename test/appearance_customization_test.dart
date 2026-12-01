@@ -27,6 +27,37 @@ void main() {
   });
 
   test(
+    'automatic mode uses black after navy selection and reopening old preferences',
+    () async {
+      final appearance = AppAppearance(prefs);
+      addTearDown(appearance.dispose);
+      expect(appearance.mode, ThemeMode.system);
+      expect(appearance.darkStyle, AppDarkStyle.black);
+      await appearance.setMode(
+        ThemeMode.dark,
+        darkStyle: AppDarkStyle.original,
+      );
+      expect(appearance.darkStyle, AppDarkStyle.original);
+      await appearance.setMode(ThemeMode.system);
+      expect(appearance.darkStyle, AppDarkStyle.black);
+      expect(prefs.getString('appearance.darkStyle'), 'black');
+      // Existing installs may still store the former navy style for automatic.
+      await prefs.setString('appearance.darkStyle', 'original');
+      final reopened = AppAppearance(prefs);
+      expect(reopened.mode, ThemeMode.system);
+      expect(reopened.darkStyle, AppDarkStyle.black);
+      reopened.dispose();
+      await prefs.setBool('appearance.timed', true);
+      final scheduled = AppAppearance(prefs);
+      expect(scheduled.darkStyle, AppDarkStyle.original);
+      await scheduled.setTimed(false);
+      expect(scheduled.mode, ThemeMode.system);
+      expect(scheduled.darkStyle, AppDarkStyle.black);
+      scheduled.dispose();
+    },
+  );
+
+  test(
     'ten accents survive reopening; unknown saved color uses original',
     () async {
       final appearance = AppAppearance(prefs);

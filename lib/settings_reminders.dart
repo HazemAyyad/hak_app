@@ -565,9 +565,7 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
               Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
-                  context.settingsLabel(
-                    'التشغيل العائم يحتاج إشعار خدمة صامتًا من Android مع زر إيقاف. يمكنك إدارة ظهوره من إعدادات قناته. لا يظهر الذكر فوق شاشة القفل.',
-                  ),
+                  context.tr('settings.overlayNotice.serviceInfo'),
                   style: TextStyle(fontSize: 12, height: 1.6),
                 ),
               ),

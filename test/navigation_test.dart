@@ -283,6 +283,14 @@ void main() {
 
     final black = find.byKey(const ValueKey('app-mode-black'));
     final original = find.byKey(const ValueKey('app-mode-original'));
+    expect(
+      find.descendant(of: black, matching: find.text('داكن')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: original, matching: find.text('كحلي')),
+      findsOneWidget,
+    );
     await tester.tap(black);
     await tester.pumpAndSettle();
     var context = tester.element(black);
@@ -300,6 +308,20 @@ void main() {
     await tester.pumpAndSettle();
     context = tester.element(original);
     expect(AppPalette.of(context).background, const Color(0xFF0B1722));
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final automatic = find.byKey(const ValueKey('app-mode-system'));
+    await tester.tap(automatic);
+    await tester.pumpAndSettle();
+    context = tester.element(automatic);
+    expect(appearance.mode, ThemeMode.system);
+    expect(AppPalette.of(context).background, Colors.black);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await tester.pumpAndSettle();
+    expect(
+      AppPalette.of(tester.element(automatic)).background,
+      const Color(0xFFFFFCF7),
+    );
     await tester.tap(black);
     await tester.pumpAndSettle();
     await tab(tester, AppSection.home);

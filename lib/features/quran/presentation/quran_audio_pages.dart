@@ -586,18 +586,6 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
                     selected: verseMode ? 0 : 1,
                     onSelect: (value) => setState(() => verseMode = value == 0),
                   ),
-                  if (verseMode)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: TextButton(
-                        onPressed: () => setState(() => verseMode = false),
-                        child: Text(
-                          context.quranLabel(
-                            'اللحيدان متاح في تلاوة السورة كاملة',
-                          ),
-                        ),
-                      ),
-                    ),
                   const SizedBox(height: 12),
                   QSegments(
                     labels: [

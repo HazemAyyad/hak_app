@@ -330,7 +330,7 @@ class _SettingsDetailPageState extends State<SettingsDetailPage> {
         const Color(0xFF87651F),
       ),
       (
-        context.settingsLabel('داكن'),
+        context.tr('settings.navyMode', fallback: 'كحلي'),
         ThemeMode.dark,
         AppDarkStyle.original,
         Icons.dark_mode_outlined,
@@ -338,7 +338,7 @@ class _SettingsDetailPageState extends State<SettingsDetailPage> {
         const Color(0xFF89DAD0),
       ),
       (
-        context.tr('settings.blackMode', fallback: 'أسود'),
+        context.tr('settings.blackMode', fallback: 'داكن'),
         ThemeMode.dark,
         AppDarkStyle.black,
         Icons.dark_mode_outlined,

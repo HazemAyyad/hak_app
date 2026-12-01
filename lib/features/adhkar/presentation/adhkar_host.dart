@@ -781,17 +781,6 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
                                 );
                               },
                             ),
-                            const SizedBox(height: 16),
-                            Text(
-                              context.adhkarLabel(
-                                'حصن المسلم • نصوص وأعداد موثّقة، وتقدّمك محفوظ على الجهاز',
-                              ),
-                              style: TextStyle(
-                                color: colors.muted,
-                                fontSize: 12,
-                                height: 1.7,
-                              ),
-                            ),
                           ],
                         ),
                       ),

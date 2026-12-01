@@ -28,6 +28,7 @@ class QuranMushafLine extends StatefulWidget {
     this.bookmarks = const {},
     this.ink = const Color(0xFF17150F),
     this.ornamentColor,
+    this.paper = qCream,
   });
   final List<MushafWord> words;
   final String fontFamily;
@@ -35,6 +36,7 @@ class QuranMushafLine extends StatefulWidget {
   final String? playing;
   final Set<String> bookmarks;
   final Color ink;
+  final Color paper;
   final Color? ornamentColor;
   final double fontSize;
   final bool centered;
@@ -177,11 +179,24 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: word.key == widget.playing
-                                ? qAccent(context).withValues(alpha: .18)
+                                ? quranVerseHighlightColor(
+                                    context,
+                                    widget.paper,
+                                    QuranVerseHighlight.playing,
+                                  )
                                 : word.key == widget.selected
-                                ? const Color(0x20C7A45A)
+                                ? quranVerseHighlightColor(
+                                    context,
+                                    widget.paper,
+                                    QuranVerseHighlight.selected,
+                                    lightTint: const Color(0xFFC7A45A),
+                                  )
                                 : widget.bookmarks.contains(word.key)
-                                ? qAccent(context).withValues(alpha: .1)
+                                ? quranVerseHighlightColor(
+                                    context,
+                                    widget.paper,
+                                    QuranVerseHighlight.saved,
+                                  )
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(3),
                           ),

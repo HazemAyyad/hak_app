@@ -661,6 +661,7 @@ class MushafCanvas extends StatelessWidget {
       fontFamily: face,
       ink: ink,
       ornamentColor: ornamentColor,
+      paper: paper,
       useUnicode: fontFamily != null,
       fontSize: fontSize,
       centered: data.page <= 2,

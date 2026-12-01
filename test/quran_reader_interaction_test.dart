@@ -13,6 +13,7 @@ import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/main.dart';
 import 'package:haq_app/features/quran/data/quran_content.dart';
+import 'package:haq_app/features/quran/data/quran_font_appearance.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_page_downloads.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
@@ -29,6 +30,11 @@ import 'package:haq_app/features/quran/presentation/quran_widgets.dart';
 
 class ReaderContent extends QuranContent {
   final pageRequests = <int>[];
+  @override
+  Future<void> pageFont(
+    int page, {
+    QuranPageFont appearance = QuranPageFont.original,
+  }) async {}
   @override
   Future<MushafPageData> page(
     int page,
@@ -130,6 +136,11 @@ void main() {
     await (FontLoader(
       'QuranTajweedPage2',
     )..addFont(rootBundle.load('assets/fonts/AmiriQuran.ttf'))).load();
+    for (final appearance in [QuranPageFont.dark, QuranPageFont.monochrome]) {
+      await (FontLoader(
+        MushafPageData.fontFor(2, appearance),
+      )..addFont(rootBundle.load('assets/fonts/AmiriQuran.ttf'))).load();
+    }
   });
   setUp(() async {
     SharedPreferences.setMockInitialValues({...completedSectionGuides});
@@ -935,10 +946,51 @@ void main() {
     },
   );
 
-  for (final mode in QuranReadingMode.values) {
+  for (final darkStyle in AppDarkStyle.values) {
+    testWidgets('night ayah option icons remain legible ${darkStyle.name}', (
+      tester,
+    ) async {
+      await appearance.setMode(ThemeMode.dark, darkStyle: darkStyle);
+      controller.setPaper(darkStyle == AppDarkStyle.black ? 'dark' : 'navy');
+      await open(tester, '2:2', QuranReadingMode.ayah);
+      await tester.longPress(
+        find.byKey(const ValueKey('quran-verse-text-2:2')),
+      );
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      final sheetContext = tester.element(sheet);
+      final background = AppPalette.of(sheetContext).surface;
+      for (final tile in tester.widgetList<ListTile>(
+        find.descendant(of: sheet, matching: find.byType(ListTile)),
+      )) {
+        final icon = tile.leading! as Icon;
+        final color = icon.color!;
+        final a = color.computeLuminance(), b = background.computeLuminance();
+        expect(
+          (a + .05) / (b + .05),
+          greaterThanOrEqualTo(3),
+          reason: '${icon.icon} on ${darkStyle.name}',
+        );
+      }
+      await capture(tester, 'ayah-options-${darkStyle.name}');
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final (mode, darkStyle) in [
+    for (final mode in QuranReadingMode.values)
+      for (final style in <AppDarkStyle?>[null, ...AppDarkStyle.values])
+        (mode, style),
+  ]) {
     testWidgets(
-      'favorites and bookmarks highlight the full ayah in ${mode.name}',
+      'favorites and bookmarks highlight the full ayah in ${mode.name} ${darkStyle?.name ?? 'light'}',
       (tester) async {
+        if (darkStyle != null) {
+          await appearance.setMode(ThemeMode.dark, darkStyle: darkStyle);
+          controller.setPaper(
+            darkStyle == AppDarkStyle.black ? 'dark' : 'navy',
+          );
+        }
         controller.toggleFavorite('2:2');
         controller.toggleBookmark('2:2');
         await open(tester, '2:2', mode);
@@ -985,6 +1037,18 @@ void main() {
 
         final highlighted = background();
         expect(highlighted, isNotNull);
+        if (darkStyle != null) {
+          final paper = darkStyle == AppDarkStyle.black
+              ? Colors.black
+              : const Color(0xFF172833);
+          final effective = Color.alphaBlend(highlighted!, paper);
+          expect(
+            (effective.computeLuminance() + .05) /
+                (paper.computeLuminance() + .05),
+            greaterThanOrEqualTo(1.8),
+          );
+          await capture(tester, 'verse-saved-${mode.name}-${darkStyle.name}');
+        }
         controller.toggleBookmark('2:2');
         await tester.pumpAndSettle();
         expect(

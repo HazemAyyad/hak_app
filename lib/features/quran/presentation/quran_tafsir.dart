@@ -594,7 +594,10 @@ class _QuranExplanationState extends State<QuranExplanation> {
                                       ? AppPalette.of(context).heading
                                       : const Color(0xFF171D28),
                                 ),
-                                qAccent(context),
+                                quranReadingAccent(
+                                  context,
+                                  AppPalette.of(context).surface,
+                                ),
                               ),
                               textDirection: contentTextDirection(text.text),
                               style: TextStyle(

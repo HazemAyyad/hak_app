@@ -122,6 +122,31 @@ void main() {
   });
 
   test(
+    'playing a saved old Juhany ayah uses the replacement source and boundaries',
+    () async {
+      final reciter = quran.catalog!.recitations.singleWhere(
+        (r) => r.id == 'everyayah:juhany',
+      );
+      final expected = reciter.track(quran.repository(), 1, ayah: 1);
+      final old = QuranAudioTrack.fromJson({
+        ...expected.toJson(),
+        'version': 'catalog-2026-10-13',
+        'url':
+            'https://everyayah.com/data/Abdullaah_3awwaad_Al-Juhaynee_128kbps/001001.mp3',
+        'clipStartMs': null,
+        'clipEndMs': null,
+      });
+      await quran.playTracks([old]);
+      expect(quran.current!.version, expected.version);
+      expect(quran.current!.url, expected.url);
+      final source = player.sequence.single as ClippingAudioSource;
+      expect(source.child.uri, Uri.parse(expected.url));
+      expect(source.start, Duration(milliseconds: expected.clipStartMs!));
+      expect(source.end, Duration(milliseconds: expected.clipEndMs!));
+    },
+  );
+
+  test(
     'switching an ayah reciter preserves the current ayah and paused queue',
     () async {
       final verse = quran.repository().byKey['2:2']!;
@@ -131,12 +156,13 @@ void main() {
       expect(quran.playing, isFalse);
 
       final reciter = quran.catalog!.recitations.firstWhere(
-        (entry) => entry.id == 'everyayah:sudais',
+        (entry) => entry.id == 'everyayah:luhaydan',
       );
       await quran.switchReciter(reciter);
 
       expect(quran.current!.ayah, 3);
       expect(quran.current!.recitation, reciter.id);
+      expect(quran.current!.isClipped, isTrue);
       expect(quran.playingTracks.map((track) => track.ayah), [
         2,
         3,

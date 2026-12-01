@@ -109,7 +109,7 @@ void main() {
       );
       expect(
         catalog.approvedRecitations.where((row) => row.verseAudio).length,
-        7,
+        8,
       );
       expect(
         catalog.approvedRecitations.any(

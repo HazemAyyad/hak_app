@@ -85,6 +85,42 @@ Color quranReadingAccent(BuildContext context, Color paper) {
       : AppAccent(selected, Brightness.light).strong;
 }
 
+enum QuranVerseHighlight { saved, selected, playing }
+
+Color quranVerseHighlightColor(
+  BuildContext context,
+  Color paper,
+  QuranVerseHighlight state, {
+  Color? lightTint,
+}) {
+  final accent = quranReadingAccent(context, paper);
+  if (paper.computeLuminance() >= .2) {
+    return (lightTint ?? accent).withValues(
+      alpha: switch (state) {
+        QuranVerseHighlight.playing => .18,
+        QuranVerseHighlight.selected => .12,
+        QuranVerseHighlight.saved => .1,
+      },
+    );
+  }
+  final target = switch (state) {
+    QuranVerseHighlight.saved => 1.8,
+    QuranVerseHighlight.selected => 2.25,
+    QuranVerseHighlight.playing => 2.7,
+  };
+  // Use the actual reading paper, including a manually selected night paper.
+  // A solid blended color avoids repeatedly weakening the tint in nested spans.
+  var background = paper;
+  for (var opacity = .18; opacity <= .66; opacity += .02) {
+    background = Color.alphaBlend(accent.withValues(alpha: opacity), paper);
+    final contrast =
+        (background.computeLuminance() + .05) /
+        (paper.computeLuminance() + .05);
+    if (contrast >= target) break;
+  }
+  return background;
+}
+
 TextStyle qText(
   BuildContext context, {
   double size = 14,

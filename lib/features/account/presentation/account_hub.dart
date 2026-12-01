@@ -1,7 +1,6 @@
 import '../../../app_loading.dart';
 import '../../../core/localization/ui_text.dart';
 import 'account_labels.dart';
-import 'account_sign_out_button.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
@@ -25,7 +24,6 @@ import '../data/facebook_account.dart';
 import '../data/haq_backup.dart';
 import '../../../app_appearance.dart';
 import '../../../core/localization/app_localization.dart';
-import '../../../core/localization/language_page.dart';
 import '../data/app_session.dart';
 import 'app_account_page.dart';
 
@@ -135,209 +133,207 @@ class _AppAccessPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
-    builder: (context, _) => Card(
-      child: ExpansionTile(
-        key: const ValueKey('account-help-disclosure'),
-        leading: const Icon(Icons.help_outline),
-        title: Text(
-          context.tr(
-            'account.simple.help',
-            fallback: 'المساعدة وخيارات إضافية',
-          ),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (session.profile != null) ...[
-                  if (_hasBeneficiaryProfile) ...[
-                    OutlinedButton.icon(
-                      onPressed: session.verified
-                          ? () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    AssociationProfilePage(session: session),
-                              ),
-                            )
-                          : null,
-                      icon: const Icon(Icons.badge_outlined),
-                      label: const Text('ملفي لدى الجمعية ورمزي'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: session.verified
-                          ? () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => AssociationInvitationsPage(
-                                  session: session,
-                                ),
-                              ),
-                            )
-                          : null,
-                      icon: const Icon(Icons.event_available_outlined),
-                      label: const Text('دعواتي واستفادتي'),
-                    ),
-                  ],
-                  OutlinedButton.icon(
-                    onPressed: session.verified
-                        ? () => Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => AssociationCommunicationPage(
-                                session: session,
-                                module: 'support',
-                              ),
-                            ),
-                          )
-                        : null,
-                    icon: const Icon(Icons.headset_mic_outlined),
-                    label: const Text('الدعم الفني'),
-                  ),
-                  if (_hasBeneficiaryProfile)
-                    OutlinedButton.icon(
-                      onPressed: session.verified
-                          ? () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => AssociationCommunicationPage(
-                                  session: session,
-                                  module: 'chat',
-                                ),
-                              ),
-                            )
-                          : null,
-                      icon: const Icon(Icons.forum_outlined),
-                      label: const Text('التواصل مع الجمعية'),
-                    ),
-                  if (_hasBeneficiaryProfile)
-                    OutlinedButton.icon(
-                      onPressed: session.verified
-                          ? () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    AssociationPendingPage(session: session),
-                              ),
-                            )
-                          : null,
-                      icon: const Icon(Icons.sync),
-                      label: const Text('عملياتي المعلقة'),
-                    ),
-                  if (accountPush != null)
-                    ListenableBuilder(
-                      listenable: accountPush!,
-                      builder: (context, _) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('إشعارات حسابي على الهاتف'),
-                            subtitle: Text(
-                              accountPush!.active
-                                  ? 'مفعّلة لهذا الحساب'
-                                  : accountPush!.available
-                                  ? 'يمكن تفعيلها بإذن إشعارات الهاتف'
-                                  : 'الإشعارات محفوظة داخل حسابك',
-                            ),
-                            value: accountPush!.wanted,
-                            onChanged: accountPush!.busy || !session.verified
-                                ? null
-                                : accountPush!.setEnabled,
-                          ),
-                          if (accountPush!.wanted &&
-                              !accountPush!.active &&
-                              accountPush!.available)
-                            TextButton(
-                              onPressed: accountPush!.busy
-                                  ? null
-                                  : () => accountPush!.reconcile(
-                                      requestPermission: true,
-                                      force: true,
-                                    ),
-                              child: const Text('تفعيل إشعارات الهاتف'),
-                            ),
-                          if (accountPush!.error != null)
-                            Text(accountPush!.error!),
-                        ],
+    builder: (context, _) => Column(
+      key: const ValueKey('account-access-options'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (session.profile != null) ...[
+          if (_hasBeneficiaryProfile) ...[
+            _AccountAccessTile(
+              onPressed: session.verified
+                  ? () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            AssociationProfilePage(session: session),
                       ),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: session.verified
-                        ? () => Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  AssociationInboxPage(session: session),
-                            ),
-                          )
-                        : null,
-                    icon: const Icon(Icons.notifications_outlined),
-                    label: const Text('إشعارات حسابي'),
-                  ),
-                  if (_hasBeneficiaryProfile)
-                    OutlinedButton.icon(
-                      onPressed: session.verified
-                          ? () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    AssociationPortalPage(session: session),
-                              ),
-                            )
-                          : null,
-                      icon: const Icon(Icons.volunteer_activism_outlined),
-                      label: const Text('خدمات الجمعية وطلباتي'),
-                    ),
-                  if (session.admin && onOpenAdmin != null)
-                    FilledButton.icon(
-                      onPressed: onOpenAdmin,
-                      icon: const Icon(Icons.admin_panel_settings_outlined),
-                      label: Text(context.tr('admin.title')),
-                    ),
-                  if (!session.verified)
-                    TextButton(
-                      onPressed: session.refresh,
-                      child: Text(context.tr('common.retry')),
-                    ),
-                  if (_hasBeneficiaryProfile &&
-                      session.verified &&
-                      session.areas.length == 1)
-                    OutlinedButton(
-                      onPressed: session.busy
-                          ? null
-                          : () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    LinkAccountPage(session: session),
-                              ),
-                            ),
-                      child: Text(context.tr('account.link')),
-                    ),
-                  AccountSignOutButton(
-                    onPressed: session.busy ? null : session.logout,
-                  ),
-                ],
-                if (session.profile != null && session.error != null)
-                  Text(context.tr(session.error!)),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.push(
+                    )
+                  : null,
+              icon: const Icon(Icons.badge_outlined),
+              title: const Text('ملفي لدى الجمعية ورمزي'),
+            ),
+            _AccountAccessTile(
+              onPressed: session.verified
+                  ? () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            AssociationInvitationsPage(session: session),
+                      ),
+                    )
+                  : null,
+              icon: const Icon(Icons.event_available_outlined),
+              title: const Text('دعواتي واستفادتي'),
+            ),
+          ],
+          _AccountAccessTile(
+            onPressed: session.verified
+                ? () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
-                      builder: (_) => const LanguagePage(),
+                      builder: (_) => AssociationCommunicationPage(
+                        session: session,
+                        module: 'support',
+                      ),
                     ),
-                  ),
-                  icon: const Icon(Icons.language),
-                  label: Text(context.tr('language.title')),
-                ),
-              ],
-            ),
+                  )
+                : null,
+            icon: const Icon(Icons.headset_mic_outlined),
+            title: Text(context.tr('account.support.title')),
+            subtitle: context.tr('account.support.description'),
           ),
+          if (_hasBeneficiaryProfile)
+            _AccountAccessTile(
+              onPressed: session.verified
+                  ? () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => AssociationCommunicationPage(
+                          session: session,
+                          module: 'chat',
+                        ),
+                      ),
+                    )
+                  : null,
+              icon: const Icon(Icons.forum_outlined),
+              title: const Text('التواصل مع الجمعية'),
+            ),
+          if (_hasBeneficiaryProfile)
+            _AccountAccessTile(
+              onPressed: session.verified
+                  ? () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            AssociationPendingPage(session: session),
+                      ),
+                    )
+                  : null,
+              icon: const Icon(Icons.sync),
+              title: const Text('عملياتي المعلقة'),
+            ),
+          if (accountPush != null)
+            ListenableBuilder(
+              listenable: accountPush!,
+              builder: (context, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('إشعارات حسابي على الهاتف'),
+                    subtitle: Text(
+                      accountPush!.active
+                          ? 'مفعّلة لهذا الحساب'
+                          : accountPush!.available
+                          ? 'يمكن تفعيلها بإذن إشعارات الهاتف'
+                          : 'الإشعارات محفوظة داخل حسابك',
+                    ),
+                    value: accountPush!.wanted,
+                    onChanged: accountPush!.busy || !session.verified
+                        ? null
+                        : accountPush!.setEnabled,
+                  ),
+                  if (accountPush!.wanted &&
+                      !accountPush!.active &&
+                      accountPush!.available)
+                    TextButton(
+                      onPressed: accountPush!.busy
+                          ? null
+                          : () => accountPush!.reconcile(
+                              requestPermission: true,
+                              force: true,
+                            ),
+                      child: const Text('تفعيل إشعارات الهاتف'),
+                    ),
+                  if (accountPush!.error != null) Text(accountPush!.error!),
+                ],
+              ),
+            ),
+          _AccountAccessTile(
+            onPressed: session.verified
+                ? () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => AssociationInboxPage(session: session),
+                    ),
+                  )
+                : null,
+            icon: const Icon(Icons.notifications_outlined),
+            title: const Text('إشعارات حسابي'),
+          ),
+          if (_hasBeneficiaryProfile)
+            _AccountAccessTile(
+              onPressed: session.verified
+                  ? () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => AssociationPortalPage(session: session),
+                      ),
+                    )
+                  : null,
+              icon: const Icon(Icons.volunteer_activism_outlined),
+              title: const Text('خدمات الجمعية وطلباتي'),
+            ),
+          if (session.admin && onOpenAdmin != null)
+            _AccountAccessTile(
+              onPressed: onOpenAdmin,
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              title: Text(context.tr('admin.title')),
+            ),
+          if (!session.verified)
+            TextButton(
+              onPressed: session.refresh,
+              child: Text(context.tr('common.retry')),
+            ),
+          if (_hasBeneficiaryProfile &&
+              session.verified &&
+              session.areas.length == 1)
+            _AccountAccessTile(
+              icon: const Icon(Icons.link),
+              onPressed: session.busy
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => LinkAccountPage(session: session),
+                      ),
+                    ),
+              title: Text(context.tr('account.link')),
+            ),
         ],
+        if (session.profile != null && session.error != null)
+          Text(context.tr(session.error!)),
+      ],
+    ),
+  );
+}
+
+class _AccountAccessTile extends StatelessWidget {
+  const _AccountAccessTile({
+    required this.icon,
+    required this.title,
+    this.onPressed,
+    this.subtitle,
+  });
+  final Widget icon, title;
+  final VoidCallback? onPressed;
+  final String? subtitle;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      leading: IconTheme(
+        data: IconThemeData(color: AppPalette.of(context).tealHeading),
+        child: icon,
       ),
+      title: title,
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      trailing: Icon(
+        Directionality.of(context) == TextDirection.rtl
+            ? Icons.chevron_left
+            : Icons.chevron_right,
+      ),
+      enabled: onPressed != null,
+      onTap: onPressed,
     ),
   );
 }
