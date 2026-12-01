@@ -46,8 +46,6 @@ class _KhatmaTestDownloads extends QuranDownloads {
     notifyListeners();
   }
 
-  @override
-  void dispose() {}
 }
 
 void main() {
@@ -375,6 +373,77 @@ void main() {
     },
   );
   testWidgets(
+    'first khatma portion shows animated help once per plan and keeps account changes private',
+    (tester) async {
+      await tester.runAsync(
+        () => c.saveKhatma(c.replanKhatma(khatma, c.day, pagesPerDay: 1)),
+      );
+      await pump(tester, ProgressSection.khatma);
+      await tester.tap(find.byKey(const ValueKey('khatma-plan-day-1')));
+      await settle(tester);
+      expect(find.text('احفظ مكان توقّفك'), findsOneWidget);
+      expect(find.byKey(const ValueKey('khatma-reader')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('khatma-double-tap-demo')),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(c.lastRead(khatma), isNull);
+      expect(c.readPages(khatma), isEmpty);
+      await capture(tester, 'khatma-first-open-help');
+      await tester.tap(find.text('فهمت'));
+      await settle(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      await tester.tap(find.text('تأكيد الخروج'));
+      await settle(tester);
+      // Opening a different portion and reopening the page retain the flag.
+      await tester.tap(find.byKey(const ValueKey('khatma-plan-day-2')));
+      await settle(tester);
+      expect(find.text('احفظ مكان توقّفك'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+      await pump(tester, ProgressSection.khatma);
+      await tester.tap(find.byKey(const ValueKey('khatma-plan-day-1')));
+      await settle(tester);
+      expect(find.text('احفظ مكان توقّفك'), findsNothing);
+      // The same explanation remains available from the help button.
+      await tester.tap(find.byTooltip('طريقة حفظ مكان التوقف'));
+      await settle(tester);
+      expect(
+        find.byKey(const ValueKey('khatma-double-tap-demo')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('فهمت'));
+      await settle(tester);
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+      final next = QuranKhatma(
+        id: operationId(),
+        title: 'ختمة جديدة',
+        startDate: c.day,
+        endDate: c.day,
+        epoch: operationId(),
+      );
+      await tester.runAsync(() async {
+        await c.saveKhatma(c.khatmas.single.copyWith(archived: true));
+        await c.saveKhatma(next);
+      });
+      await pump(tester, ProgressSection.khatma);
+      await tester.tap(find.byKey(const ValueKey('khatma-plan-day-1')));
+      await settle(tester);
+      expect(find.text('احفظ مكان توقّفك'), findsOneWidget);
+      // Switching accounts dismisses the private reader and its tutorial.
+      quran.account.profile = {'id': 7};
+      activity.changed('account.7');
+      await settle(tester);
+      expect(find.text('احفظ مكان توقّفك'), findsNothing);
+      expect(find.byKey(const ValueKey('khatma-reader')), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
     'khatma bounded reader saves only explicit double taps and finish actions',
     (tester) async {
       khatma = khatma.copyWith(
@@ -388,6 +457,13 @@ void main() {
       final reader = find.byKey(const ValueKey('khatma-reader'));
       expect(reader, findsOneWidget);
       expect(find.byKey(const ValueKey('khatma-verse-2:1')), findsNothing);
+      expect(find.text('احفظ مكان توقّفك'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('khatma-double-tap-demo')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('فهمت'));
+      await settle(tester);
       await tester.tap(find.byKey(const ValueKey('khatma-verse-1:1')));
       await settle(tester);
       await tester.runAsync(c.refresh);

@@ -32,6 +32,8 @@ class KhatmaReaderPreferences {
       );
 
   static String storageKey(String scope) => 'khatma.reader.v1.$scope';
+  static String helpSeenKey(String scope, String khatmaId) =>
+      'khatma.reader.help-seen.v1.$scope.$khatmaId';
   static KhatmaReaderPreferences load(SharedPreferences? prefs, String scope) {
     try {
       final raw = prefs?.getString(storageKey(scope));

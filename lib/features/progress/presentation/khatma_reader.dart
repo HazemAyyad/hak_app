@@ -71,6 +71,28 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
     _saved = widget.c.lastRead(widget.k)?.key;
     _prefs = KhatmaReaderPreferences.load(_quran.preferences, widget.c.scope);
     _positions.itemPositions.addListener(_visibleChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_showInitialHelp());
+    });
+  }
+
+  Future<void> _showInitialHelp() async {
+    if (!mounted || !_valid || widget.c.lastRead(_current!) != null) return;
+    final preferences = _quran.preferences;
+    final key = KhatmaReaderPreferences.helpSeenKey(
+      widget.c.scope,
+      widget.k.id,
+    );
+    if (preferences?.get(key) == true) return;
+    // Present above the rendered verses. Showing this example never records
+    // reading progress; its flag belongs only to this account and plan.
+    final dialog = _help();
+    try {
+      await preferences?.setBool(key, true);
+    } catch (_) {
+      // A preference write failure must not interrupt the reading tutorial.
+    }
+    await dialog;
   }
 
   @override
@@ -259,8 +281,9 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
     }
   }
 
-  void _help() => showDialog<void>(
+  Future<void> _help() => showDialog<void>(
     context: context,
+    useRootNavigator: false,
     builder: (dialog) => AlertDialog(
       title: Text(
         _readerLabel(context, 'احفظ مكان توقّفك', 'Save your stopping place'),

@@ -16,7 +16,7 @@ The reference was pulled and inspected through REA/JADX. Device interaction used
 | Exit | Unsaved-position notice, Return / Confirm exit | Same Arabic text and actions |
 | End of portion | أتممت القراءة / أتمم وانتقل إلى التالي | Confirm portion end, return or replace with next portion; no automatic credit from opening |
 | Display | Uthmani/Shahrazad, size 12–60, tajweed, page separators, scrolling surah name | Persisted per account; actual Quran glyph colors for tajweed |
-| Help/motion | Double-tap teaching demo and animated sheets/settings | Animated touch ripple, saved highlight/check, sheet transitions and setting/progress transitions in Haq colors |
+| Help/motion | Double-tap teaching demo and animated sheets/settings | Animated touch ripple, saved highlight/check, sheet transitions and setting/progress transitions in Haq colors; the tutorial automatically opens over the first unread portion once per account and khatma, and remains available from the help button |
 | Downloads | Current reciter, select surahs, selected/all download, per-surah download state | Actual approved verse-reciter selection and existing offline download queue; pause/resume and errors |
 
 ## Evidence anchors
@@ -43,6 +43,8 @@ Static decompilation establishes code paths, not live execution. Screenshots and
 Validation logs and rendered screenshots are generated under `build/` (not source assets).
 
 ## Validation outcome
+
+- 2026-12-01: first-portion tutorial now opens automatically over the verses once per account/plan. A new widget test verifies dismissal, reopening another portion, persistence after rebuilding, a new plan, manual help and account-switch dismissal without recording reading. All 15 progress-screen/preference tests passed (`build/khatma-first-open-tests.log`).
 
 - 53 feature tests passed together: progress/reader UI, display preferences, reminders and personal activity synchronization (`build/khatma-accepted-tests.log`).
 - Focused More/content navigation passed; the SVG service entry dispatch check passed in the broader navigation run.
