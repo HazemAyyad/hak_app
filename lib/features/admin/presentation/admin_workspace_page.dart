@@ -12,6 +12,7 @@ import 'admin_audio_import_page.dart';
 import 'admin_workspace_home.dart';
 import 'association_workspace.dart';
 import 'admin_quran_reference_page.dart';
+import 'admin_account_directory.dart';
 import '../../association/presentation/association_labels.dart';
 
 const workspaceSections = <String, (String, IconData, String)>{
@@ -388,6 +389,7 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
   bool _loading = true, _busy = false, _opened = false;
   int _page = 1, _generation = 0;
   String _query = '', _status = '';
+  String _accountType = '', _participation = '';
   Timer? _debounce;
   String get section => widget.section;
   @override
@@ -412,7 +414,8 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
     try {
       final data = await widget.session.adminRequest(
         'GET',
-        'workspace/$section?page=$_page&q=${Uri.encodeQueryComponent(_query)}&status=$_status',
+        'workspace/$section?page=$_page&q=${Uri.encodeQueryComponent(_query)}&status=$_status'
+            '${section == 'accounts' ? '&type=$_accountType&participation=$_participation' : ''}',
       );
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -589,7 +592,10 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
               children: [
                 Text(_label(row), style: Theme.of(ctx).textTheme.titleLarge),
                 const SizedBox(height: 12),
-                SelectableText(_summary(row)),
+                if (section == 'accounts')
+                  AccountDirectoryDetails(row: row)
+                else
+                  SelectableText(_summary(row)),
                 if (row['parent_body'] != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 14),
@@ -620,8 +626,10 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
                               row['religious_account_id'] != null &&
                               widget.session.can('community.moderate')
                         ? [
-                            ('suspend', 'إيقاف المشاركة المجتمعية'),
-                            ('restore', 'استعادة المشاركة'),
+                            if (row['suspended'] == true)
+                              ('restore', 'استعادة المشاركة')
+                            else
+                              ('suspend', 'إيقاف المشاركة المجتمعية'),
                           ]
                         : <(String, String)>[]))
                   Padding(
@@ -633,7 +641,7 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
                               Navigator.pop(ctx);
                               unawaited(_action(row, action.$1, action.$2));
                             },
-                      child: Text(action.$2),
+                      child: AssociationText(action.$2),
                     ),
                   ),
               ],
@@ -673,19 +681,24 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
             'subscriptions',
             'service-settings',
             'push',
-            'accounts',
           ].contains(section))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: TextField(
-                decoration: const InputDecoration(
-                  labelText: 'البحث في هذا القسم',
+                decoration: InputDecoration(
+                  labelText: associationText(
+                    context,
+                    section == 'accounts'
+                        ? 'ابحث بالاسم أو البريد أو الهاتف أو رقم الحساب'
+                        : 'البحث في هذا القسم',
+                  ),
                   prefixIcon: Icon(Icons.search),
                 ),
                 onChanged: (value) {
                   _debounce?.cancel();
+                  _generation++;
+                  _query = value;
                   _debounce = Timer(const Duration(milliseconds: 350), () {
-                    _query = value;
                     _page = 1;
                     unawaited(_load());
                   });
@@ -731,6 +744,27 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: [
+                if (section == 'accounts') ...[
+                  AccountDirectoryFilters(
+                    type: _accountType,
+                    status: _status,
+                    participation: _participation,
+                    onChanged: (filter, value) {
+                      _debounce?.cancel();
+                      _query = _query.trim();
+                      setState(() {
+                        if (filter == 'type') _accountType = value;
+                        if (filter == 'status') _status = value;
+                        if (filter == 'participation') _participation = value;
+                        _page = 1;
+                      });
+                      unawaited(_load());
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  if (_data != null) AccountDirectoryOverview(data: _data!),
+                  const SizedBox(height: 12),
+                ],
                 if (_data?['notice'] != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 16),
@@ -801,9 +835,11 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          subtitle: Text(_summary(raw)),
+                          subtitle: section == 'accounts'
+                              ? AccountDirectorySummary(row: raw)
+                              : Text(_summary(raw)),
                           trailing: const Icon(Icons.chevron_left),
-                          onTap: _busy
+                          onTap: _busy || _loading
                               ? null
                               : () => _detail(Map<String, dynamic>.from(raw)),
                         ),
@@ -861,7 +897,7 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       TextButton(
-                        onPressed: _page > 1 && !_busy
+                        onPressed: _page > 1 && !_busy && !_loading
                             ? () {
                                 _page--;
                                 unawaited(_load());
@@ -871,7 +907,8 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
                       ),
                       Text('$_page'),
                       TextButton(
-                        onPressed: _data?['has_more'] == true && !_busy
+                        onPressed:
+                            _data?['has_more'] == true && !_busy && !_loading
                             ? () {
                                 _page++;
                                 unawaited(_load());
