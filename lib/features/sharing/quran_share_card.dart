@@ -45,8 +45,9 @@ class _QuranShareCardRenderer {
       canvas,
       Offset(
         (size.width - title.width) / 2,
-        // Optical centering compensates for Amiri's generous vertical metrics.
-        banner.center.dy - title.height / 2 - title.preferredLineHeight * .25,
+        // Keep Amiri's visible letters centered within the cartouche; a larger
+        // correction lifts the heading toward the top border.
+        banner.center.dy - title.height / 2 - title.preferredLineHeight * .125,
       ),
     );
     title.dispose();
