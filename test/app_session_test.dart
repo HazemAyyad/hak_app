@@ -10,18 +10,20 @@ import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/features/admin/presentation/admin_page.dart';
 import 'package:haq_app/features/admin/presentation/admin_translation_exchange_page.dart';
+import 'package:haq_app/features/association/presentation/association_portal_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:haq_app/features/account/data/app_session.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/data/quran_sync.dart';
+import 'package:haq_app/features/quran/presentation/quran_account.dart';
 import 'quran_media_test.dart' show StubHttp;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late QuranController quran;
   late AppSession session;
-  var admin = false, deny = false;
+  var admin = false, beneficiary = false, deny = false;
   var conflict = false, rootOwnsSession = false;
   var invalidLogin = false;
   final requests = <RequestOptions>[];
@@ -35,6 +37,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     admin = false;
+    beneficiary = false;
     deny = false;
     conflict = false;
     invalidLogin = false;
@@ -127,7 +130,7 @@ void main() {
           'name': 'Test',
           'areas': ['association'],
           'account_type': 'association',
-          'beneficiary_access': false,
+          'beneficiary_access': beneficiary,
           'admin_access': admin,
           'permissions': admin ? permissions : [],
         };
@@ -349,6 +352,75 @@ void main() {
         isNull,
       );
       expect(quran.favorites.containsKey('2:3'), true);
+    },
+  );
+
+  testWidgets(
+    'beneficiary can sign out from association services and the account page',
+    (tester) async {
+      beneficiary = true;
+      rootOwnsSession = true;
+      final appearance = AppAppearance(await SharedPreferences.getInstance());
+      await tester.pumpWidget(
+        HaqApp(
+          showStartup: false,
+          appearance: appearance,
+          quranController: quran,
+          appSessionFactory: (_) => session,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> signIn() async {
+        await tester.runAsync(
+          () => session.login('test@example.test', 'password'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AssociationPortalPage), findsOneWidget);
+      }
+
+      Future<void> signOut() async {
+        final button = find.widgetWithIcon(FilledButton, Icons.logout);
+        expect(button, findsOneWidget);
+        await tester.runAsync(() async {
+          final complete = Completer<void>();
+          void onSession() {
+            if (!session.busy && !complete.isCompleted) complete.complete();
+          }
+
+          session.addListener(onSession);
+          try {
+            await tester.tap(button);
+            await complete.future.timeout(const Duration(seconds: 5));
+          } finally {
+            session.removeListener(onSession);
+          }
+        });
+        await tester.pumpAndSettle();
+        expect(session.profile, isNull);
+        expect(find.byType(AssociationPortalPage), findsNothing);
+      }
+
+      await signIn();
+      await signOut();
+      expect(find.byType(HomePage), findsOneWidget);
+
+      await signIn();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      final navigator = Navigator.of(tester.element(find.byType(HomePage)));
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                QuranAccountPage(controller: quran, appSession: session),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await signOut();
+      expect(find.widgetWithIcon(FilledButton, Icons.login), findsOneWidget);
+      expect(requests.where((r) => r.path == '/account/logout'), hasLength(2));
     },
   );
 

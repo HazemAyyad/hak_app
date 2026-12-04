@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import '../../account/data/app_session.dart';
+import '../../account/presentation/account_sign_out_button.dart';
 import '../../admin/data/association_store.dart';
 import '../../admin/presentation/admin_workspace_page.dart'
     show workspaceError, workspaceConfirm;
@@ -65,6 +66,14 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
     }
   }
 
+  Future<void> _signOut() async {
+    final route = ModalRoute.of(context);
+    await widget.session.logout();
+    if (mounted && route?.isCurrent == true && widget.session.profile == null) {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   @override
   void dispose() {
     unawaited(_repository?.store.close());
@@ -73,7 +82,7 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.session,
+    listenable: Listenable.merge([widget.session, widget.session.religious]),
     builder: (context, _) => Scaffold(
       appBar: AppBar(
         title: const AssociationText('خدمات الجمعية وطلباتي'),
@@ -85,6 +94,16 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
           ),
         ],
       ),
+      bottomNavigationBar: widget.session.profile == null
+          ? null
+          : SafeArea(
+              minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: AccountSignOutButton(
+                onPressed: widget.session.busy || widget.session.religious.busy
+                    ? null
+                    : _signOut,
+              ),
+            ),
       body:
           !widget.session.verified ||
               _repository != null && !_repository!.current

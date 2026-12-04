@@ -362,10 +362,22 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                       ],
                     )
                   : appSession?.profile != null && account.profile == null
-                  ? Text(
-                      '${appSession!.profile!['name'] ?? ''}',
-                      textAlign: TextAlign.center,
-                      style: qText(context, size: 21, weight: FontWeight.w800),
+                  ? Column(
+                      children: [
+                        Text(
+                          '${appSession!.profile!['name'] ?? ''}',
+                          textAlign: TextAlign.center,
+                          style: qText(
+                            context,
+                            size: 21,
+                            weight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        AccountSignOutButton(
+                          onPressed: busy ? null : appSession.logout,
+                        ),
+                      ],
                     )
                   : Form(
                       key: form,
