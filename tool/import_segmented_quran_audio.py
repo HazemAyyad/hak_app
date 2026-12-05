@@ -93,5 +93,8 @@ if __name__ == '__main__':
         if identity == 'juhany':
             entry['timingExceptions'] = {'4': 'Individual EveryAyah files: MP3Quran read 62 timings are incomplete.'}
             entry['timingCorrections'] = {'2': 'tool/data/juhany_baqarah_alignment.json'}
+            # The long MP3 can seek several seconds late on Android. This
+            # individual file contains 387 ms before the verified boundary.
+            entry['verseFileClips'] = {'2:25': [387, 28762]}
     CATALOG.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f'Imported 114 surahs for {", ".join(readers)}.', flush=True)

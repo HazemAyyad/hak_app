@@ -142,9 +142,17 @@ void main() {
       expect(earlyBaqarah.clipEndMs, 17560);
       final verse24 = juhany.track(repo, 2, ayah: 24);
       final verse25 = juhany.track(repo, 2, ayah: 25);
-      expect(verse25.clipStartMs, 302510);
-      expect(verse24.clipEndMs, verse25.clipStartMs);
-      expect(verse25.clipEndMs, 330900);
+      expect(verse24.clipEndMs, 302510);
+      expect(
+        verse25.url,
+        'https://everyayah.com/data/Abdullaah_3awwaad_Al-Juhaynee_128kbps/002025.mp3',
+      );
+      expect(verse25.clipStartMs, 387);
+      expect(verse25.clipEndMs, 28762);
+      expect(verse25.downloadId, verse25.id);
+      expect(verse25.downloadTrack.storageKey, verse25.storageKey);
+      expect(QuranAudioTrack.fromJson(verse25.toJson()).downloadId, verse25.id);
+      expect(juhany.track(repo, 2, ayah: 26).clipStartMs, 330900);
       final lateBaqarah = juhany.track(repo, 2, ayah: 285);
       expect(lateBaqarah.clipStartMs, 5882964);
       expect(lateBaqarah.clipEndMs, 5909500);
