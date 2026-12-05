@@ -379,13 +379,20 @@ class QuranAudioCatalog {
         clips[surah] = verses;
       }
       final clipServer = entry['clipServer'] as String?;
+      final clipFileVersion = entry['file_version'] as int?;
       if (clipServer != null) {
         final uri = Uri.parse(clipServer);
+        final isAyahSource =
+            uri.host == 'audio.ayah.app' &&
+            uri.path == '/${entry['id']}/' &&
+            clipFileVersion != null &&
+            clipFileVersion > 0;
         if (uri.scheme != 'https' ||
-            !const [
-              'cdn.mp3quran.net',
-              'download.quranicaudio.com',
-            ].contains(uri.host) ||
+            (!isAyahSource &&
+                !const [
+                  'cdn.mp3quran.net',
+                  'download.quranicaudio.com',
+                ].contains(uri.host)) ||
             !uri.path.endsWith('/')) {
           throw const FormatException('Unsafe segmented audio source');
         }
@@ -425,6 +432,7 @@ class QuranAudioCatalog {
               ? clipServer!
               : 'https://everyayah.com/data/$folder/',
           clipServer: clipServer,
+          chapterFileVersion: clipFileVersion,
           surahClips: clips,
           verseFileClips: verseFileClips,
           updated: entry['updated'] as String? ?? '',

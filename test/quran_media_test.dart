@@ -95,19 +95,6 @@ void main() {
         );
         var verseCount = 0;
         for (final surah in repo.surahs) {
-          if (id == 'everyayah:juhany' && surah.id == 4) {
-            expect(reciter.surahClips.containsKey(4), isFalse);
-            for (var ayah = 1; ayah <= surah.ayahCount; ayah++) {
-              final track = reciter.track(repo, 4, ayah: ayah);
-              expect(track.isClipped, isFalse);
-              expect(
-                track.url,
-                'https://everyayah.com/data/Abdullaah_3awwaad_Al-Juhaynee_128kbps/004${ayah.toString().padLeft(3, '0')}.mp3',
-              );
-              verseCount++;
-            }
-            continue;
-          }
           expect(reciter.surahClips[surah.id]!.length, surah.ayahCount);
           verseCount += reciter.surahClips[surah.id]!.length;
           final first = reciter.track(repo, surah.id, ayah: 1);
@@ -128,36 +115,30 @@ void main() {
             .singleWhere((r) => r.id == 'everyayah:juhany')
             .track(repo, 2, ayah: 1)
             .url,
-        'https://cdn.mp3quran.net/audio/abdullah-juhani/r1/002.mp3',
+        'https://audio.ayah.app/juhany/002-2.mp3',
       );
       final juhany = catalog.recitations.singleWhere(
         (r) => r.id == 'everyayah:juhany',
       );
-      expect(juhany.updated, 'juhany-mp3quran-aligned-2026-12-01');
-      final fatihah = juhany.track(repo, 1, ayah: 2);
-      expect(fatihah.clipStartMs, 6941);
-      expect(fatihah.clipEndMs, 11834);
-      final earlyBaqarah = juhany.track(repo, 2, ayah: 2);
-      expect(earlyBaqarah.clipStartMs, 11419);
-      expect(earlyBaqarah.clipEndMs, 17560);
-      final verse24 = juhany.track(repo, 2, ayah: 24);
-      final verse25 = juhany.track(repo, 2, ayah: 25);
-      expect(verse24.clipEndMs, 302510);
-      expect(
-        verse25.url,
-        'https://everyayah.com/data/Abdullaah_3awwaad_Al-Juhaynee_128kbps/002025.mp3',
-      );
-      expect(verse25.clipStartMs, 387);
-      expect(verse25.clipEndMs, 28762);
-      expect(verse25.downloadId, verse25.id);
-      expect(verse25.downloadTrack.storageKey, verse25.storageKey);
-      expect(QuranAudioTrack.fromJson(verse25.toJson()).downloadId, verse25.id);
-      expect(juhany.track(repo, 2, ayah: 26).clipStartMs, 330900);
-      final lateBaqarah = juhany.track(repo, 2, ayah: 285);
-      expect(lateBaqarah.clipStartMs, 5882964);
-      expect(lateBaqarah.clipEndMs, 5909500);
-      final lastBaqarah = juhany.track(repo, 2, ayah: 286);
-      expect(lastBaqarah.clipEndMs, 5959876);
+      expect(juhany.updated, 'juhany-ayah-v2');
+      final timings =
+          jsonDecode(
+                File('tool/data/juhany_ayah_timings.json').readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      for (final surah in repo.surahs) {
+        final bounds = (timings['${surah.id}'] as List).cast<int>();
+        final filename = surah.id.toString().padLeft(3, '0');
+        for (var ayah = 1; ayah <= surah.ayahCount; ayah++) {
+          final track = juhany.track(repo, surah.id, ayah: ayah);
+          expect(track.url, 'https://audio.ayah.app/juhany/$filename-2.mp3');
+          expect(track.clipStartMs, bounds[ayah - 1]);
+          expect(track.clipEndMs, bounds[ayah]);
+          expect(track.downloadId, 'everyayah:juhany:${surah.id}:source');
+        }
+      }
+      expect(juhany.track(repo, 2, ayah: 25).clipStartMs, 302510);
+      expect(juhany.track(repo, 2, ayah: 26).clipStartMs, 331249);
     },
   );
   test(
