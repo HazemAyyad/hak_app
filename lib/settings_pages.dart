@@ -83,45 +83,56 @@ class SettingsPage extends StatelessWidget {
     icon: kind.icon,
     title: kind.title,
     subtitle: kind.subtitle,
-    onTap: kind == SettingKind.account && onQuranAccount != null
-        ? onQuranAccount
-        : kind == SettingKind.prayer && onPrayerSettings != null
-        ? onPrayerSettings
-        : kind == SettingKind.storage && onQuranDownloads != null
-        ? onQuranDownloads
-        : kind == SettingKind.quran && onQuranSettings != null
-        ? onQuranSettings
-        : () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              settings: onDestinationSelected == null
-                  ? null
-                  : BottomNavigationRouteSettings(
-                      name: '/settings/${kind.name}',
-                    ),
-              builder: (_) =>
-                  reminders == null &&
-                      loadReminders != null &&
-                      [
-                        SettingKind.reminders,
-                        SettingKind.notifications,
-                        SettingKind.privacy,
-                        SettingKind.hijri,
-                      ].contains(kind)
-                  ? _LoadReminderSettings(
-                      kind: kind,
-                      load: loadReminders!,
-                      section: section,
-                      onDestinationSelected: onDestinationSelected,
-                    )
-                  : SettingsDetailPage(
-                      kind: kind,
-                      reminders: reminders,
-                      section: section,
-                      onDestinationSelected: onDestinationSelected,
-                    ),
-            ),
-          ),
+    onTap: () => openSection(context, kind),
   );
+
+  void openSection(
+    BuildContext context,
+    SettingKind kind, {
+    String? reminderGroup,
+  }) {
+    final openFeature = switch (kind) {
+      SettingKind.account => onQuranAccount,
+      SettingKind.prayer => onPrayerSettings,
+      SettingKind.storage => onQuranDownloads,
+      SettingKind.quran => onQuranSettings,
+      _ => null,
+    };
+    if (openFeature != null) {
+      openFeature();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: onDestinationSelected == null
+            ? null
+            : BottomNavigationRouteSettings(name: '/settings/${kind.name}'),
+        builder: (_) =>
+            reminders == null &&
+                loadReminders != null &&
+                [
+                  SettingKind.reminders,
+                  SettingKind.notifications,
+                  SettingKind.privacy,
+                  SettingKind.hijri,
+                ].contains(kind)
+            ? _LoadReminderSettings(
+                kind: kind,
+                load: loadReminders!,
+                reminderGroup: reminderGroup,
+                section: section,
+                onDestinationSelected: onDestinationSelected,
+              )
+            : SettingsDetailPage(
+                kind: kind,
+                reminders: reminders,
+                reminderGroup: reminderGroup,
+                section: section,
+                onDestinationSelected: onDestinationSelected,
+              ),
+      ),
+    );
+  }
 }
 
 enum SettingKind {
@@ -174,12 +185,14 @@ class SettingsDetailPage extends StatefulWidget {
   const SettingsDetailPage({
     required this.kind,
     this.reminders,
+    this.reminderGroup,
     this.section = AppSection.more,
     this.onDestinationSelected,
     super.key,
   });
   final SettingKind kind;
   final ReminderController? reminders;
+  final String? reminderGroup;
   final AppSection section;
   final ValueChanged<int>? onDestinationSelected;
 
@@ -188,6 +201,7 @@ class SettingsDetailPage extends StatefulWidget {
 }
 
 class _SettingsDetailPageState extends State<SettingsDetailPage> {
+  final _reminderAnchor = GlobalKey();
   AppSettings? _standalone;
   BuildContext? _activeDialog;
   String? _owner;
@@ -198,6 +212,12 @@ class _SettingsDetailPageState extends State<SettingsDetailPage> {
     super.initState();
     _owner = widget.reminders?.settings.scope;
     widget.reminders?.addListener(_ownerChanged);
+    if (widget.reminderGroup != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _reminderAnchor.currentContext;
+        if (target != null) Scrollable.ensureVisible(target, alignment: .15);
+      });
+    }
     if (widget.reminders == null) {
       SharedPreferences.getInstance().then((prefs) {
         if (mounted) setState(() => _standalone = AppSettings(prefs, 'guest'));

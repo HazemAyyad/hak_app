@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:async';
 import 'core/presentation/section_guide.dart';
 import 'features/settings/presentation/smart_reminders_link.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'core/presentation/faith_icon.dart';
 import 'core/presentation/khatma_icon.dart';
@@ -999,6 +1000,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!mounted || result == null) return;
     if (result is AppFeature) {
       _openFeature(result);
+    } else if (result is _SettingSearchResult) {
+      if (result.kind case final kind?) {
+        _settingsPage().openSection(
+          context,
+          kind,
+          reminderGroup: result.reminderGroup,
+        );
+      } else {
+        _openLanguageSettings();
+      }
+    } else if (result is ReligiousCategory) {
+      _openReligious(result.id);
+    } else if (result is _DailyAdhkarSearchResult) {
+      _openReminder('adhkar-${result.group}');
+    } else if (result is HomeArticle) {
+      openHomeArticle(context, result);
     } else if (result is QuranVerse) {
       _selectSection(AppSection.quran);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1016,6 +1033,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       });
     }
   }
+
+  SettingsPage _settingsPage({VoidCallback? closeSettings}) => SettingsPage(
+    section: _section,
+    onDestinationSelected: _selectDestinationFromSettings,
+    reminders: _reminders,
+    loadReminders: _prepareReminders,
+    onPrayerSettings: () {
+      closeSettings?.call();
+      _openPrayer(settings: true);
+    },
+    onQuranSettings: () {
+      closeSettings?.call();
+      _openQuranSettings();
+    },
+    onQuranAccount: () {
+      closeSettings?.call();
+      _openQuranAccount();
+    },
+    onQuranDownloads: () {
+      closeSettings?.call();
+      _openQuranDownloads();
+    },
+  );
+
+  void _openLanguageSettings() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      settings: const BottomNavigationRouteSettings(name: '/settings/language'),
+      builder: (_) => Scaffold(
+        body: const LanguagePage(),
+        bottomNavigationBar: AppBottomNavigation(
+          section: _section,
+          onSelected: _selectDestinationFromSettings,
+        ),
+      ),
+    ),
+  );
 
   void _openHomeArticles() {
     Navigator.push<void>(
@@ -1239,27 +1292,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case AppFeature.settings:
         _pushFeature(
           feature,
-          (_) => SettingsPage(
-            section: _section,
-            onDestinationSelected: _selectDestinationFromSettings,
-            reminders: _reminders,
-            loadReminders: _prepareReminders,
-            onPrayerSettings: () {
-              Navigator.of(context).pop();
-              _openPrayer(settings: true);
-            },
-            onQuranSettings: () {
-              Navigator.of(context).pop();
-              _openQuranSettings();
-            },
-            onQuranAccount: () {
-              Navigator.of(context).pop();
-              _openQuranAccount();
-            },
-            onQuranDownloads: () {
-              Navigator.of(context).pop();
-              _openQuranDownloads();
-            },
+          (routeContext) => _settingsPage(
+            closeSettings: () => Navigator.of(routeContext).pop(),
           ),
           withBottomNavigation: true,
         );
@@ -1327,20 +1361,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ? (_quran.account.profile!['name'] as String).trim()
                 : context.homeLabel('ضيف حق'),
             onAccount: _openQuranAccount,
-            onLanguage: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                settings: const BottomNavigationRouteSettings(
-                  name: '/settings/language',
-                ),
-                builder: (_) => Scaffold(
-                  body: const LanguagePage(),
-                  bottomNavigationBar: AppBottomNavigation(
-                    section: _section,
-                    onSelected: _selectDestinationFromSettings,
-                  ),
-                ),
-              ),
-            ),
+            onLanguage: _openLanguageSettings,
             onSearch: _openHomeSearch,
             onNotifications: () => _openFeature(AppFeature.messages),
           ),

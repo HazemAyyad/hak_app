@@ -16,11 +16,13 @@ class _LoadReminderSettings extends StatefulWidget {
     required this.kind,
     required this.load,
     required this.section,
+    this.reminderGroup,
     this.onDestinationSelected,
   });
   final SettingKind kind;
   final Future<ReminderController?> Function() load;
   final AppSection section;
+  final String? reminderGroup;
   final ValueChanged<int>? onDestinationSelected;
   @override
   State<_LoadReminderSettings> createState() => _LoadReminderSettingsState();
@@ -36,6 +38,7 @@ class _LoadReminderSettingsState extends State<_LoadReminderSettings> {
         return SettingsDetailPage(
           kind: widget.kind,
           reminders: controller,
+          reminderGroup: widget.reminderGroup,
           section: widget.section,
           onDestinationSelected: widget.onDestinationSelected,
         );
@@ -66,6 +69,18 @@ class _LoadReminderSettingsState extends State<_LoadReminderSettings> {
     },
   );
 }
+
+const dailyReminderLabels = {
+  'morning': 'أذكار الصباح',
+  'evening': 'أذكار المساء',
+  'sleep': 'أذكار النوم',
+};
+
+const readingReminderLabels = {
+  'dailyWird': 'الورد اليومي',
+  'friday': 'تذكير الجمعة',
+  'messages': 'المحتوى الإيماني',
+};
 
 class _EmptySettings extends Listenable {
   const _EmptySettings();
@@ -255,11 +270,8 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
         ),
       ],
       _SectionTitle(context.settingsLabel('تذكيرات الأذكار')),
-      for (final entry in const {
-        'morning': 'أذكار الصباح',
-        'evening': 'أذكار المساء',
-        'sleep': 'أذكار النوم',
-      }.entries) ...[
+      for (final entry in dailyReminderLabels.entries) ...[
+        if (entry.key == widget.reminderGroup) SizedBox(key: _reminderAnchor),
         _switchTile(
           entry.key,
           entry.value,
@@ -325,11 +337,8 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
         ),
       ),
       _SectionTitle(context.settingsLabel('الورد والختمة والمحتوى')),
-      for (final entry in const {
-        'dailyWird': 'الورد اليومي',
-        'friday': 'تذكير الجمعة',
-        'messages': 'المحتوى الإيماني',
-      }.entries) ...[
+      for (final entry in readingReminderLabels.entries) ...[
+        if (entry.key == widget.reminderGroup) SizedBox(key: _reminderAnchor),
         _switchTile(
           entry.key,
           entry.value,

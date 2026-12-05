@@ -3,11 +3,17 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/app_appearance.dart';
-import 'package:haq_app/main.dart';
 import 'package:haq_app/core/localization/religious_translation_library.dart';
+import 'package:haq_app/features/adhkar/data/adhkar_repository.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
+import 'package:haq_app/features/religious_activity/data/activity_controller.dart';
+import 'package:haq_app/features/religious_activity/data/activity_store.dart';
+import 'package:haq_app/features/religious_content/data/religious_controller.dart';
+import 'package:haq_app/main.dart';
+import 'package:haq_app/settings_pages.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/visual_audit.dart';
 
 void main() {
@@ -43,7 +49,11 @@ void main() {
     quran.dispose();
   });
 
-  Future<void> pumpHome(WidgetTester tester, {double scale = 1.2}) async {
+  Future<void> pumpHome(
+    WidgetTester tester, {
+    double scale = 1.2,
+    ReligiousController? religious,
+  }) async {
     tester.view.physicalSize = const Size(320, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -54,6 +64,7 @@ void main() {
         showStartup: false,
         appearance: appearance,
         quranController: quran,
+        religiousController: religious,
       ),
     );
     await tester.pumpAndSettle();
@@ -129,6 +140,72 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('global search opens a reminder group and a localized setting', (
+    tester,
+  ) async {
+    final religious = (await tester.runAsync(() async {
+      sqfliteFfiInit();
+      final store = await ReligiousActivityStore.open(
+        factory: databaseFactoryFfiNoIsolate,
+        path: inMemoryDatabasePath,
+      );
+      final activity = await ReligiousActivityController.open(
+        quran,
+        store: store,
+        enableSync: false,
+      );
+      addTearDown(store.close);
+      final controller = ReligiousController(
+        quran: quran,
+        initialAdhkarCatalog: await AdhkarRepository.load(repository),
+        activityFactory: () async => activity,
+      );
+      addTearDown(controller.dispose);
+      return controller;
+    }))!;
+    await pumpHome(tester, religious: religious);
+    final field = find.byKey(const ValueKey('haq-global-search'));
+    await tester.tap(find.byTooltip('Search Haq'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(field, 'اذكار الصباح');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-adhkar-morning')), findsOneWidget);
+    await tester.enterText(field, 'تذكير اذكار المساء');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('search-setting-reminder-evening')),
+    );
+    for (
+      var i = 0;
+      i < 20 && find.byType(SettingsDetailPage).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    await tester.pumpAndSettle();
+    final detail = tester.widget<SettingsDetailPage>(
+      find.byType(SettingsDetailPage),
+    );
+    expect(detail.kind, SettingKind.reminders);
+    expect(detail.reminderGroup, 'evening');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Search Haq'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'APP LANGUAGE');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('search-setting-language')));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose your language'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'Turkish home keeps the saved verse and uses Turkish navigation',
