@@ -16868,5 +16868,30 @@
     "ar": "حجم الملف يظهر أثناء التنزيل. تُحفظ تلاوة السورة كاملة مرة واحدة لتشغيل آياتها دون اتصال، حتى عند تنزيل جزء من السورة.",
     "en": "File size appears during download. The full surah is saved once for offline ayah playback, even when downloading part of a surah.",
     "tr": "Dosya boyutu indirme sırasında görünür. Surenin bir bölümünü indirirken bile ayetleri çevrimdışı oynatmak için surenin tamamı bir kez kaydedilir."
+  },
+  "search.appHint": {
+    "ar": "ابحث في التطبيق…",
+    "en": "Search the app…",
+    "tr": "Uygulamada ara…"
+  },
+  "search.adhkarFont": {
+    "ar": "خط الأذكار وحجمه",
+    "en": "Dhikr font and size",
+    "tr": "Zikir yazı tipi ve boyutu"
+  },
+  "search.adhkarLayout": {
+    "ar": "طريقة عرض الأذكار",
+    "en": "Dhikr reading layout",
+    "tr": "Zikir okuma düzeni"
+  },
+  "search.adhkarCount": {
+    "ar": "العدّ والاهتزاز في الأذكار",
+    "en": "Dhikr counting and vibration",
+    "tr": "Zikir sayacı ve titreşim"
+  },
+  "search.adhkarVolume": {
+    "ar": "العدّ بأزرار الصوت في الأذكار",
+    "en": "Count dhikr with volume buttons",
+    "tr": "Ses tuşlarıyla zikir sayımı"
   }
 }

@@ -21,8 +21,9 @@ String _groupTitle(BuildContext context, String title) {
 }
 
 class MorePage extends StatefulWidget {
-  const MorePage({super.key, required this.onFeature});
+  const MorePage({super.key, required this.onFeature, this.searchResults});
   final ValueChanged<AppFeature> onFeature;
+  final Widget Function(String query, List<AppFeature> features)? searchResults;
 
   @override
   State<MorePage> createState() => _MorePageState();
@@ -59,10 +60,12 @@ class _MorePageState extends State<MorePage> {
     final results = AppFeature.values.where(_matches).toList();
     final groups = _query.isEmpty
         ? moreServiceGroups
+        : results.isEmpty && widget.searchResults != null
+        ? const <(String, List<AppFeature>)>[]
         : <(String, List<AppFeature>)>[
             (context.tr('directory.results', fallback: 'نتائج البحث'), results),
           ];
-    return ColoredBox(
+    return Material(
       color: palette.background,
       child: SafeArea(
         bottom: false,
@@ -208,12 +211,13 @@ class _MorePageState extends State<MorePage> {
                           child: TextField(
                             key: const ValueKey('more-search'),
                             controller: _search,
+                            textDirection: contentTextDirection(_search.text),
                             onChanged: (value) =>
                                 setState(() => _query = _normalized(value)),
                             decoration: InputDecoration(
                               hintText: context.tr(
-                                'directory.search',
-                                fallback: 'ابحث عن خدمة…',
+                                'search.appHint',
+                                fallback: 'ابحث في التطبيق…',
                               ),
                               prefixIcon: Icon(
                                 Icons.search,
@@ -275,7 +279,11 @@ class _MorePageState extends State<MorePage> {
                             onFeature: widget.onFeature,
                           ),
                       ],
-                      if (_query.isNotEmpty && results.isEmpty)
+                      if (_query.isNotEmpty && widget.searchResults != null)
+                        widget.searchResults!(_search.text, results),
+                      if (_query.isNotEmpty &&
+                          results.isEmpty &&
+                          widget.searchResults == null)
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: const EdgeInsets.all(24),

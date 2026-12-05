@@ -34,6 +34,8 @@ import 'features/progress/data/progress_controller.dart';
 import 'features/sakinah/presentation/sakinah_page.dart';
 import 'features/important_days/important_days_page.dart';
 import 'features/adhkar/data/adhkar_repository.dart';
+import 'features/adhkar/presentation/adhkar_host.dart'
+    show openAdhkarDisplaySettings;
 import 'features/settings/data/reminder_controller.dart';
 import 'features/settings/data/app_settings.dart';
 import 'features/home_widgets/home_widget_bridge.dart';
@@ -632,18 +634,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case 'adhkar-evening':
       case 'adhkar-sleep':
       case 'adhkar-after-prayer':
-        await _selectSection(AppSection.adhkar);
-        if (!mounted || _section != AppSection.adhkar) return;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _adhkarKey.currentState?.navigator.currentState?.popUntil(
-              (route) => route.isFirst,
-            );
-            _adhkarKey.currentState?.openGroup(
-              'daily:${route.substring('adhkar-'.length)}',
-            );
-          }
-        });
+        await _openAdhkarGroup('daily:${route.substring('adhkar-'.length)}');
       case 'qibla':
         _selectSection(AppSection.qibla);
       case 'quran':
@@ -1007,11 +998,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (!mounted || result == null) return;
+    if (mounted && result != null) _openSearchResult(result);
+  }
+
+  void _openSearchResult(Object result) {
+    FocusManager.instance.primaryFocus?.unfocus();
     if (result is AppFeature) {
       _openFeature(result);
     } else if (result is _SettingSearchResult) {
-      if (result.kind case final kind?) {
+      if (result.adhkarDisplay) {
+        unawaited(openAdhkarDisplaySettings(context, _religious));
+      } else if (result.kind case final kind?) {
         _settingsPage().openSection(
           context,
           kind,
@@ -1022,8 +1019,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     } else if (result is ReligiousCategory) {
       _openReligious(result.id);
-    } else if (result is _DailyAdhkarSearchResult) {
-      _openReminder('adhkar-${result.group}');
+    } else if (result is _AdhkarSearchResult) {
+      unawaited(_openAdhkarGroup(result.group));
     } else if (result is HomeArticle) {
       openHomeArticle(context, result);
     } else if (result is QuranVerse) {
@@ -1147,8 +1144,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  void _openDailyAdhkar() async {
-    final group = AppearanceScope.of(context).dailyAdhkarGroup;
+  void _openDailyAdhkar() =>
+      unawaited(_openAdhkarGroup(AppearanceScope.of(context).dailyAdhkarGroup));
+
+  Future<void> _openAdhkarGroup(String group) async {
     await _selectSection(AppSection.adhkar);
     if (!mounted || _section != AppSection.adhkar) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1554,7 +1553,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         },
                       ),
                     )
-                  : MorePage(onFeature: _openFeature),
+                  : MorePage(
+                      onFeature: _openFeature,
+                      searchResults: (query, features) => _AppSearchResults(
+                        query: query,
+                        quran: _quran,
+                        religious: _religious,
+                        directoryFeatures: features,
+                        onSelected: _openSearchResult,
+                      ),
+                    ),
             ],
           ),
           extendBody: true,

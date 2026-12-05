@@ -425,21 +425,7 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
       );
       return;
     }
-    final quran = host.widget.controller.quran;
-    String currentScope() =>
-        religiousActivityScope(quran.account.profile?['id'].toString());
-    final scope = currentScope(), preferences = quran.preferences!;
-    final settings = AdhkarPreferences.load(preferences, scope);
-    await _showAdhkarDisplaySettings(
-      context,
-      settings: settings,
-      title: context.tr('adhkar.settings'),
-      useRootNavigator: true,
-      volumeSupported: AdhkarVolumeControls().supported,
-      onSave: () async {
-        if (currentScope() == scope) await settings.save(preferences, scope);
-      },
-    );
+    await openAdhkarDisplaySettings(context, host.widget.controller);
   }
 
   Future<void> _showSearch() => showDialog<void>(

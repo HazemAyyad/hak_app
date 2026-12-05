@@ -1,5 +1,28 @@
 part of 'adhkar_host.dart';
 
+Future<void> openAdhkarDisplaySettings(
+  BuildContext context,
+  ReligiousController religious,
+) async {
+  final quran = religious.quran;
+  String currentScope() =>
+      religiousActivityScope(quran.account.profile?['id'].toString());
+  final preferences = quran.preferences;
+  if (preferences == null) return;
+  final scope = currentScope();
+  final settings = AdhkarPreferences.load(preferences, scope);
+  await _showAdhkarDisplaySettings(
+    context,
+    settings: settings,
+    title: context.tr('adhkar.settings'),
+    useRootNavigator: true,
+    volumeSupported: AdhkarVolumeControls().supported,
+    onSave: () async {
+      if (currentScope() == scope) await settings.save(preferences, scope);
+    },
+  );
+}
+
 enum _AdhkarSettingsAction { smart, display, reminders }
 
 Future<_AdhkarSettingsAction?> _showAdhkarSettingsMenu(

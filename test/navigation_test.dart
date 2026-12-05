@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/features/adhkar/data/adhkar_repository.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
+import 'package:haq_app/features/prayer/presentation/prayer_page.dart'
+    show PrayerAdhanSettingsPage;
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/religious_content/data/religious_catalog.dart';
 import 'package:haq_app/features/religious_content/data/religious_controller.dart';
@@ -395,6 +397,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 3));
     },
   );
@@ -718,6 +721,57 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('More and Home search open specific settings', (tester) async {
+    await pumpApp(tester);
+    for (final fromHome in [false, true]) {
+      await tab(tester, fromHome ? AppSection.home : AppSection.more);
+      if (fromHome) {
+        await tester.tap(find.byTooltip('البحث في حق'));
+        await tester.pumpAndSettle();
+      }
+      final search = find.byKey(
+        ValueKey(fromHome ? 'haq-global-search' : 'more-search'),
+      );
+      await tester.enterText(search, 'صوت');
+      await tester.pumpAndSettle();
+      final adhanSound = find.text('صوت الأذان');
+      expect(adhanSound, findsOneWidget);
+      await tester.ensureVisible(adhanSound);
+      await tester.tap(adhanSound);
+      await tester.pumpAndSettle();
+      expect(find.byType(PrayerAdhanSettingsPage), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      if (fromHome) {
+        await tester.tap(find.byTooltip('البحث في حق'));
+        await tester.pumpAndSettle();
+      } else {
+        tester
+            .widget<CustomScrollView>(
+              find.byKey(const PageStorageKey('more-directory')),
+            )
+            .controller!
+            .jumpTo(0);
+        await tester.pumpAndSettle();
+      }
+      await tester.enterText(search, 'التذكيرات');
+      await tester.pumpAndSettle();
+      expect(find.text('تفعيل التذكيرات'), findsOneWidget);
+      await tester.enterText(search, 'عرض الاذكار');
+      await tester.pumpAndSettle();
+      final display = find.byKey(
+        const ValueKey('search-setting-adhkar-display-display'),
+      );
+      await tester.ensureVisible(display);
+      await tester.tap(display);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('adhkar-mode-focus')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('More reference preview ${mode.name}', (tester) async {
