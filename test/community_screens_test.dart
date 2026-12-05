@@ -28,6 +28,7 @@ import 'community_test.dart'
     show CommunityCloud, circleFixture, publicationFixture;
 import 'support/visual_audit.dart';
 import 'tasbih_test.dart' show FakeSpeech;
+import 'public_push_test.dart' show PushDeviceFake;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -220,6 +221,59 @@ void main() {
       await unmount(tester);
     },
   );
+
+  testWidgets('public push switch remains editable during registration', (
+    tester,
+  ) async {
+    final device = PushDeviceFake()..subscription = Completer<void>();
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'data': {'push': true},
+                },
+              ),
+            );
+          },
+        ),
+      );
+    final push = PublicPushController(
+      quran.preferences!,
+      device: device,
+      dio: dio,
+    );
+    await mount(tester, CommunitySection.messages, push: push);
+    final toggle = find.byType(SwitchListTile).first;
+    expect(
+      find.text('تنبيه عند وصول رسالة جديدة، حتى والتطبيق مغلق.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Firebase'), findsNothing);
+    expect(find.textContaining('اختياري'), findsNothing);
+    await tester.tap(toggle);
+    await pump(tester);
+    expect(push.busy, true);
+    expect(push.wanted, true);
+    expect(tester.widget<SwitchListTile>(toggle).onChanged, isNotNull);
+    expect(find.text('جارٍ تحديث إعداد الإشعارات…'), findsOneWidget);
+    await tester.tap(toggle);
+    await pump(tester);
+    expect(push.wanted, false);
+    device.subscription!.complete();
+    await pump(tester);
+    expect(push.busy, false);
+    expect(push.active, false);
+    expect(device.calls.last, 'unsubscribe');
+    expect(tester.widget<SwitchListTile>(toggle).onChanged, isNotNull);
+    expect(tester.takeException(), isNull);
+    await unmount(tester);
+    push.dispose();
+  });
 
   for (final dark in [false, true]) {
     testWidgets(

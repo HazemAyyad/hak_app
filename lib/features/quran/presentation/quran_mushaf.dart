@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/services.dart';
 
 import '../../../app_loading.dart';
 import '../data/quran_content.dart';
@@ -25,6 +28,8 @@ class QuranMushaf extends StatefulWidget {
     required this.content,
     required this.repository,
     required this.page,
+    this.firstPage = 1,
+    this.lastPage = 604,
     required this.selected,
     required this.onPage,
     required this.onSelect,
@@ -36,16 +41,19 @@ class QuranMushaf extends StatefulWidget {
     this.showTajweed = true,
     this.playing,
     this.bookmarks = const {},
+    this.favorites = const {},
     this.direction = QuranPageDirection.horizontal,
+    this.landscape = false,
     this.reflow = false,
     this.reflowFontSize = 30,
-  });
+  }) : assert(firstPage >= 1 && lastPage <= 604 && firstPage <= lastPage),
+       assert(page >= firstPage && page <= lastPage);
   final QuranContent content;
   final QuranRepository repository;
-  final int page;
+  final int page, firstPage, lastPage;
   final String? selected;
   final String? playing;
-  final Set<String> bookmarks;
+  final Set<String> bookmarks, favorites;
   final QuranPageDirection direction;
   final ValueChanged<int> onPage;
   final ValueChanged<QuranVerse> onSelect, onOptions;
@@ -53,46 +61,91 @@ class QuranMushaf extends StatefulWidget {
   final QuranPageDownloads? downloads;
   final String? fontFamily;
   final bool showTajweed;
-  final bool reflow;
+  final bool landscape, reflow;
   final double reflowFontSize;
   @override
   State<QuranMushaf> createState() => _QuranMushafState();
 }
 
 class _QuranMushafState extends State<QuranMushaf> {
+  static const _display = MethodChannel(
+    'com.haqfoundation.haq_app/mushaf_display',
+  );
+  static final _visibleReaders = <_QuranMushafState>{};
   late final PageController pages;
   late final QuranSheetRasterQueue rasterQueue;
   final zoomedSheets = <int>{};
   late int current;
   final views = <(int, bool, QuranPageFont), Future<MushafPageData>>{};
   final canvases = <int, MushafCanvas>{};
-  static const preparedRadius = 10;
+  int get preparedRadius => widget.landscape ? 1 : 10;
   final preparedSheets = ValueNotifier<Set<int>>({});
   ValueNotifier<bool>? scrolling;
   bool warming = false;
   bool warmScheduled = false;
+
+  bool _includesPage(int number) =>
+      number >= widget.firstPage && number <= widget.lastPage;
+
   @override
   void initState() {
     super.initState();
     current = widget.page;
-    pages = PageController(initialPage: current - 1);
-    rasterQueue = QuranSheetRasterQueue(pages);
-    preparedSheets.value = {current - 1, current, current + 1};
+    pages = PageController(initialPage: current - widget.firstPage);
+    rasterQueue = QuranSheetRasterQueue(pages, firstPage: widget.firstPage);
+    preparedSheets.value = {
+      current - 1,
+      current,
+      current + 1,
+    }.where(_includesPage).toSet();
     _preloadNeighbors();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _setDisplayActive(TickerMode.valuesOf(context).enabled);
+  }
+
+  void _setDisplayActive(bool active) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final wasActive = _visibleReaders.isNotEmpty;
+    if (active) {
+      _visibleReaders.add(this);
+    } else {
+      _visibleReaders.remove(this);
+    }
+    final isActive = _visibleReaders.isNotEmpty;
+    if (isActive != wasActive) {
+      unawaited(
+        _display
+            .invokeMethod<void>('setActive', isActive)
+            .onError<MissingPluginException>((_, _) {}),
+      );
+    }
   }
 
   @override
   void didUpdateWidget(covariant QuranMushaf oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final rotated = oldWidget.landscape != widget.landscape;
+    if (rotated) {
+      // Rebuild the visible sheet first. Offscreen sheets can wait for idle
+      // frames so Android does not keep showing the resized old buffer.
+      canvases.clear();
+      zoomedSheets.clear();
+      preparedSheets.value = {widget.page};
+    }
     if (widget.page != current) {
       current = widget.page;
       _trimPreparedWindow();
       _preloadNeighbors();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !pages.hasClients) return;
-        pages.jumpToPage(widget.page - 1);
+        pages.jumpToPage(widget.page - widget.firstPage);
       });
-    } else if (oldWidget.paper != widget.paper ||
+    } else if (rotated ||
+        oldWidget.paper != widget.paper ||
         oldWidget.showTajweed != widget.showTajweed ||
         oldWidget.fontFamily != widget.fontFamily) {
       _preloadNeighbors();
@@ -142,7 +195,7 @@ class _QuranMushafState extends State<QuranMushaf> {
         current - 2,
         current + 2,
       ]) {
-        if (number >= 1 && number <= 604) _page(number).ignore();
+        if (_includesPage(number)) _page(number).ignore();
       }
       _scheduleWarmSheet();
     });
@@ -184,9 +237,7 @@ class _QuranMushafState extends State<QuranMushaf> {
       distance++
     ) {
       for (final number in {current + distance, current - distance}) {
-        if (number >= 1 &&
-            number <= 604 &&
-            !preparedSheets.value.contains(number)) {
+        if (_includesPage(number) && !preparedSheets.value.contains(number)) {
           next = number;
           break;
         }
@@ -217,6 +268,7 @@ class _QuranMushafState extends State<QuranMushaf> {
 
   @override
   void dispose() {
+    _setDisplayActive(false);
     rasterQueue.dispose();
     scrolling?.removeListener(_onScrollingChanged);
     preparedSheets.dispose();
@@ -259,87 +311,91 @@ class _QuranMushafState extends State<QuranMushaf> {
     // Lay out adjacent sheets before the next drag, in addition to loading
     // their data/fonts. This keeps cold paragraph layout off the first swipe.
     allowImplicitScrolling: true,
-    // Retain the prepared ten sheets on either side. The outermost newcomer
-    // is laid out after release, while the sheets used by the drag stay ready.
-    scrollCacheExtent: const ScrollCacheExtent.viewport(preparedRadius * 1.0),
-    // Reflow uses vertical scrolling inside a page; horizontal page turning
-    // avoids assigning both gestures to the same axis.
+    // Keep neighboring sheets ready while bounding work on the larger layout.
+    scrollCacheExtent: ScrollCacheExtent.viewport(preparedRadius.toDouble()),
+    // Wide pages scroll vertically, leaving horizontal swipes for page turns.
     scrollDirection:
-        !widget.reflow && widget.direction == QuranPageDirection.vertical
+        !widget.landscape &&
+            !widget.reflow &&
+            widget.direction == QuranPageDirection.vertical
         ? Axis.vertical
         : Axis.horizontal,
-    physics: widget.reflow
+    physics: widget.landscape || widget.reflow
         ? const PageScrollPhysics()
         : const _MushafPagePhysics(),
-    itemCount: 604,
+    itemCount: widget.lastPage - widget.firstPage + 1,
     onPageChanged: (index) {
       // Parent-driven jumps already selected this page and verse.
-      if (index + 1 == current) return;
-      current = index + 1;
+      final number = widget.firstPage + index;
+      if (number == current) return;
+      current = number;
       _trimPreparedWindow();
       widget.onPage(current);
       _preloadNeighbors();
     },
-    itemBuilder: (context, index) => _IdleMushafSheet(
-      controller: pages,
-      index: index,
-      prepared: preparedSheets,
-      child: Builder(
-        builder: (context) => FutureBuilder<MushafPageData>(
-          key: ValueKey((index, widget.fontFamily == null, _appearance)),
-          future: _page(index + 1),
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      context.quranLabel('تعذّر فتح صفحة المصحف'),
-                      style: qText(context, size: 16),
-                    ),
-                    QPrimaryButton(
-                      label: context.quranLabel('إعادة المحاولة'),
-                      onTap: () => setState(() {
-                        views.remove((
-                          index + 1,
-                          widget.fontFamily == null,
-                          _appearance,
-                        ));
-                      }),
-                    ),
-                  ],
-                ),
-              );
-            }
-            if (!snapshot.hasData) {
-              return AppLoadingSkeleton(
-                label: context.quranLabel('جارٍ تحميل صفحة المصحف'),
-                lines: 10,
-              );
-            }
-            if (widget.reflow) {
-              return QuranMushafReflow(
-                key: ValueKey('mushaf-reflow-${index + 1}'),
-                data: snapshot.data!,
-                repository: widget.repository,
-                fontFamily:
-                    widget.fontFamily ??
-                    MushafPageData.fontFor(index + 1, _appearance),
-                fontSize: widget.reflowFontSize,
-                paper: widget.paper,
-                ink: widget.ink,
-                useUnicode: widget.fontFamily != null,
-                selected: widget.selected,
-                playing: widget.playing,
-                bookmarks: widget.bookmarks,
-                onSelect: widget.onSelect,
-                onOptions: widget.onOptions,
-              );
-            }
-            return _viewport(
-              index + 1,
-              LayoutBuilder(
+    itemBuilder: (context, index) {
+      final number = widget.firstPage + index;
+      return _IdleMushafSheet(
+        key: ValueKey((number, widget.landscape)),
+        controller: pages,
+        index: index,
+        page: number,
+        prepared: preparedSheets,
+        child: Builder(
+          builder: (context) => FutureBuilder<MushafPageData>(
+            key: ValueKey((number, widget.fontFamily == null, _appearance)),
+            future: _page(number),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        context.quranLabel('تعذّر فتح صفحة المصحف'),
+                        style: qText(context, size: 16),
+                      ),
+                      QPrimaryButton(
+                        label: context.quranLabel('إعادة المحاولة'),
+                        onTap: () => setState(() {
+                          views.remove((
+                            number,
+                            widget.fontFamily == null,
+                            _appearance,
+                          ));
+                        }),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              if (!snapshot.hasData) {
+                return AppLoadingSkeleton(
+                  label: context.quranLabel('جارٍ تحميل صفحة المصحف'),
+                  lines: 10,
+                );
+              }
+              if (widget.reflow) {
+                return QuranMushafReflow(
+                  key: ValueKey('mushaf-reflow-$number'),
+                  data: snapshot.data!,
+                  repository: widget.repository,
+                  fontFamily:
+                      widget.fontFamily ??
+                      MushafPageData.fontFor(number, _appearance),
+                  fontSize: widget.reflowFontSize,
+                  paper: widget.paper,
+                  ink: widget.ink,
+                  useUnicode: widget.fontFamily != null,
+                  selected: widget.selected,
+                  playing: widget.playing,
+                  bookmarks: widget.bookmarks,
+                  favorites: widget.favorites,
+                  onSelect: widget.onSelect,
+                  onOptions: widget.onOptions,
+                );
+              }
+              final sheet = LayoutBuilder(
                 builder: (context, constraints) {
                   final data = snapshot.data!;
                   final keys = data.words.map((word) => word.key).toSet();
@@ -350,7 +406,8 @@ class _QuranMushafState extends State<QuranMushaf> {
                       ? widget.playing
                       : null;
                   final bookmarks = widget.bookmarks.intersection(keys);
-                  final cached = canvases[index + 1];
+                  final favorites = widget.favorites.intersection(keys);
+                  final cached = canvases[number];
                   // Remembering the current position notifies the reader while a
                   // turn can still be settling. Preserve the already-shaped sheet
                   // when those notifications do not change its actual appearance.
@@ -361,19 +418,21 @@ class _QuranMushafState extends State<QuranMushaf> {
                       cached.selected == selected &&
                       cached.playing == playing &&
                       setEquals(cached.bookmarks, bookmarks) &&
+                      setEquals(cached.favorites, favorites) &&
                       cached.paper == widget.paper &&
                       cached.ink == widget.ink &&
                       cached.fontFamily == widget.fontFamily &&
                       cached.showTajweed == widget.showTajweed) {
-                    return _preparedSurface(cached);
+                    return widget.landscape ? cached : _preparedSurface(cached);
                   }
-                  final canvas = canvases[index + 1] = MushafCanvas(
+                  final canvas = canvases[number] = MushafCanvas(
                     size: constraints.biggest,
                     data: data,
                     repository: widget.repository,
                     selected: selected,
                     playing: playing,
                     bookmarks: Set.unmodifiable(bookmarks),
+                    favorites: Set.unmodifiable(favorites),
                     paper: widget.paper,
                     ink: widget.ink,
                     fontFamily: widget.fontFamily,
@@ -381,14 +440,38 @@ class _QuranMushafState extends State<QuranMushaf> {
                     onSelect: (verse) => widget.onSelect(verse),
                     onOptions: (verse) => widget.onOptions(verse),
                   );
-                  return _preparedSurface(canvas);
+                  return widget.landscape ? canvas : _preparedSurface(canvas);
                 },
-              ),
-            );
-          },
+              );
+              if (!widget.landscape) return _viewport(number, sheet);
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  const pageWidth = 400.0;
+                  const pageHeight = 760.0;
+                  final width = constraints.maxWidth * .90;
+                  return SingleChildScrollView(
+                    key: PageStorageKey('mushaf-landscape-$number'),
+                    child: Center(
+                      child: SizedBox(
+                        width: width,
+                        height: width * pageHeight / pageWidth,
+                        child: FittedBox(
+                          child: SizedBox(
+                            width: pageWidth,
+                            height: pageHeight,
+                            child: sheet,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -396,13 +479,15 @@ class _QuranMushafState extends State<QuranMushaf> {
 /// visible sheet through even if fast gestures outrun the idle preparation.
 class _IdleMushafSheet extends StatefulWidget {
   const _IdleMushafSheet({
+    super.key,
     required this.controller,
     required this.index,
+    required this.page,
     required this.prepared,
     required this.child,
   });
   final PageController controller;
-  final int index;
+  final int index, page;
   final ValueListenable<Set<int>> prepared;
   final Widget child;
   @override
@@ -413,7 +498,7 @@ class _IdleMushafSheetState extends State<_IdleMushafSheet> {
   bool ready = false;
   bool get canPrepare =>
       !widget.controller.hasClients ||
-      widget.prepared.value.contains(widget.index + 1) ||
+      widget.prepared.value.contains(widget.page) ||
       (widget.index - (widget.controller.page ?? widget.controller.initialPage))
               .abs() <
           1;
@@ -486,6 +571,7 @@ class MushafCanvas extends StatelessWidget {
     this.fontFamily,
     this.playing,
     this.bookmarks = const {},
+    this.favorites = const {},
     this.size = const Size(560, 840),
   });
   final Size size;
@@ -493,7 +579,7 @@ class MushafCanvas extends StatelessWidget {
   final QuranRepository repository;
   final String? selected;
   final String? playing;
-  final Set<String> bookmarks;
+  final Set<String> bookmarks, favorites;
   final Color paper, ink;
   final bool showTajweed;
   final String? fontFamily;
@@ -537,22 +623,27 @@ class MushafCanvas extends StatelessWidget {
         for (int line = 1; line <= lastLine; line++)
           if (headings.containsKey(line))
             SizedBox(
-              height: (size.height / 20).clamp(24.0, 48.0),
+              height: (size.height / 16).clamp(27.0, 54.0),
               child: _heading(headings[line]!, textInk, accent),
             )
           else if (basmala.contains(line))
             SizedBox(
-              height: (size.height / 16).clamp(28.0, 62.0),
+              height: (size.height / 13).clamp(32.0, 70.0),
               child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-                    textDirection: TextDirection.rtl,
-                    style: TextStyle(
-                      fontFamily: 'AmiriQuran',
-                      fontSize: opening ? 36 : 29,
-                      color: accent,
+                child: FractionallySizedBox(
+                  widthFactor: .57,
+                  heightFactor: .72,
+                  child: FittedBox(
+                    child: Text(
+                      'بِسْــــمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيــــمِ',
+                      semanticsLabel: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                      textDirection: TextDirection.rtl,
+                      style: TextStyle(
+                        fontFamily: 'AmiriQuran',
+                        fontSize: 36,
+                        height: 1.55,
+                        color: textInk,
+                      ),
                     ),
                   ),
                 ),
@@ -640,7 +731,7 @@ class MushafCanvas extends StatelessWidget {
     key: ValueKey('mushaf-surah-heading-${chapter.id}'),
     padding: const EdgeInsets.symmetric(vertical: 2),
     child: QuranSurahOrnament(
-      name: chapter.name,
+      surah: chapter.id,
       color: accent,
       paper: paper,
       ink: ink,
@@ -668,6 +759,7 @@ class MushafCanvas extends StatelessWidget {
       selected: selected,
       playing: playing,
       bookmarks: bookmarks,
+      favorites: favorites,
       repository: repository,
       onSelect: onSelect,
       onOptions: onOptions,

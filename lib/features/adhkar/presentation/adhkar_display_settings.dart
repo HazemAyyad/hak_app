@@ -1,5 +1,64 @@
 part of 'adhkar_host.dart';
 
+enum _AdhkarSettingsAction { smart, display, reminders }
+
+Future<_AdhkarSettingsAction?> _showAdhkarSettingsMenu(
+  BuildContext context, {
+  bool rootNavigator = false,
+}) => showModalBottomSheet<_AdhkarSettingsAction>(
+  context: context,
+  useRootNavigator: rootNavigator,
+  showDragHandle: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (sheet) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (action, label, icon) in [
+            (
+              _AdhkarSettingsAction.smart,
+              sheet.tr('settings.smartReminders', fallback: 'التنبيهات الذكية'),
+              Icons.notifications_active_outlined,
+            ),
+            (
+              _AdhkarSettingsAction.display,
+              sheet.tr('adhkar.settings'),
+              Icons.tune,
+            ),
+            (
+              _AdhkarSettingsAction.reminders,
+              sheet.tr('adhkar.remindersMenu'),
+              Icons.schedule_outlined,
+            ),
+          ])
+            ListTile(
+              key: ValueKey('adhkar-settings-${action.name}'),
+              leading: Icon(icon),
+              title: Text(label),
+              trailing: const Icon(Icons.navigate_next),
+              onTap: () => Navigator.pop(sheet, action),
+            ),
+        ],
+      ),
+    ),
+  ),
+);
+
+Future<void> _openAdhkarReminderSettings(
+  BuildContext context,
+  ReligiousController religious,
+  _AdhkarSettingsAction action,
+) => openReminderSettings(
+  context,
+  religious,
+  kind: action == _AdhkarSettingsAction.smart
+      ? SettingKind.notifications
+      : SettingKind.reminders,
+);
+
 Future<T?> _showAdhkarDisplaySettings<T>(
   BuildContext context, {
   required AdhkarPreferences settings,
@@ -7,7 +66,6 @@ Future<T?> _showAdhkarDisplaySettings<T>(
   required bool volumeSupported,
   String? title,
   bool useRootNavigator = false,
-  List<Widget> Function(BuildContext)? beforeSettings,
 }) async {
   return showModalBottomSheet<T>(
     context: context,
@@ -70,7 +128,6 @@ Future<T?> _showAdhkarDisplaySettings<T>(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
                   children: [
                     const SizedBox(height: 12),
-                    ...?beforeSettings?.call(context),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,

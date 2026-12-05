@@ -31,12 +31,18 @@ class QuranRecitation {
     this.updated = '',
     this.surahClips = const {},
     this.clipServer,
+    this.chapterDigits = 3,
+    this.chapterFileVersion,
+    this.chapterFiles = const {},
   });
   final String id, name, style, server, updated;
   final String? quality;
   final Set<int> chapters;
   final Map<int, List<List<int>>> surahClips;
   final String? clipServer;
+  final int chapterDigits;
+  final int? chapterFileVersion;
+  final Map<int, String> chapterFiles;
   bool get verseAudio => id.startsWith('everyayah:');
   QuranAudioTrack track(QuranRepository repo, int surah, {int? ayah}) {
     if (!chapters.contains(surah)) throw ArgumentError('Unavailable chapter');
@@ -46,9 +52,11 @@ class QuranRecitation {
     }
     final clips = surahClips[surah];
     final clip = clips == null ? null : clips[ayah! - 1];
+    final chapterNumber = surah.toString().padLeft(chapterDigits, '0');
+    final suffix = chapterFileVersion == null ? '' : '-$chapterFileVersion';
     final filename = verseAudio && clip == null
         ? '${surah.toString().padLeft(3, '0')}${ayah!.toString().padLeft(3, '0')}.mp3'
-        : '${surah.toString().padLeft(3, '0')}.mp3';
+        : chapterFiles[surah] ?? '$chapterNumber$suffix.mp3';
     return QuranAudioTrack(
       id: '$id:$surah${verseAudio ? ':$ayah' : ''}',
       recitation: id,
@@ -102,7 +110,9 @@ class QuranAudioTrack {
   bool get isCatalogRecitation =>
       recitation.startsWith('mp3quran:') ||
       recitation.startsWith('everyayah:') ||
-      recitation.startsWith('way2quran:');
+      recitation.startsWith('way2quran:') ||
+      recitation.startsWith('quranicaudio:') ||
+      recitation.startsWith('ayah:');
 
   String get storageKey =>
       '${downloadId}_$version'.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
@@ -147,6 +157,64 @@ class QuranAudioCatalog {
     'mp3quran:62',
     'mp3quran:92',
     'mp3quran:53',
+    'ayah:abdulhakam',
+    'ayah:abdulsamad-murattal',
+    'ayah:abdulsamad',
+    'ayah:afasy',
+    'ayah:akhdar',
+    'ayah:alzain',
+    'ayah:ayyub',
+    'ayah:banna',
+    'ayah:basfar',
+    'ayah:dosari',
+    'ayah:dukhain',
+    'ayah:ghailan',
+    'ayah:ghamdi',
+    'ayah:hudhaifi',
+    'ayah:husary-mujawwad',
+    'ayah:husary-qasr',
+    'ayah:husary',
+    'ayah:jaber',
+    'ayah:juhaim',
+    'ayah:juhany',
+    'ayah:luhaidan',
+    'ayah:minshawi',
+    'ayah:muaiqly-haramain',
+    'ayah:muaiqly',
+    'ayah:muhanna',
+    'ayah:naeem',
+    'ayah:nufais',
+    'ayah:qatami',
+    'ayah:salama-hadr',
+    'ayah:salmi',
+    'ayah:shahin',
+    'ayah:shatri',
+    'ayah:shuraim',
+    'ayah:sudais',
+    'ayah:sufi',
+    'ayah:tunaiji',
+    'ayah:zahrani',
+    'quranicaudio:1',
+    'quranicaudio:2',
+    'quranicaudio:3',
+    'quranicaudio:4',
+    'quranicaudio:5',
+    'quranicaudio:6',
+    'quranicaudio:7',
+    'quranicaudio:9',
+    'quranicaudio:10',
+    'quranicaudio:12',
+    'quranicaudio:13',
+    'quranicaudio:19',
+    'quranicaudio:158',
+    'quranicaudio:159',
+    'quranicaudio:160',
+    'quranicaudio:161',
+    'quranicaudio:168',
+    'quranicaudio:173',
+    'quranicaudio:174',
+    'quranicaudio:175',
+    'quranicaudio:176',
   ];
   static const approvedVerseIds = [
     'everyayah:husary',
@@ -157,6 +225,19 @@ class QuranAudioCatalog {
     'everyayah:yasser-dosari',
     'everyayah:abdulbasit',
     'everyayah:luhaydan',
+    'everyayah:abdulbasit-mujawwad',
+    'everyayah:basfar',
+    'everyayah:rifai',
+    'everyayah:husary-mujawwad',
+    'everyayah:hudhaifi',
+    'everyayah:shuraim',
+    'everyayah:tunaiji',
+    'everyayah:banna',
+    'everyayah:husary-muallim',
+    'everyayah:ajamy',
+    'everyayah:ali-jaber',
+    'everyayah:alafasy',
+    'everyayah:sudais',
   ];
   // Keep the complete catalog for existing downloads; expose only the approved
   // identities for new selections.
@@ -224,6 +305,16 @@ class QuranAudioCatalog {
                 r'^/[a-z0-9-]+/hafs-an-asim/$',
               ).hasMatch(server.path) =>
             'way2quran',
+          'audio.ayah.app'
+              when RegExp(r'^/[a-z0-9-]+/$').hasMatch(server.path) &&
+                  server.path == '/${moshaf['id']}/' &&
+                  moshaf['file_version'] is int =>
+            'ayah',
+          'download.quranicaudio.com'
+              when RegExp(
+                r'^/(?:qdc|quran)/(?:[A-Za-z0-9_-]+/)+$',
+              ).hasMatch(server.path) =>
+            'quranicaudio',
           final host
               when host == 'mp3quran.net' || host.endsWith('.mp3quran.net') =>
             'mp3quran',
@@ -236,6 +327,16 @@ class QuranAudioCatalog {
             name: reciter['name'] as String,
             style: moshaf['name'] as String,
             server: server.toString(),
+            chapterDigits: moshaf['chapter_digits'] == 1 ? 1 : 3,
+            chapterFileVersion: provider == 'ayah'
+                ? moshaf['file_version'] as int
+                : null,
+            chapterFiles: {
+              for (final MapEntry(key: String chapter, value: String file)
+                  in (moshaf['chapter_files'] as Map? ?? {}).entries)
+                if (RegExp(r'^[0-9]{1,3}(?:-[0-9]+)?.mp3$').hasMatch(file))
+                  int.parse(chapter): file,
+            },
             updated: reciter['date'] as String? ?? '',
             chapters: (moshaf['surah_list'] as String)
                 .split(',')
@@ -291,7 +392,7 @@ class QuranAudioCatalog {
         QuranRecitation(
           id: 'everyayah:${entry['id']}',
           name: entry['name'] as String,
-          style: 'حفص عن عاصم • ملفات الآيات',
+          style: entry['style'] as String? ?? 'حفص عن عاصم • ملفات الآيات',
           server: folder == null
               ? clipServer!
               : 'https://everyayah.com/data/$folder/',

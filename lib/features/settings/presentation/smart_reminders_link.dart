@@ -21,10 +21,11 @@ class SmartRemindersScope extends InheritedWidget {
       load != oldWidget.load;
 }
 
-Future<void> openSmartReminders(
+Future<void> openReminderSettings(
   BuildContext context,
-  ReligiousController religious,
-) async {
+  ReligiousController religious, {
+  SettingKind kind = SettingKind.notifications,
+}) async {
   final shared = SmartRemindersScope.maybeOf(context);
   ReminderController? owned;
   final reminders = shared != null
@@ -42,10 +43,7 @@ Future<void> openSmartReminders(
     if (!context.mounted) return;
     await Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute(
-        builder: (_) => SettingsDetailPage(
-          kind: SettingKind.notifications,
-          reminders: reminders,
-        ),
+        builder: (_) => SettingsDetailPage(kind: kind, reminders: reminders),
       ),
     );
   } finally {
@@ -64,6 +62,6 @@ class SmartRemindersLink extends StatelessWidget {
     title: Text(
       context.tr('settings.smartReminders', fallback: 'التنبيهات الذكية'),
     ),
-    onTap: () => openSmartReminders(context, controller),
+    onTap: () => openReminderSettings(context, controller),
   );
 }

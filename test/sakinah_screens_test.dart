@@ -326,6 +326,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(find.text('إنهاء الجلسة مبكرًا؟'), findsOneWidget);
+      expect(find.textContaining('مدة الجلسة 0:10'), findsOneWidget);
       await tester.tap(find.text('متابعة الجلسة'));
       await settle(tester);
       now += const Duration(seconds: 5);
@@ -581,13 +582,17 @@ void main() {
     (tester) async {
       await pump(tester, dark: true);
       await setup(tester, 'سكينة');
-      await tapVisible(tester, find.byKey(const ValueKey('breathing-info-0')));
-      expect(
-        find.textContaining('تتجاوز الجلسة أي مرحلة مدتها صفر'),
-        findsOneWidget,
-      );
-      await tester.tap(find.widgetWithText(TextButton, 'تم'));
-      await settle(tester);
+      for (final (index, hint) in [
+        'زفير بطيء 8 ثوانٍ',
+        'أربع مراحل متساوية',
+        'من دون حبس النفس',
+        'ضع مدة الحبس صفرًا',
+      ].indexed) {
+        await tapVisible(tester, find.byKey(ValueKey('breathing-info-$index')));
+        expect(find.textContaining(hint), findsOneWidget);
+        await tester.tap(find.widgetWithText(TextButton, 'تم'));
+        await settle(tester);
+      }
       await tapVisible(tester, find.text('التنفّس المتناغم'));
       await tapVisible(tester, find.text('3 دقائق'));
       await tapVisible(

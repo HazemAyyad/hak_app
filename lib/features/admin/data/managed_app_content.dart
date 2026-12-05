@@ -15,6 +15,7 @@ class ManagedAppContent {
     this.tafsirs,
     this.quranReaderOrder,
     this.smartReminderIds,
+    this.floatingSnoozeMinutes,
     this.calendarPolicy,
     this.controlsAdhkar,
     this.articles,
@@ -24,6 +25,7 @@ class ManagedAppContent {
   final List<Map<String, dynamic>> daily, audio;
   final List<Map<String, dynamic>> tafsirs;
   final List<String>? quranReaderOrder, smartReminderIds;
+  final int? floatingSnoozeMinutes;
   final CalendarPolicy calendarPolicy;
   final bool controlsAdhkar;
   final List<HomeArticle> articles;
@@ -106,6 +108,10 @@ class ManagedAppContent {
         }
       }
     }
+    final smartSettings = (data['smart-reminders'] as List?)
+        ?.whereType<Map>()
+        .firstWhere((row) => row['id'] == 'smart', orElse: () => {});
+    final snoozeMinutes = smartSettings?['floating_snooze_minutes'];
     return ManagedAppContent._(
       adhkar,
       Map.unmodifiable(paths),
@@ -124,6 +130,9 @@ class ManagedAppContent {
         ),
         null => null,
       },
+      snoozeMinutes is int && snoozeMinutes >= 1 && snoozeMinutes <= 60
+          ? snoozeMinutes
+          : null,
       CalendarPolicy.parse(_activePolicy(data['calendar-policy'])),
       (data['adhkar'] as Map)['editorial_visibility'] == true,
       HomeArticle.parse(data['articles']),

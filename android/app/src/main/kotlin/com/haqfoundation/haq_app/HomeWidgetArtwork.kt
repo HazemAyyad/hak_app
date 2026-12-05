@@ -70,6 +70,10 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
         val width = (if (proposedWidth > 0) proposedWidth else requestedStyle.width).coerceIn(92, 420)
         val height = (if (proposedHeight > 0) proposedHeight else requestedStyle.height).coerceIn(40, 410)
         val style = when {
+            height < 80 && requestedStyle in setOf(
+                WidgetStyle.PRAYER_FULL, WidgetStyle.PRAYER_SMALL, WidgetStyle.PRAYER_WIDE,
+                WidgetStyle.PRAYER_MEDIUM, WidgetStyle.PRAYER_BOARD, WidgetStyle.PRAYER_RING,
+            ) -> WidgetStyle.NEXT_COUNTDOWN
             requestedStyle == WidgetStyle.PRAYER_FULL && (height < 170 || width < 170) ->
                 if (width >= 200) WidgetStyle.PRAYER_WIDE else WidgetStyle.PRAYER_SMALL
             requestedStyle in setOf(WidgetStyle.PRAYER_MEDIUM, WidgetStyle.PRAYER_BOARD, WidgetStyle.PRAYER_WIDE) && width < 170 ->
@@ -515,7 +519,7 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
                 }
                 val color = if (upcoming) Color.WHITE else ink
                 text(data.prayerName(moment.index), x, h * .69f, span, min(14f, span * .24f), color, upcoming)
-                text(data.clock24(moment.time), x, h * .81f, span, min(13f, span * .22f), color, upcoming)
+                text(data.time(moment.time), x, h * .81f, span, min(13f, span * .18f), color, upcoming)
             }
             val footer = canvas.save()
             canvas.clipPath(android.graphics.Path().apply {

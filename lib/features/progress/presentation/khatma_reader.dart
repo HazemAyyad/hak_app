@@ -26,7 +26,7 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
   late final KhatmaPortion _portion;
   late final int _number;
   late final List<QuranVerse> _verses;
-  late QuranVerse _selected;
+  late QuranVerse _selected, _visibleVerse;
   late KhatmaReaderPreferences _prefs;
   final _items = ItemScrollController();
   final _positions = ItemPositionsListener.create();
@@ -67,6 +67,7 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
       (v) => v.key == widget.verse.key,
       orElse: () => _verses.first,
     );
+    _visibleVerse = _selected;
     _visibleSurah = _selected.surah;
     _saved = widget.c.lastRead(widget.k)?.key;
     _prefs = KhatmaReaderPreferences.load(_quran.preferences, widget.c.scope);
@@ -102,16 +103,38 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
   }
 
   void _visibleChanged() {
-    if (!mounted) return;
+    if (!mounted || _prefs.mushafPages) return;
     final positions =
         _positions.itemPositions.value
             .where((p) => p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1)
             .toList()
           ..sort((a, b) => a.index.compareTo(b.index));
     if (positions.isEmpty || positions.first.index >= _verses.length) return;
-    final surah = _verses[positions.first.index].surah;
+    _visibleVerse = _verses[positions.first.index];
+    final surah = _visibleVerse.surah;
     if (_visibleSurah != surah) setState(() => _visibleSurah = surah);
   }
+
+  void _toggleReadingLayout() {
+    final showPages = !_prefs.mushafPages;
+    setState(() {
+      if (showPages && _visibleVerse.page != _selected.page) {
+        _selected = _visibleVerse;
+      }
+      _visibleVerse = _selected;
+      _visibleSurah = _selected.surah;
+      _prefs = _prefs.copyWith(mushafPages: showPages);
+    });
+    unawaited(_prefs.save(_quran.preferences, widget.c.scope));
+  }
+
+  void _selectPageVerse(QuranVerse verse) => setState(() {
+    _selected = verse;
+    _visibleSurah = verse.surah;
+  });
+
+  void _turnPage(int page) =>
+      _selectPageVerse(_verses.firstWhere((verse) => verse.page == page));
 
   Future<void> _savePlace(QuranVerse verse) async {
     if (_busy || !_valid || !_verses.any((v) => v.key == verse.key)) return;
@@ -178,11 +201,13 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
         builder: (dialog) => AlertDialog(
           title: Text(_readerLabel(context, 'تنبيه', 'Notice')),
           content: Text(
-            _readerLabel(
-              context,
-              'لم تقم بحفظ الآية التي وصلت إليها حاليًا!\nيرجى النقر المزدوج على أي آية لتعيينها كآية حالية.',
-              'You have not saved the verse you have reached!\nDouble-tap any verse to set it as your current verse.',
-            ),
+            _prefs.mushafPages
+                ? context.tr('khatma.pageSaveHelp')
+                : _readerLabel(
+                    context,
+                    'لم تقم بحفظ الآية التي وصلت إليها حاليًا!\nيرجى النقر المزدوج على أي آية لتعيينها كآية حالية.',
+                    'You have not saved the verse you have reached!\nDouble-tap any verse to set it as your current verse.',
+                  ),
           ),
           actions: [
             TextButton(
@@ -288,51 +313,56 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
       title: Text(
         _readerLabel(context, 'احفظ مكان توقّفك', 'Save your stopping place'),
       ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const _KhatmaHelpDemo(),
-            const SizedBox(height: 18),
-            Text(
-              _readerLabel(
-                context,
-                'اضغط مرتين بسرعة على الآية التي توقفت عندها، وسيحفظها التطبيق لتكمل منها لاحقاً.',
-                'Double-tap the verse where you stopped to save your place for later.',
+      content: _prefs.mushafPages
+          ? Text(context.tr('khatma.pageSaveHelp'))
+          : SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _KhatmaHelpDemo(),
+                  const SizedBox(height: 18),
+                  Text(
+                    _readerLabel(
+                      context,
+                      'اضغط مرتين بسرعة على الآية التي توقفت عندها، وسيحفظها التطبيق لتكمل منها لاحقاً.',
+                      'Double-tap the verse where you stopped to save your place for later.',
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  for (final (n, ar, en) in [
+                    (1, 'اقرأ وردك كالمعتاد', 'Read your portion as usual'),
+                    (
+                      2,
+                      'اضغط مرتين على آخر آية قرأتها',
+                      'Double-tap the last verse you read',
+                    ),
+                    (
+                      3,
+                      'ستتلوّن الآية، وهذا يعني أنها حُفظت',
+                      'The saved verse will be highlighted',
+                    ),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CircleAvatar(
+                            radius: 13,
+                            child: Text(
+                              '$n',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(_readerLabel(context, ar, en))),
+                        ],
+                      ),
+                    ),
+                ],
               ),
             ),
-            const SizedBox(height: 20),
-            for (final (n, ar, en) in [
-              (1, 'اقرأ وردك كالمعتاد', 'Read your portion as usual'),
-              (
-                2,
-                'اضغط مرتين على آخر آية قرأتها',
-                'Double-tap the last verse you read',
-              ),
-              (
-                3,
-                'ستتلوّن الآية، وهذا يعني أنها حُفظت',
-                'The saved verse will be highlighted',
-              ),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    CircleAvatar(
-                      radius: 13,
-                      child: Text('$n', style: const TextStyle(fontSize: 12)),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(_readerLabel(context, ar, en))),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialog),
@@ -757,7 +787,9 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => KeepReadingScreenOn(child: _reader());
+
+  Widget _reader() => ListenableBuilder(
     listenable: widget.c,
     builder: (context, _) {
       if (!widget.c.available) return const SizedBox.shrink();
@@ -796,6 +828,8 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
                       'Portion ${_progressNumber(context, _number)}',
                     ),
                     textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
@@ -825,6 +859,20 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
                   ),
                 ),
                 IconButton(
+                  key: const ValueKey('khatma-toggle-mushaf'),
+                  tooltip: context.tr(
+                    _prefs.mushafPages
+                        ? 'khatma.showContinuousText'
+                        : 'khatma.showMushafPages',
+                  ),
+                  onPressed: _busy ? null : _toggleReadingLayout,
+                  icon: Icon(
+                    _prefs.mushafPages
+                        ? Icons.subject
+                        : Icons.menu_book_outlined,
+                  ),
+                ),
+                IconButton(
                   key: const ValueKey('khatma-reader-options'),
                   tooltip: _readerLabel(
                     context,
@@ -837,6 +885,9 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
               ],
             ),
           ),
+          bottomNavigationBar: _prefs.mushafPages && _valid
+              ? _mushafActions(context)
+              : null,
           body: Column(
             children: [
               if (!_valid)
@@ -872,108 +923,111 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
                     ),
                   ),
                 ),
-              Expanded(
-                child: ScrollablePositionedList.builder(
-                  itemScrollController: _items,
-                  itemPositionsListener: _positions,
-                  initialScrollIndex: _verses
-                      .indexWhere((v) => v.key == _selected.key)
-                      .clamp(0, _verses.length - 1),
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  itemCount: _verses.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == _verses.length) return _footer(context);
-                    final verse = _verses[index],
-                        saved = _saved == _verses[index].key;
-                    return Column(
-                      children: [
-                        if (_prefs.pageSeparators &&
-                            (index == 0 ||
-                                _verses[index - 1].page != verse.page))
-                          Padding(
-                            key: ValueKey('khatma-page-${verse.page}'),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(child: Divider(color: p.border)),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
+              if (_prefs.mushafPages)
+                Expanded(child: _mushaf(context))
+              else
+                Expanded(
+                  child: ScrollablePositionedList.builder(
+                    itemScrollController: _items,
+                    itemPositionsListener: _positions,
+                    initialScrollIndex: _verses
+                        .indexWhere((v) => v.key == _selected.key)
+                        .clamp(0, _verses.length - 1),
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    itemCount: _verses.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == _verses.length) return _footer(context);
+                      final verse = _verses[index],
+                          saved = _saved == _verses[index].key;
+                      return Column(
+                        children: [
+                          if (_prefs.pageSeparators &&
+                              (index == 0 ||
+                                  _verses[index - 1].page != verse.page))
+                            Padding(
+                              key: ValueKey('khatma-page-${verse.page}'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(child: Divider(color: p.border)),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Text(
+                                      _readerLabel(
+                                        context,
+                                        'الصفحة ${_progressNumber(context, verse.page)}',
+                                        'Page ${_progressNumber(context, verse.page)}',
+                                      ),
+                                      style: TextStyle(
+                                        color: p.muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
                                   ),
-                                  child: Text(
-                                    _readerLabel(
-                                      context,
-                                      'الصفحة ${_progressNumber(context, verse.page)}',
-                                      'Page ${_progressNumber(context, verse.page)}',
-                                    ),
-                                    style: TextStyle(
-                                      color: p.muted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(child: Divider(color: p.border)),
-                              ],
+                                  Expanded(child: Divider(color: p.border)),
+                                ],
+                              ),
                             ),
-                          ),
-                        Semantics(
-                          label:
-                              '${verse.text}، ${_readerLabel(context, 'الآية', 'Verse')} ${verse.ayah}',
-                          selected: saved,
-                          onTap: _valid && !_busy
-                              ? () => _savePlace(verse)
-                              : null,
-                          hint: _readerLabel(
-                            context,
-                            'اضغط مرتين لحفظ مكان التوقف',
-                            'Double-tap to save your place',
-                          ),
-                          child: Material(
-                            key: ValueKey('khatma-verse-${verse.key}'),
-                            color: saved
-                                ? accent.withValues(alpha: dark ? .25 : .12)
-                                : Colors.transparent,
-                            child: InkWell(
-                              onTap: () => setState(() => _selected = verse),
-                              // Keep the recognizer while progress listeners rebuild
-                              // this row; removing it during a pending double tap can
-                              // release the tap arena in the middle of build.
-                              onDoubleTap: () {
-                                if (_valid && !_busy) {
-                                  unawaited(_savePlace(verse));
-                                }
-                              },
-                              onLongPress: () => _tools(verse),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  20,
-                                  10,
-                                  20,
-                                  0,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    ExcludeSemantics(
-                                      child: _text(verse, p.heading, dark),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Divider(color: p.border, height: 1),
-                                  ],
+                          Semantics(
+                            label:
+                                '${verse.text}، ${_readerLabel(context, 'الآية', 'Verse')} ${verse.ayah}',
+                            selected: saved,
+                            onTap: _valid && !_busy
+                                ? () => _savePlace(verse)
+                                : null,
+                            hint: _readerLabel(
+                              context,
+                              'اضغط مرتين لحفظ مكان التوقف',
+                              'Double-tap to save your place',
+                            ),
+                            child: Material(
+                              key: ValueKey('khatma-verse-${verse.key}'),
+                              color: saved
+                                  ? accent.withValues(alpha: dark ? .25 : .12)
+                                  : Colors.transparent,
+                              child: InkWell(
+                                onTap: () => setState(() => _selected = verse),
+                                // Keep the recognizer while progress listeners rebuild
+                                // this row; removing it during a pending double tap can
+                                // release the tap arena in the middle of build.
+                                onDoubleTap: () {
+                                  if (_valid && !_busy) {
+                                    unawaited(_savePlace(verse));
+                                  }
+                                },
+                                onLongPress: () => _tools(verse),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    10,
+                                    20,
+                                    0,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      ExcludeSemantics(
+                                        child: _text(verse, p.heading, dark),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Divider(color: p.border, height: 1),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                        ],
+                      );
+                    },
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -981,9 +1035,73 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
     },
   );
 
-  Widget _footer(BuildContext context) {
+  Widget _mushaf(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return QuranMushaf(
+      content: _quran.content,
+      repository: widget.c.repository,
+      firstPage: _portion.first,
+      lastPage: _portion.last,
+      page: _selected.page,
+      selected: _selected.key,
+      onPage: _turnPage,
+      onSelect: _selectPageVerse,
+      onOptions: _tools,
+      bookmarks: {..._quran.bookmarks.keys, ?_saved},
+      direction: _quran.pageDirection,
+      paper: palette.background,
+      ink: palette.heading,
+      showTajweed: _prefs.tajweed,
+    );
+  }
+
+  Widget _mushafActions(BuildContext context) => SafeArea(
+    minimum: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: TextButton.icon(
+            key: const ValueKey('khatma-mushaf-save'),
+            onPressed: _busy || _saved == _selected.key
+                ? null
+                : () => _savePlace(_selected),
+            icon: const Icon(Icons.bookmark_add_outlined),
+            label: Text(context.tr('khatma.saveStoppingPlace')),
+          ),
+        ),
+        if (_selected.page == _portion.last)
+          Expanded(
+            child: FilledButton(
+              key: const ValueKey('khatma-mushaf-finish'),
+              onPressed: _busy ? null : _portionActions,
+              child: Text(context.tr('khatma.finishPortion')),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Future<void> _portionActions() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: SingleChildScrollView(
+        child: _footer(
+          sheet,
+          onFinish: (next) {
+            Navigator.pop(sheet);
+            unawaited(_finish(next: next));
+          },
+        ),
+      ),
+    ),
+  );
+
+  Widget _footer(BuildContext context, {ValueChanged<bool>? onFinish}) {
     final plan = khatmaPlan(widget.k);
     final hasNext = plan.any((p) => p.pages > 0 && p.first > _portion.last);
+    final finish = onFinish ?? (next) => unawaited(_finish(next: next));
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
       child: Column(
@@ -1025,7 +1143,7 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
           const SizedBox(height: 20),
           FilledButton(
             key: const ValueKey('khatma-finish-reading'),
-            onPressed: _busy || !_valid ? null : () => _finish(next: false),
+            onPressed: _busy || !_valid ? null : () => finish(false),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.all(18),
               shape: RoundedRectangleBorder(
@@ -1040,7 +1158,7 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
             const SizedBox(height: 12),
             FilledButton(
               key: const ValueKey('khatma-finish-next'),
-              onPressed: _busy || !_valid ? null : () => _finish(next: true),
+              onPressed: _busy || !_valid ? null : () => finish(true),
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.all(18),
                 backgroundColor: AppPalette.of(context).paleTeal,

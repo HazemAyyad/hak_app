@@ -16,6 +16,7 @@ import 'package:haq_app/features/quran/data/quran_downloads.dart';
 import 'package:haq_app/features/quran/data/quran_page_downloads.dart';
 import 'package:haq_app/features/quran/data/quran_audio_models.dart';
 import 'package:haq_app/features/quran/presentation/quran_host.dart';
+import 'package:haq_app/features/quran/presentation/quran_mushaf.dart';
 import 'package:haq_app/features/quran/presentation/quran_search.dart';
 import 'package:haq_app/features/quran/presentation/quran_audio_pages.dart';
 import 'package:haq_app/features/quran/presentation/quran_download_pages.dart';
@@ -226,6 +227,17 @@ void main() {
       png.dispose();
     });
   }
+
+  testWidgets('starting Quran reading opens Mushaf pages by default', (
+    tester,
+  ) async {
+    await showApp(tester);
+    await tester.tap(find.text('بدء القراءة'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuranMushaf), findsOneWidget);
+    expect(controller.lastKey, '1:1');
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final replaceHome in [false, true]) {
     testWidgets(

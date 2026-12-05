@@ -9,6 +9,7 @@ class PushDeviceFake implements PublicPushDevice {
   final calls = <String>[];
   final events = StreamController<Map<String, dynamic>>.broadcast();
   Completer<void>? subscription;
+  Completer<void>? unsubscription;
   Map<String, dynamic>? initial;
   @override
   bool get supported => mobile;
@@ -33,6 +34,7 @@ class PushDeviceFake implements PublicPushDevice {
   Future<void> unsubscribe() async {
     calls.add('unsubscribe');
     if (failUnsubscribe) throw StateError('offline');
+    await unsubscription?.future;
   }
 
   @override
@@ -97,6 +99,20 @@ void main() {
     c.dispose();
   });
   test(
+    'normal builds offer public push while keeping subscription opt-in',
+    () async {
+      final normal = PublicPushController(prefs, device: device, dio: dio);
+      await normal.initialize();
+      expect(normal.available, true);
+      expect(normal.wanted, false);
+      expect(device.calls, isEmpty);
+      expect(await normal.setEnabled(true), true);
+      expect(normal.active, true);
+      expect(device.calls, contains('subscribe'));
+      normal.dispose();
+    },
+  );
+  test(
     'a fresh installation never initializes Firebase or requests permission',
     () async {
       await c.initialize();
@@ -113,7 +129,7 @@ void main() {
       configured: false,
     );
     expect(await disabled.setEnabled(true), false);
-    expect(disabled.error, contains('تهيئة'));
+    expect(disabled.error, contains('غير متاحة'));
     expect(device.calls, isEmpty);
     disabled.dispose();
   });
@@ -138,6 +154,75 @@ void main() {
     expect(device.calls, isNot(contains('subscribe')));
     expect(c.error, isNotNull);
   });
+  test(
+    'a stalled subscription releases busy and accepts late success',
+    () async {
+      c.dispose();
+      device = PushDeviceFake()..subscription = Completer<void>();
+      c = PublicPushController(
+        prefs,
+        device: device,
+        dio: dio,
+        operationTimeout: const Duration(milliseconds: 30),
+      );
+      expect(await c.setEnabled(true), false);
+      expect(c.busy, false);
+      expect(c.active, false);
+      expect(c.error, isNotNull);
+      device.subscription!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(c.active, true);
+      expect(c.error, isNull);
+    },
+  );
+  test('late subscription after an off choice is removed again', () async {
+    c.dispose();
+    device = PushDeviceFake()..subscription = Completer<void>();
+    c = PublicPushController(
+      prefs,
+      device: device,
+      dio: dio,
+      operationTimeout: const Duration(milliseconds: 30),
+    );
+    expect(await c.setEnabled(true), false);
+    expect(await c.setEnabled(false), true);
+    final earlierUnsubscribes = device.calls
+        .where((call) => call == 'unsubscribe')
+        .length;
+    device.subscription!.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(c.wanted, false);
+    expect(c.active, false);
+    expect(c.busy, false);
+    expect(
+      device.calls.where((call) => call == 'unsubscribe').length,
+      earlierUnsubscribes + 1,
+    );
+    expect(device.calls.last, 'unsubscribe');
+  });
+  test(
+    'a stalled unsubscribe stays unconfirmed until native completion',
+    () async {
+      c.dispose();
+      device = PushDeviceFake();
+      c = PublicPushController(
+        prefs,
+        device: device,
+        dio: dio,
+        operationTimeout: const Duration(milliseconds: 30),
+      );
+      expect(await c.setEnabled(true), true);
+      device.unsubscription = Completer<void>();
+      expect(await c.setEnabled(false), false);
+      expect(c.busy, false);
+      expect(c.active, true);
+      expect(c.error, isNotNull);
+      device.unsubscription!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(c.active, false);
+      expect(c.error, isNull);
+    },
+  );
   test(
     'failed unsubscribe reports failure and retries the saved off preference',
     () async {

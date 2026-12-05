@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:timezone/timezone.dart' as tz;
+import '../../../core/device/haq_vibration.dart';
 import '../../../core/localization/locale_formats.dart';
 import '../../../app_appearance.dart';
 import '../../../navigation/more_page.dart';

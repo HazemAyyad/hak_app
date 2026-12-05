@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/app_appearance.dart';
+import 'package:haq_app/core/device/haq_vibration.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/features/prayer/data/prayer_controller.dart';
 import 'package:haq_app/features/prayer/data/prayer_models.dart';
@@ -435,6 +436,7 @@ void main() {
     'adhan settings expose the location form and persist Hijri correction',
     (tester) async {
       await pump(tester, PrayerAdhanSettingsPage(controller: c));
+      expect(find.text('اختيار صوت الأذان لكل الصلوات'), findsOneWidget);
       expect(find.byType(PrayerSettingsPage), findsOneWidget);
       expect(
         tester
@@ -799,17 +801,15 @@ void main() {
     'real heading rotates only when reliable, then hides after stale sample and inactive tab',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      final haptics = <Object?>[];
+      final vibrationCalls = <MethodCall>[];
       final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'HapticFeedback.vibrate') {
-          haptics.add(call.arguments);
-        }
+      messenger.setMockMethodCallHandler(HaqVibration.channel, (call) async {
+        vibrationCalls.add(call);
         return null;
       });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-      );
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(HaqVibration.channel, null);
+      });
       await tester.runAsync(() => c.save(PrayerConfig(location: place())));
       final stream = StreamController<dynamic>.broadcast();
       final heading = HeadingController(readings: (_) => stream.stream);
@@ -831,21 +831,22 @@ void main() {
       );
       await read(7);
       expect(heading.usable, true);
-      expect(haptics, isEmpty);
+      expect(vibrationCalls, isEmpty);
       expect(
         find.bySemanticsLabel('اتجاه القبلة من قراءة الحساس'),
         findsOneWidget,
       );
       await read(4);
       await settle(tester);
-      expect(haptics, ['HapticFeedbackType.mediumImpact']);
+      expect(vibrationCalls.single.method, 'pulse');
+      expect(vibrationCalls.single.arguments, {'strong': true});
       await read(7);
       await read(4, accuracy: 1);
       await read(0);
-      expect(haptics, hasLength(1));
+      expect(vibrationCalls, hasLength(1));
       await read(9);
       await read(0);
-      expect(haptics, hasLength(2));
+      expect(vibrationCalls, hasLength(2));
       final dial = find.byKey(const ValueKey('qibla-dial'));
       final guidance = find.text('استقبال القبلة');
       expect(guidance, findsOneWidget);
@@ -880,6 +881,7 @@ void main() {
       semantics.dispose();
       expect(tester.takeException(), isNull);
     },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
   );
   testWidgets(
     'mosque search is explicit, empty results are honest and account change clears results',

@@ -16,6 +16,7 @@ import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_downloads.dart';
 import 'package:haq_app/features/quran/data/quran_audio_models.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
+import 'package:haq_app/features/quran/presentation/quran_mushaf.dart';
 import 'package:haq_app/features/quran/data/quran_sync.dart';
 import 'package:haq_app/features/religious_activity/data/activity_controller.dart';
 import 'package:haq_app/features/religious_activity/data/activity_models.dart';
@@ -45,7 +46,6 @@ class _KhatmaTestDownloads extends QuranDownloads {
     }
     notifyListeners();
   }
-
 }
 
 void main() {
@@ -564,6 +564,56 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets(
+    'khatma pages stay within the portion and open its finish actions',
+    (tester) async {
+      khatma = khatma.copyWith(
+        pagesPerDay: 1,
+        endDate: progressDay(civilDate(c.day).add(const Duration(days: 603))),
+      );
+      await tester.runAsync(() => c.saveKhatma(khatma));
+      await pump(tester, ProgressSection.khatma);
+      await tester.tap(find.byKey(const ValueKey('khatma-plan-day-2')));
+      await settle(tester);
+      await tester.tap(find.text('فهمت'));
+      await settle(tester);
+
+      final toggle = find.byKey(const ValueKey('khatma-toggle-mushaf'));
+      final mushaf = find.byType(QuranMushaf);
+      final save = find.byKey(const ValueKey('khatma-mushaf-save'));
+      await tester.tap(toggle);
+      await settle(tester);
+      final page = tester.widget<QuranMushaf>(mushaf);
+      expect((page.page, page.firstPage, page.lastPage), (2, 2, 2));
+      final pages = tester.widget<PageView>(
+        find.byKey(const ValueKey('quran-mushaf-pages')),
+      );
+      expect(pages.childrenDelegate.estimatedChildCount, 1);
+      expect(pages.controller?.initialPage, 0);
+      expect(c.lastRead(khatma), isNull);
+
+      await tester.tap(save);
+      await settle(tester);
+      await tester.runAsync(c.refresh);
+      expect(c.lastRead(khatma)?.key, '2:1');
+
+      await tester.tap(find.byKey(const ValueKey('khatma-mushaf-finish')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('khatma-finish-next')));
+      await settle(tester);
+      await tester.runAsync(c.refresh);
+      expect(c.lastRead(khatma)?.key, '2:5');
+      expect(tester.widget<QuranMushaf>(mushaf).page, 3);
+
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(mushaf, findsNothing);
+      expect(find.byKey(const ValueKey('khatma-verse-2:6')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'home journey reads real progress and opens habit route without changing card structure',
     (tester) async {

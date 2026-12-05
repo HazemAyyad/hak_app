@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../app_appearance.dart';
+import '../../navigation/feature_routes.dart';
 import '../localization/app_localization.dart';
 
 const sectionGuides = <String, (String, String)>{
@@ -76,8 +78,9 @@ Future<bool> ensureSectionGuide(
   String title,
 ) async {
   if (preferences == null ||
-      preferences.getBool('section.guide.v1.$id') == true)
+      preferences.getBool('section.guide.v1.$id') == true) {
     return true;
+  }
   final result = await Navigator.of(context, rootNavigator: true).push<bool>(
     MaterialPageRoute(
       settings: RouteSettings(name: '/guide/$id'),
@@ -88,41 +91,267 @@ Future<bool> ensureSectionGuide(
   return result == true;
 }
 
-class SectionGuidePage extends StatelessWidget {
+class SectionGuidePage extends StatefulWidget {
   const SectionGuidePage({super.key, required this.id, required this.title});
   final String id, title;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
-    body: ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        const Icon(Icons.info_outline, size: 64),
-        const SizedBox(height: 24),
-        Text(
-          context.tr('guide.howTo', fallback: 'طريقة الاستخدام'),
-          style: Theme.of(context).textTheme.headlineSmall,
+  State<SectionGuidePage> createState() => _SectionGuidePageState();
+}
+
+class _SectionGuidePageState extends State<SectionGuidePage> {
+  final _pages = PageController();
+  int _step = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int step) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(step);
+    } else {
+      _pages.animateToPage(
+        step,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppPalette.of(context);
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 380);
+    final known = sectionGuides.containsKey(widget.id);
+    final args = {'title': widget.title};
+    final feature = AppFeature.values
+        .where((f) => f.name == widget.id)
+        .firstOrNull;
+    final pages = [
+      (
+        context.tr('guide.about'),
+        context.tr(
+          known ? 'guide.purpose.${widget.id}' : 'guide.purpose.generic',
+          args: args,
         ),
-        const SizedBox(height: 16),
-        Text(
-          sectionGuides.containsKey(id)
-              ? context.tr('guide.$id', fallback: guideBody(id, title))
-              : context.tr(
-                  'guide.generic',
-                  fallback: guideBody(id, title),
-                  args: {'title': title},
+        feature?.icon ?? Icons.apps_rounded,
+      ),
+      (
+        context.tr('guide.howTo', fallback: 'طريقة الاستخدام'),
+        context.tr(
+          known ? 'guide.${widget.id}' : 'guide.generic',
+          fallback: guideBody(widget.id, widget.title),
+          args: args,
+        ),
+        Icons.touch_app_outlined,
+      ),
+    ];
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        title: Text(widget.title),
+        backgroundColor: colors.background,
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: PageView.builder(
+                key: const ValueKey('section-guide-pages'),
+                controller: _pages,
+                itemCount: pages.length,
+                onPageChanged: (step) => setState(() => _step = step),
+                itemBuilder: (context, index) {
+                  final (title, body, icon) = pages[index];
+                  return SingleChildScrollView(
+                    key: PageStorageKey(index),
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 476),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _GuideIllustration(
+                              key: ValueKey((index, index == _step)),
+                              icon: icon,
+                              motion: index == _step ? motion : Duration.zero,
+                            ),
+                            const SizedBox(height: 24),
+                            Text(
+                              title,
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(
+                                    color: colors.heading,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              body,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(
+                                    color: colors.heading,
+                                    height: 1.65,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            _controls(context, motion),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _controls(BuildContext context, Duration motion) {
+    final colors = AppPalette.of(context);
+    return Center(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 524),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var index = 0; index < 2; index++)
+                  Semantics(
+                    selected: index == _step,
+                    child: IconButton(
+                      tooltip: context.tr(
+                        'guide.step',
+                        args: {'number': index + 1},
+                      ),
+                      onPressed: () => _goTo(index),
+                      icon: AnimatedContainer(
+                        duration: motion,
+                        width: index == _step ? 22 : 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: index == _step
+                              ? colors.tealHeading
+                              : colors.muted,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            Row(
+              children: [
+                if (_step == 1) ...[
+                  TextButton(
+                    onPressed: () => _goTo(0),
+                    child: Text(context.tr('guide.previous')),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: FilledButton(
+                    key: ValueKey(
+                      _step == 0
+                          ? 'section-guide-next'
+                          : 'section-guide-continue',
+                    ),
+                    onPressed: _step == 0
+                        ? () => _goTo(1)
+                        : () => Navigator.pop(context, true),
+                    child: Text(
+                      _step == 0
+                          ? context.tr('guide.next')
+                          : context.tr('common.continue', fallback: 'متابعة'),
+                    ),
+                  ),
                 ),
-          style: const TextStyle(fontSize: 18, height: 1.8),
+              ],
+            ),
+          ],
         ),
-        const SizedBox(height: 32),
-        FilledButton(
-          key: const ValueKey('section-guide-continue'),
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(context.tr('common.continue', fallback: 'متابعة')),
+      ),
+    );
+  }
+}
+
+class _GuideIllustration extends StatelessWidget {
+  const _GuideIllustration({
+    super.key,
+    required this.icon,
+    required this.motion,
+  });
+  final IconData icon;
+  final Duration motion;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppPalette.of(context);
+    return ExcludeSemantics(
+      child: Container(
+        height: 164,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [colors.paleTeal, colors.surface],
+          ),
+          border: Border.all(color: colors.border),
+          borderRadius: BorderRadius.circular(26),
         ),
-      ],
-    ),
-  );
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            for (final diameter in [116.0, 147.0, 164.0])
+              SizedBox.square(
+                dimension: diameter,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: colors.tealHeading.withValues(alpha: .14),
+                    ),
+                  ),
+                ),
+              ),
+            Align(
+              alignment: const Alignment(.64, -.55),
+              child: Icon(Icons.auto_awesome, color: colors.gold, size: 22),
+            ),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: motion == Duration.zero ? 1 : 0, end: 1),
+              duration: motion,
+              curve: Curves.easeOutCubic,
+              builder: (context, value, child) => Opacity(
+                opacity: value,
+                child: Transform.scale(scale: .75 + .25 * value, child: child),
+              ),
+              child: Material(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(26),
+                child: SizedBox.square(
+                  dimension: 84,
+                  child: Icon(icon, color: colors.tealHeading, size: 44),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class SectionGuideDirectory extends StatelessWidget {

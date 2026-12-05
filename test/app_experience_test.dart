@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,8 +15,11 @@ import 'package:haq_app/settings_pages.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:haq_app/features/quran/data/quran_audio.dart';
 import 'package:haq_app/features/quran/data/quran_audio_models.dart';
+import 'package:haq_app/features/quran/data/quran_downloads.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/quran/presentation/quran_audio_widgets.dart';
+
+import 'quran_playback_ownership_test.dart' show OwnershipPlayer;
 
 class NavigationTestMedia extends QuranMedia {
   NavigationTestMedia()
@@ -489,6 +494,165 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('playback controls work after leaving the Mushaf', (
+    tester,
+  ) async {
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    final repo = audio.repository();
+    final player = OwnershipPlayer();
+    final handler = QuranAudioHandler(player: player);
+    final folder = Directory.systemTemp.createTempSync('haq_mushaf_dock_');
+    final prefs = await SharedPreferences.getInstance();
+    final media =
+        QuranMedia(
+            repository: () => repo,
+            preferences: () => prefs,
+            handlerFactory: () async => handler,
+            downloads: QuranDownloads(directory: folder),
+          )
+          ..catalog = QuranAudioCatalog.fromJson(
+            jsonDecode(
+                  File('assets/quran/audio_catalog.json').readAsStringSync(),
+                )
+                as Map<String, dynamic>,
+          );
+    // An injected handler bypasses the production playback-state subscription.
+    final playback = handler.playbackState.listen((_) {
+      media.refreshPublishedSources();
+    });
+    controller.register(media);
+    addTearDown(() {
+      unawaited(playback.cancel());
+      controller.unregister(media);
+      media.dispose();
+      unawaited(player.dispose());
+      folder.deleteSync(recursive: true);
+    });
+
+    await pump(tester, width: 320, scale: 1.3);
+    nested.currentState!.push<void>(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/quran/read/112:1'),
+        builder: (_) => const Scaffold(body: Text('المصحف')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => media.playReadingFrom(repo.byKey['112:1']!));
+    await tester.pumpAndSettle();
+    expect(media.playing, isTrue);
+    expect(media.playingTracks, hasLength(4));
+    final session = media.playbackSession;
+
+    nested.currentState!.pop();
+    await tester.pumpAndSettle();
+    await tap(find.text('نعم، متابعة الاستماع'));
+
+    final dock = find.byKey(const ValueKey('app-playback-dock'));
+    expect(dock, findsOneWidget);
+    expect(
+      tester
+          .widget<QuranPlayerPanel>(
+            find.descendant(of: dock, matching: find.byType(QuranPlayerPanel)),
+          )
+          .media,
+      same(media),
+    );
+    expect(media.current?.ayah, 1);
+
+    await tap(find.text('1x'));
+    await tap(find.text('1.5x'));
+    expect(player.rate, 1.5);
+
+    await tap(find.byTooltip('التكرار'));
+    await tap(find.text('تكرار التلاوة الحالية'));
+    expect(player.loopMode, LoopMode.one);
+    await tap(find.byTooltip('التكرار'));
+    await tap(find.text('تكرار القائمة أو نطاق الآيات'));
+    expect(player.loopMode, LoopMode.all);
+    await tap(find.byTooltip('التكرار'));
+    await tap(find.text('دون تكرار'));
+    expect(player.loopMode, LoopMode.off);
+
+    final timer = find.byKey(const ValueKey('quran-sleep-timer'));
+    final applyTimer = find.byKey(const ValueKey('quran-timer-apply'));
+    await tap(timer);
+    await tap(find.byKey(const ValueKey('quran-timer-minutes-5')));
+    await tap(applyTimer);
+    expect(media.stopAt, isNotNull);
+    await tap(timer);
+    await tap(find.byKey(const ValueKey('quran-timer-cancel')));
+    expect(media.sleepTimerActive, isFalse);
+
+    await tap(find.descendant(of: dock, matching: find.byIcon(Icons.pause)));
+    expect(media.playing, isFalse);
+    await tap(
+      find.descendant(of: dock, matching: find.byIcon(Icons.play_arrow)),
+    );
+    expect(media.playing, isTrue);
+    await tap(find.byTooltip('التلاوة التالية'));
+    expect(media.current?.ayah, 2);
+    await tap(find.byTooltip('التلاوة السابقة'));
+    expect(media.current?.ayah, 1);
+
+    await tap(find.byTooltip('قائمة التشغيل وخيارات التلاوة'));
+    await tap(find.text('قائمة التشغيل'));
+    expect(find.byType(ListTile), findsNWidgets(4));
+    await tap(find.byType(ListTile).at(2));
+    expect(media.current?.ayah, 3);
+
+    player.emit(index: 2, duration: const Duration(seconds: 60));
+    await tester.pumpAndSettle();
+    final seek = find.byKey(const ValueKey('app-playback-seek'));
+    await tap(seek);
+    expect(player.position, greaterThan(Duration.zero));
+    final position = player.position;
+    final trackTitle = media.current!.localizedTitle(
+      tester.element(dock),
+      repo,
+    );
+    await tap(find.descendant(of: dock, matching: find.text(trackTitle)));
+    expect(dock, findsNothing);
+    await tap(find.byTooltip('تقديم 10 ثوانٍ'));
+    expect(player.position, position + const Duration(seconds: 10));
+    await tap(find.byTooltip('إرجاع 10 ثوانٍ'));
+    expect(player.position, position);
+    await tap(find.byTooltip('تصغير المشغل'));
+    expect(dock, findsOneWidget);
+    expect(media.playbackSession, session);
+    await tap(find.byTooltip('طي المشغل'));
+    await tap(find.byTooltip('إظهار مشغل القرآن'));
+
+    await tap(find.byTooltip('قائمة التشغيل وخيارات التلاوة'));
+    await tap(find.text('فتح المشغل'));
+    expect(dock, findsNothing);
+    await tap(find.byTooltip('تصغير المشغل'));
+    expect(dock, findsOneWidget);
+
+    await tap(timer);
+    await tap(find.byKey(const ValueKey('quran-timer-minutes-5')));
+    await tap(applyTimer);
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+    expect(media.sleepTimerActive, isFalse);
+    expect(media.playing, isFalse);
+    expect(media.playbackSession, session);
+    await tap(
+      find.descendant(of: dock, matching: find.byIcon(Icons.play_arrow)),
+    );
+    expect(media.playing, isTrue);
+
+    await tap(find.byTooltip('قائمة التشغيل وخيارات التلاوة'));
+    await tap(find.text('إيقاف التلاوة'));
+    expect(media.playing, isFalse);
+    expect(dock, findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'returning to original page hides dock and asks on next departure',

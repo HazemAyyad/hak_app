@@ -146,6 +146,16 @@ void main() {
     },
   );
 
+  test('in-app queue selects absolute indexes across native windows', () async {
+    final verse = quran.repository().byKey['2:1']!;
+    await quran.playVerse(verse, endAyah: 45, followReading: true);
+    await quran.selectQueueTrack(42);
+    expect(quran.current?.ayah, 43);
+    expect(handler.playbackState.value.queueIndex, 2);
+    await quran.selectQueueTrack(0);
+    expect(quran.current?.ayah, 1);
+  });
+
   test(
     'switching an ayah reciter preserves the current ayah and paused queue',
     () async {
@@ -235,6 +245,7 @@ void main() {
       expect(religious.playing, isTrue);
       await quran.seek(const Duration(seconds: 7));
       await quran.skip(1);
+      await quran.selectQueueTrack(0);
       await quran.stop();
       await quran.setSpeed(1.7);
       await quran.setRepeat(AudioServiceRepeatMode.one);

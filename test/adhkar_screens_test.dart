@@ -17,6 +17,7 @@ import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/core/localization/religious_translation_library.dart';
 import 'package:haq_app/main.dart';
 import 'package:haq_app/settings_pages.dart';
+import 'package:haq_app/settings_pages.dart';
 import 'package:haq_app/navigation/more_page.dart';
 import 'package:haq_app/navigation/feature_routes.dart';
 import 'package:haq_app/features/adhkar/data/adhkar_repository.dart';
@@ -271,8 +272,13 @@ void main() {
     await tap(tester, find.text('خيارات الذكر'));
   }
 
+  Future<void> openReaderDisplay(WidgetTester tester) async {
+    await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
+    await tap(tester, find.byKey(const ValueKey('adhkar-settings-display')));
+  }
+
   Future<void> searchIndex(WidgetTester tester, String query) async {
-    await tap(tester, find.byKey(const ValueKey('adhkar-index-settings')));
+    await tap(tester, find.byKey(const ValueKey('adhkar-open-search')));
     await tester.enterText(find.byKey(const ValueKey('adhkar-search')), query);
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
@@ -419,10 +425,26 @@ void main() {
         expect(find.byKey(const ValueKey('adhkar-personal')), findsNothing);
         await capture(tester, 'today-index-narrow-${theme.name}');
         await tap(tester, find.byKey(const ValueKey('adhkar-index-settings')));
-        expect(find.byKey(const ValueKey('adhkar-search')), findsOneWidget);
-        expect(find.byKey(const ValueKey('adhkar-personal')), findsOneWidget);
-        expect(find.byKey(const ValueKey('adhkar-mode-cards')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('adhkar-settings-smart')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('adhkar-settings-display')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('adhkar-settings-reminders')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('adhkar-search')), findsNothing);
+        expect(find.byKey(const ValueKey('adhkar-mode-cards')), findsNothing);
         await capture(tester, 'index-settings-narrow-${theme.name}');
+        await tap(
+          tester,
+          find.byKey(const ValueKey('adhkar-settings-display')),
+        );
+        expect(find.byKey(const ValueKey('adhkar-mode-cards')), findsOneWidget);
         await tap(tester, find.byKey(const ValueKey('adhkar-setting-every')));
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
@@ -432,7 +454,7 @@ void main() {
           () =>
               find.byKey(const ValueKey('adhkar-tools')).evaluate().isNotEmpty,
         );
-        await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
+        await openReaderDisplay(tester);
         expect(find.text('عرض الأذكار وطريقة القراءة'), findsOneWidget);
         expect(find.byType(Slider), findsOneWidget);
         expect(find.byKey(const ValueKey('adhkar-mode-cards')), findsOneWidget);
@@ -450,6 +472,29 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'the adhkar gear sends smart and scheduled reminders to separate settings',
+    (tester) async {
+      await pump(tester, fullApp: true);
+      await tap(tester, find.widgetWithText(NavigationDestination, 'الأذكار'));
+      final gear = find.byKey(const ValueKey('adhkar-index-settings'));
+      for (final (id, kind) in [
+        ('smart', SettingKind.notifications),
+        ('reminders', SettingKind.reminders),
+      ]) {
+        await tap(tester, gear);
+        await tap(tester, find.byKey(ValueKey('adhkar-settings-$id')));
+        final detail = find.byType(SettingsDetailPage);
+        await until(tester, () => detail.evaluate().isNotEmpty);
+        expect(tester.widget<SettingsDetailPage>(detail).kind, kind);
+        expect(find.byKey(ValueKey('adhkar-settings-$id')), findsNothing);
+        await tester.binding.handlePopRoute();
+        await until(tester, () => gear.hitTestable().evaluate().isNotEmpty);
+      }
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'reader adds a personal dhikr to the active group and exposes edit and reorder',
@@ -1232,11 +1277,11 @@ void main() {
               .isNotEmpty,
         );
         await capture(tester, 'morning-${mode.name}');
-        await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
+        await openReaderDisplay(tester);
         await tap(tester, find.byKey(const ValueKey('adhkar-mode-list')));
         await tap(tester, find.byKey(const ValueKey('adhkar-settings-close')));
         await capture(tester, 'morning-list-${mode.name}');
-        await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
+        await openReaderDisplay(tester);
         await until(
           tester,
           () => find
@@ -1251,7 +1296,7 @@ void main() {
           () =>
               find.byKey(const ValueKey('adhkar-tools')).evaluate().isNotEmpty,
         );
-        await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
+        await openReaderDisplay(tester);
 
         await capture(tester, 'display-${mode.name}');
       }
@@ -1280,7 +1325,8 @@ void main() {
             tester,
             () => find.text('تقبّل الله منك').evaluate().isNotEmpty,
           );
-          await tap(tester, find.widgetWithText(FilledButton, 'تم'));
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
         }
       }
       // The counter itself retains its completed color and cannot become negative.
@@ -1306,6 +1352,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('مغادرة الأذكار؟'), findsOneWidget);
+      expect(find.textContaining('مدة الجلسة '), findsOneWidget);
       await tap(tester, find.widgetWithText(FilledButton, 'مغادرة'));
       expect(
         find.byKey(const ValueKey('adhkar-index-settings')),
@@ -1314,6 +1361,88 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+  testWidgets(
+    'landscape morning reader shows the RTL endpoint and removes only the current group item',
+    (tester) async {
+      await pump(tester);
+      tester.view.physicalSize = const Size(820, 420);
+      await tester.pumpAndSettle();
+      unawaitedForTest(host.currentState!.openGroup('daily:morning'));
+      final toolbar = find.byKey(const ValueKey('adhkar-reader-toolbar'));
+      await until(tester, () => toolbar.evaluate().isNotEmpty);
+      final progress = find.byKey(const ValueKey('adhkar-group-progress'));
+      final endpoint = find.byKey(const ValueKey('adhkar-progress-end'));
+      expect(tester.getSize(progress).width, greaterThan(700));
+      expect(
+        tester.getCenter(endpoint).dx,
+        lessThan(tester.getCenter(progress).dx),
+      );
+
+      final original = source.groups.firstWhere(
+        (group) => group.id == 'daily:morning',
+      );
+      final first = original.itemIds.first;
+      final next = original.itemIds[1];
+      expect(find.byKey(ValueKey('count-$first')), findsOneWidget);
+      await tap(tester, find.byKey(const ValueKey('adhkar-reader-overflow')));
+      await tap(tester, find.text('إزالة من المجموعة'));
+      await tap(tester, find.widgetWithText(FilledButton, 'إزالة'));
+      await until(
+        tester,
+        () => find.byKey(ValueKey('count-$next')).evaluate().isNotEmpty,
+      );
+      final updated = await source.library(store, activity.scope);
+      final morning = updated.groups.firstWhere(
+        (group) => group.id == 'daily:morning',
+      );
+      expect(morning.itemIds, isNot(contains(first)));
+      expect(morning.itemIds, hasLength(original.itemIds.length - 1));
+      expect(updated.entries.containsKey(first), isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'completion celebrates, supports undo and returns to the adhkar index',
+    (tester) async {
+      final id = await fixture();
+      await pump(tester);
+      unawaitedForTest(host.currentState!.openGroup('personal:all'));
+      final count = find.byKey(ValueKey('count-$id'));
+      final done = find.byKey(const ValueKey('adhkar-completion-done'));
+      await until(tester, () => count.evaluate().isNotEmpty);
+      for (var index = 0; index < 3; index++) {
+        await tap(tester, count);
+      }
+      await until(tester, () => done.evaluate().isNotEmpty);
+      expect(find.text('تقبّل الله منك'), findsOneWidget);
+      expect(find.byIcon(Icons.check_rounded), findsWidgets);
+      await tap(tester, find.widgetWithText(TextButton, 'تراجع'));
+      await until(
+        tester,
+        () => find
+            .descendant(of: count, matching: find.text('1'))
+            .evaluate()
+            .isNotEmpty,
+      );
+      await tap(tester, count);
+      await until(tester, () => done.evaluate().isNotEmpty);
+      await tap(tester, done);
+      await until(
+        tester,
+        () => find
+            .byKey(const ValueKey('adhkar-index-settings'))
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(count, findsNothing);
+      expect(find.text('مغادرة الأذكار؟'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'official dhikr text sharing and copying omit source metadata and text sharing carries Haq identity',
     (tester) async {
@@ -1433,11 +1562,11 @@ void main() {
             .isNotEmpty,
       );
       await capture(tester, 'official-reader-narrow-dark');
-      await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
+      await openReaderDisplay(tester);
       await tap(tester, find.byKey(const ValueKey('adhkar-mode-list')));
       await tap(tester, find.byKey(const ValueKey('adhkar-settings-close')));
       expect(find.byKey(const ValueKey('count-azkari-000')), findsOneWidget);
-      await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
+      await openReaderDisplay(tester);
       await until(
         tester,
         () => find
@@ -1451,7 +1580,7 @@ void main() {
         tester,
         () => find.byKey(const ValueKey('adhkar-tools')).evaluate().isNotEmpty,
       );
-      await tap(tester, find.byKey(const ValueKey('adhkar-tools')));
+      await openReaderDisplay(tester);
 
       expect(find.text('عرض الأذكار وطريقة القراءة'), findsOneWidget);
       await capture(tester, 'settings-narrow-dark');

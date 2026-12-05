@@ -140,6 +140,11 @@ void main() {
       final earlyBaqarah = juhany.track(repo, 2, ayah: 2);
       expect(earlyBaqarah.clipStartMs, 11419);
       expect(earlyBaqarah.clipEndMs, 17560);
+      final verse24 = juhany.track(repo, 2, ayah: 24);
+      final verse25 = juhany.track(repo, 2, ayah: 25);
+      expect(verse25.clipStartMs, 302510);
+      expect(verse24.clipEndMs, verse25.clipStartMs);
+      expect(verse25.clipEndMs, 330900);
       final lateBaqarah = juhany.track(repo, 2, ayah: 285);
       expect(lateBaqarah.clipStartMs, 5882964);
       expect(lateBaqarah.clipEndMs, 5909500);

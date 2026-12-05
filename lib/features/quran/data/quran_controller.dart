@@ -14,6 +14,8 @@ import '../../account/data/restore_journal.dart';
 
 enum QuranReadingMode { continuous, ayah, pages }
 
+const _defaultReadingMode = QuranReadingMode.pages;
+
 enum QuranPageDirection { horizontal, vertical }
 
 enum QuranLandscapeLayout { page, reflow }
@@ -71,7 +73,7 @@ class QuranController extends ChangeNotifier {
   String? lastKey;
   double lastAlignment = 0;
   int? lastPage;
-  QuranReadingMode mode = QuranReadingMode.continuous;
+  QuranReadingMode mode = _defaultReadingMode;
   QuranPageDirection pageDirection = QuranPageDirection.horizontal;
   QuranLandscapeLayout landscapeLayout = QuranLandscapeLayout.page;
   double fontSize = 24;
@@ -124,7 +126,7 @@ class QuranController extends ChangeNotifier {
     lastKey = null;
     lastPage = null;
     lastAlignment = 0;
-    mode = QuranReadingMode.continuous;
+    mode = _defaultReadingMode;
     fontSize = 24;
     scriptFont = QuranScriptFont.amiri;
     pageFont = null;
@@ -140,7 +142,7 @@ class QuranController extends ChangeNotifier {
     );
     mode = QuranReadingMode.values.firstWhere(
       (value) => value.name == state['mode'],
-      orElse: () => QuranReadingMode.continuous,
+      orElse: () => _defaultReadingMode,
     );
     pageDirection = state['pageDirection'] == 'vertical'
         ? QuranPageDirection.vertical

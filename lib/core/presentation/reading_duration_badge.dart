@@ -2,18 +2,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../localization/app_localization.dart';
 
+String readingDurationTime(Duration elapsed) =>
+    '${elapsed.inMinutes}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}';
+
+String sessionDurationMessage(BuildContext context, Duration elapsed) => context
+    .tr('session.elapsed', args: {'duration': readingDurationTime(elapsed)});
+
 /// Counts only time spent in the visible, resumed reader. Audio duration is
 /// deliberately separate. The ticker rebuilds this small label, not the page.
 class ReadingDurationBadge extends StatefulWidget {
-  const ReadingDurationBadge({super.key, this.active = true});
+  const ReadingDurationBadge({super.key, this.active = true, this.stopwatch});
   final bool active;
+  final Stopwatch? stopwatch;
   @override
   State<ReadingDurationBadge> createState() => _ReadingDurationBadgeState();
 }
 
 class _ReadingDurationBadgeState extends State<ReadingDurationBadge>
     with WidgetsBindingObserver {
-  final _watch = Stopwatch();
+  late final _watch = widget.stopwatch ?? Stopwatch();
   Timer? _ticker;
   bool _resumed = true;
 
@@ -68,9 +75,6 @@ class _ReadingDurationBadgeState extends State<ReadingDurationBadge>
 
   @override
   Widget build(BuildContext context) {
-    final seconds = _watch.elapsed.inSeconds;
-    final time =
-        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
     return Tooltip(
       message: context.tr('reading.duration', fallback: 'مدة القراءة'),
       child: Row(
@@ -79,7 +83,7 @@ class _ReadingDurationBadgeState extends State<ReadingDurationBadge>
           const Icon(Icons.timer_outlined, size: 15),
           const SizedBox(width: 4),
           Text(
-            time,
+            readingDurationTime(_watch.elapsed),
             key: const ValueKey('reading-duration'),
             textDirection: TextDirection.ltr,
             style: Theme.of(context).textTheme.labelSmall,

@@ -16,6 +16,7 @@ void main() {
         tajweed: true,
         pageSeparators: true,
         surahNames: true,
+        mushafPages: true,
       );
       await custom.save(prefs, 'account:17');
       final reopened = KhatmaReaderPreferences.load(prefs, 'account:17');

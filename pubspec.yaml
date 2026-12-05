@@ -131,6 +131,7 @@ flutter:
     - assets/animations/
     - assets/prayer_places/
     - assets/fonts/UthmanicHafs-LICENSE.txt
+    - assets/fonts/HaqQuranHeadings-OFL.txt
     - assets/fonts/ScheherazadeNew-OFL.txt
     - assets/fonts/Lateef-OFL.txt
     - assets/fonts/NotoNaskhArabic-OFL.txt
@@ -142,6 +143,9 @@ flutter:
     - family: AmiriQuran
       fonts:
         - asset: assets/fonts/AmiriQuran.ttf
+    - family: HaqQuranHeadings
+      fonts:
+        - asset: assets/fonts/HaqQuranHeadings.otf
     - family: UthmanicHafs
       fonts:
         - asset: assets/fonts/UthmanicHafs.ttf

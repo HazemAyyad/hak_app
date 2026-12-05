@@ -35,7 +35,7 @@ void main() {
               for (final state in QuranVerseHighlight.values)
                 quranVerseHighlightColor(context, paper, state),
             ];
-            expect(colors.toSet().length, 3);
+            expect(colors.toSet().length, QuranVerseHighlight.values.length);
             for (final background in colors) {
               expect(contrast(background, paper), greaterThanOrEqualTo(1.8));
               expect(

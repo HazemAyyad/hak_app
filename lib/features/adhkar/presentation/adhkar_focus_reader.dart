@@ -49,7 +49,7 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
               onSelected: (action) {
                 if (action == 'edit') {
                   unawaited(_editPersonalInGroup());
-                } else if (action == 'reorder') {
+                } else if (action == 'reorder' || action == 'removeFromGroup') {
                   unawaited(_options(action, c.current));
                 } else {
                   unawaited(_readingActions());
@@ -60,6 +60,15 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
                   ('edit', Icons.edit_outlined, context.tr('adhkar.editMode')),
                   if (_editableGroup != null)
                     ('reorder', Icons.swap_vert, context.tr('adhkar.reorder')),
+                  if (_editableGroup != null &&
+                      (c.settings.mode == DhikrReadingMode.cards ||
+                          MediaQuery.orientationOf(context) ==
+                              Orientation.landscape))
+                    (
+                      'removeFromGroup',
+                      Icons.remove_circle_outline,
+                      context.tr('requested.removeFromGroup'),
+                    ),
                   ('actions', Icons.tune, context.adhkarLabel('خيارات الذكر')),
                 ])
                   PopupMenuItem(
@@ -87,17 +96,45 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
               ),
               ValueListenableBuilder<bool>(
                 valueListenable: widget.host.visible,
-                builder: (_, visible, _) =>
-                    ReadingDurationBadge(active: visible),
+                builder: (_, visible, _) => ReadingDurationBadge(
+                  active: visible,
+                  stopwatch: _readingTime,
+                ),
               ),
             ],
           ),
         ),
-        LinearProgressIndicator(
-          value: c.progress,
-          minHeight: 7,
-          color: colors.tealHeading,
-          backgroundColor: colors.border,
+        SizedBox(
+          width: double.infinity,
+          height: 13,
+          child: Stack(
+            alignment: AlignmentDirectional.centerEnd,
+            children: [
+              PositionedDirectional(
+                start: 0,
+                end: 6,
+                child: LinearProgressIndicator(
+                  key: const ValueKey('adhkar-group-progress'),
+                  value: c.progress,
+                  minHeight: 7,
+                  color: colors.tealHeading,
+                  backgroundColor: colors.border,
+                ),
+              ),
+              ExcludeSemantics(
+                child: Container(
+                  key: const ValueKey('adhkar-progress-end'),
+                  width: 13,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.completed ? colors.tealHeading : colors.surface,
+                    border: Border.all(color: colors.tealHeading, width: 2),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -398,13 +435,23 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
                     Icons.edit_outlined,
                     item.personal ? 'تعديل الذكر الشخصي' : 'حفظ نسخة شخصية',
                   ),
+                  if (_editableGroup != null)
+                    (
+                      'removeFromGroup',
+                      Icons.remove_circle_outline,
+                      'إزالة من المجموعة',
+                    ),
                   ('restart', Icons.restart_alt, 'بدء العدّ من جديد'),
                   if (c.group.id != 'personal:all')
                     ('group', Icons.list, 'تعديل المجموعة وترتيب الأذكار'),
                 ])
                   ListTile(
                     leading: Icon(icon),
-                    title: Text(context.adhkarLabel(label)),
+                    title: Text(
+                      id == 'removeFromGroup'
+                          ? context.tr('requested.removeFromGroup')
+                          : context.adhkarLabel(label),
+                    ),
                     onTap: () => Navigator.pop(context, id),
                   ),
                 QuranPlayerPanel(

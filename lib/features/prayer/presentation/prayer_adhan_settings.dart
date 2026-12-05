@@ -383,7 +383,7 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                             ),
                           ListTile(
                             title: Text(
-                              context.prayerLabel('المؤذّن ونمط الأذان العام'),
+                              context.tr('prayer.chooseAdhanForAll'),
                             ),
                             subtitle: Text(
                               '${voice.displayLabel(context)} • ${config.defaultAlert.mode.displayLabel(context)}',

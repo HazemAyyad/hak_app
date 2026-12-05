@@ -847,6 +847,19 @@ class QuranMedia extends ChangeNotifier {
     }
   }
 
+  Future<void> selectQueueTrack(int index) async {
+    final session = playbackSession;
+    await _control(() async {
+      if (session != playbackSession ||
+          loading ||
+          index < 0 ||
+          index >= playingTracks.length) {
+        return;
+      }
+      await handler!.player.seek(Duration.zero, index: index);
+    });
+  }
+
   Future<void> setSpeed(double value) async {
     _preferredSpeed = value.clamp(.5, 2);
     await _control(() => handler!.setSpeed(_preferredSpeed));
@@ -1101,10 +1114,10 @@ class QuranMedia extends ChangeNotifier {
     _pendingTrack = null;
     _pendingSelection = null;
     _cancelSleep(restore: true);
-    await _control(() => handler!.stop());
     playingTracks = [];
     error = null;
     _notify();
+    await _control(() => handler!.stop());
   }
 
   @override

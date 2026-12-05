@@ -578,7 +578,7 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
                 SliverToBoxAdapter(
                   child: SettingsHeader(
                     title: widget.general
-                        ? context.prayerLabel('المؤذّن ونمط الأذان العام')
+                        ? context.tr('prayer.chooseAdhanForAll')
                         : context.tr(
                             'prayer.alertFor',
                             args: {

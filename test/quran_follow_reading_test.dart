@@ -71,6 +71,14 @@ class FollowingMedia extends QuranMedia {
   }
 
   @override
+  Future<void> playChapter(int surah) async {
+    starts++;
+    running = true;
+    track = selection().track(repository(), surah);
+    notifyListeners();
+  }
+
+  @override
   Future<void> playReadingFrom(QuranVerse verse) async {
     starts++;
     following = true;
@@ -227,6 +235,59 @@ void main() {
       appearance.dispose();
     },
   );
+
+  testWidgets('surah index play starts and toggles the chapter audio', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({...completedSectionGuides});
+    FlutterSecureStorage.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final audio = FollowingMedia(repo, prefs)
+      ..catalog = QuranAudioCatalog.fromJson(
+        jsonDecode(File('assets/quran/audio_catalog.json').readAsStringSync())
+            as Map<String, dynamic>,
+      );
+    final controller = FollowingController(repo, prefs, audio);
+    await controller.load();
+    final appearance = AppAppearance(prefs);
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      HaqApp(
+        showStartup: false,
+        appearance: appearance,
+        quranController: controller,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('القرآن').last);
+    await tester.pumpAndSettle();
+    tester.state<QuranHostState>(find.byType(QuranHost)).openIndex();
+    await tester.pumpAndSettle();
+    final play = find.byKey(const ValueKey('quran-play-surah-1'));
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+    expect(find.byType(QuranIndexPage), findsOneWidget);
+    expect(audio.current?.surah, 1);
+    expect(audio.current?.ayah, isNull);
+    expect(audio.playing, isTrue);
+    expect(find.byKey(const ValueKey('app-playback-dock')), findsOneWidget);
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+    expect(audio.playing, isFalse);
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+    expect(audio.playing, isTrue);
+    expect(audio.starts, 1);
+
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+    audio.dispose();
+    appearance.dispose();
+  });
 
   for (final mode in QuranReadingMode.values) {
     testWidgets(

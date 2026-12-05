@@ -1,5 +1,81 @@
 part of 'adhkar_host.dart';
 
+class _AdhkarCelebration extends StatelessWidget {
+  const _AdhkarCelebration();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppPalette.of(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 100,
+        width: 172,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: reduced ? 1 : 0, end: 1),
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 840),
+          builder: (context, value, badge) {
+            final spread = Curves.easeOutCubic.transform(value);
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                for (final (index, point) in const [
+                  Offset(-62, -22),
+                  Offset(-72, 10),
+                  Offset(-51, 31),
+                  Offset(61, -28),
+                  Offset(73, 3),
+                  Offset(56, 28),
+                  Offset(-21, -43),
+                  Offset(21, -44),
+                ].indexed)
+                  Transform.translate(
+                    offset: point * spread,
+                    child: Transform.rotate(
+                      angle: (index.isEven ? 1 : -1) * .42 * spread,
+                      child: Opacity(
+                        opacity: (spread * 1.4).clamp(0.0, 1.0),
+                        child: Icon(
+                          index % 3 == 0 ? Icons.auto_awesome : Icons.circle,
+                          color: index.isEven
+                              ? colors.gold
+                              : colors.tealHeading,
+                          size: index % 3 == 0 ? 17 : 6,
+                        ),
+                      ),
+                    ),
+                  ),
+                Transform.scale(
+                  scale: .78 + .22 * Curves.easeOutBack.transform(spread),
+                  child: badge,
+                ),
+              ],
+            );
+          },
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.paleTeal,
+              border: Border.all(
+                color: colors.tealHeading.withValues(alpha: .24),
+                width: 2,
+              ),
+            ),
+            child: SizedBox.square(
+              dimension: 70,
+              child: Icon(
+                Icons.check_rounded,
+                size: 40,
+                color: colors.tealHeading,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AdhkarReader extends StatefulWidget {
   const _AdhkarReader({required this.host, required this.controller});
   final AdhkarSectionPageState host;
@@ -12,6 +88,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     with WidgetsBindingObserver, RouteAware {
   final volume = AdhkarVolumeControls();
   final _listScroll = ItemScrollController();
+  final _readingTime = Stopwatch();
   bool _allowPop = false,
       _completionShown = false,
       _resumed = true,
@@ -184,6 +261,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                 context.adhkarLabel('مغادرة الأذكار؟'),
                 context.adhkarLabel('تقدّمك محفوظ، ويمكنك استكماله لاحقًا.'),
                 accept: context.adhkarLabel('مغادرة'),
+                detail: sessionDurationMessage(context, _readingTime.elapsed),
               ),
             ) ==
             true;
@@ -195,40 +273,50 @@ class _AdhkarReaderState extends State<_AdhkarReader>
   }
 
   Future<void> _completion() async {
-    await _overlay(
-      () => showDialog<void>(
+    final done = await _overlay(
+      () => showDialog<bool>(
         context: context,
         useRootNavigator: false,
-        builder: (context) => AlertDialog(
-          icon: Icon(
-            Icons.check_circle_outline,
-            size: 46,
-            color: AppPalette.of(context).tealHeading,
-          ),
+        builder: (dialog) => AlertDialog(
+          scrollable: true,
+          icon: const _AdhkarCelebration(),
           title: Text(
-            context.adhkarLabel('تقبّل الله منك'),
+            dialog.adhkarLabel('تقبّل الله منك'),
             textAlign: TextAlign.center,
           ),
           content: Text(
-            context.adhkarLabel('أتممت أذكار هذه الجلسة، وحُفظ تقدمك.'),
+            dialog.adhkarLabel('أتممت أذكار هذه الجلسة، وحُفظ تقدمك.'),
             textAlign: TextAlign.center,
           ),
+          actionsAlignment: MainAxisAlignment.center,
           actions: [
             TextButton(
-              onPressed: () async {
-                await c.undo();
-                if (context.mounted) Navigator.pop(context);
-              },
-              child: Text(context.adhkarLabel('تراجع')),
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(dialog.adhkarLabel('تراجع')),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(context.adhkarLabel('تم')),
+              key: const ValueKey('adhkar-completion-done'),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(dialog.adhkarLabel('تم')),
             ),
           ],
         ),
       ),
     );
+    if (!mounted || !c.available) return;
+    if (done == false) {
+      await c.undo();
+    } else if (done == true) {
+      await c.flush();
+      if (!mounted ||
+          !c.available ||
+          !c.completed ||
+          _route?.isCurrent != true) {
+        return;
+      }
+      _allowPop = true;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
   }
 
   Future<void> _count(DhikrEntry item) async {
@@ -431,12 +519,13 @@ class _AdhkarReaderState extends State<_AdhkarReader>
             await _overlay(
                   () => _confirm(
                     context,
-                    'إزالة الذكر من هذه المجموعة؟',
-                    'يبقى المصدر وتاريخ قراءتك محفوظين.',
-                    accept: 'إزالة',
+                    context.tr('requested.removeDhikr'),
+                    context.tr('requested.keepHistory'),
+                    accept: context.adhkarLabel('إزالة'),
                   ),
                 ) ==
                 true) {
+          if (!mounted || !c.available) return;
           await PersonalAdhkar(c.activity).saveGroup(
             id: model.id,
             title: model.title,
@@ -492,15 +581,18 @@ class _AdhkarReaderState extends State<_AdhkarReader>
   }
 
   Future<void> _reopen() async {
+    if (!mounted || !c.available) return;
     _routeVisible = false;
     _visibilityChanged();
     await c.flush();
-    if (!mounted) return;
+    if (!mounted || !c.available || _route?.isCurrent != true) return;
+    final host = widget.host;
+    final groupId = c.group.id;
     setState(() => _allowPop = true);
     Navigator.pop(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.host.mounted) {
-        unawaited(widget.host.openGroup(c.group.id, promptOnResume: false));
+      if (host.mounted) {
+        unawaited(host.openGroup(groupId, promptOnResume: false));
       }
     });
   }
@@ -525,7 +617,8 @@ class _AdhkarReaderState extends State<_AdhkarReader>
               ? context.adhkarLabel('تعديل الذكر الشخصي')
               : context.adhkarLabel('حفظ نسخة شخصية'),
         ),
-        if (_editableGroup != null) ('removeFromGroup', 'إزالة من المجموعة'),
+        if (_editableGroup != null)
+          ('removeFromGroup', context.tr('requested.removeFromGroup')),
         if (item.personal) ('delete', context.adhkarLabel('حذف الذكر الشخصي')),
         if (c.group.id != 'personal:all')
           ('group', context.adhkarLabel('تعديل المجموعة وترتيب الأذكار')),
@@ -534,17 +627,24 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     ],
   );
 
-  Future<void> _settings() => _overlay(
-    () => _showAdhkarDisplaySettings(
-      context,
-      settings: c.settings,
-      onSave: c.saveSettings,
-      volumeSupported: volume.supported,
-      beforeSettings: (_) => [
-        SmartRemindersLink(controller: widget.host.widget.controller),
-      ],
-    ),
-  );
+  Future<void> _settings() => _overlay(() async {
+    final action = await _showAdhkarSettingsMenu(context);
+    if (!mounted || !c.available || action == null) return;
+    if (action == _AdhkarSettingsAction.display) {
+      await _showAdhkarDisplaySettings(
+        context,
+        settings: c.settings,
+        onSave: c.saveSettings,
+        volumeSupported: volume.supported,
+      );
+    } else {
+      await _openAdhkarReminderSettings(
+        context,
+        widget.host.widget.controller,
+        action,
+      );
+    }
+  });
 
   Widget _entry(BuildContext context, DhikrEntry item) {
     final colors = AppPalette.of(context),

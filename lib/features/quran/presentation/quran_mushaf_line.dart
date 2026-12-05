@@ -26,6 +26,7 @@ class QuranMushafLine extends StatefulWidget {
     this.useUnicode = false,
     this.playing,
     this.bookmarks = const {},
+    this.favorites = const {},
     this.ink = const Color(0xFF17150F),
     this.ornamentColor,
     this.paper = qCream,
@@ -34,7 +35,7 @@ class QuranMushafLine extends StatefulWidget {
   final String fontFamily;
   final String? selected;
   final String? playing;
-  final Set<String> bookmarks;
+  final Set<String> bookmarks, favorites;
   final Color ink;
   final Color paper;
   final Color? ornamentColor;
@@ -178,26 +179,15 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
                         button: true,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: word.key == widget.playing
-                                ? quranVerseHighlightColor(
-                                    context,
-                                    widget.paper,
-                                    QuranVerseHighlight.playing,
-                                  )
-                                : word.key == widget.selected
-                                ? quranVerseHighlightColor(
-                                    context,
-                                    widget.paper,
-                                    QuranVerseHighlight.selected,
-                                    lightTint: const Color(0xFFC7A45A),
-                                  )
-                                : widget.bookmarks.contains(word.key)
-                                ? quranVerseHighlightColor(
-                                    context,
-                                    widget.paper,
-                                    QuranVerseHighlight.saved,
-                                  )
-                                : Colors.transparent,
+                            color: quranVerseStateColor(
+                              context,
+                              widget.paper,
+                              playing: word.key == widget.playing,
+                              selected: word.key == widget.selected,
+                              bookmarked: widget.bookmarks.contains(word.key),
+                              favorite: widget.favorites.contains(word.key),
+                              selectionLightTint: const Color(0xFFC7A45A),
+                            ),
                             borderRadius: BorderRadius.circular(3),
                           ),
                           child: _isAyahMarker(word)

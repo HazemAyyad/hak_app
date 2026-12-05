@@ -150,7 +150,7 @@ void main() {
             .first,
         delta: -180,
       );
-      expect(find.textContaining('The order is inhale'), findsOneWidget);
+      expect(find.textContaining('breathe out slowly for 8'), findsOneWidget);
       await tester.tap(find.text('Done').last);
       await settle(tester);
       final events = await tester.runAsync(() => store.events(activity.scope));

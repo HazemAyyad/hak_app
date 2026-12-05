@@ -492,7 +492,6 @@ internal class WidgetData(private val metadata: JSONObject, schedule: JSONArray,
     }.format(java.util.Date(now))
     fun numericDate(): String = java.text.SimpleDateFormat("d-M-yyyy", locale).apply { timeZone = zone }.format(java.util.Date(now))
     fun weekday(): String = java.text.SimpleDateFormat("EEEE", locale).apply { timeZone = zone }.format(java.util.Date(now))
-    fun clock24(value: Long): String = java.text.SimpleDateFormat("HH:mm", locale).apply { timeZone = zone }.format(java.util.Date(value))
 
     fun hijriDate(): String {
         val today = hijri()

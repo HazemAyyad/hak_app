@@ -85,7 +85,42 @@ Color quranReadingAccent(BuildContext context, Color paper) {
       : AppAccent(selected, Brightness.light).strong;
 }
 
-enum QuranVerseHighlight { saved, selected, playing }
+enum QuranVerseHighlight { bookmark, favorite, selected, playing }
+
+Color quranSavedVerseAccent(Color paper, {required bool favorite}) =>
+    paper.computeLuminance() < .2
+    ? (favorite ? const Color(0xFFF08F92) : const Color(0xFFE7BF70))
+    : (favorite ? const Color(0xFFB32636) : const Color(0xFF785512));
+
+Color? quranVerseStateColor(
+  BuildContext context,
+  Color paper, {
+  required bool playing,
+  required bool selected,
+  required bool bookmarked,
+  required bool favorite,
+  Color? selectionLightTint,
+}) {
+  final state = playing
+      ? QuranVerseHighlight.playing
+      : favorite
+      ? QuranVerseHighlight.favorite
+      : bookmarked
+      ? QuranVerseHighlight.bookmark
+      : selected
+      ? QuranVerseHighlight.selected
+      : null;
+  return state == null
+      ? null
+      : quranVerseHighlightColor(
+          context,
+          paper,
+          state,
+          lightTint: state == QuranVerseHighlight.selected
+              ? selectionLightTint
+              : null,
+        );
+}
 
 Color quranVerseHighlightColor(
   BuildContext context,
@@ -93,18 +128,28 @@ Color quranVerseHighlightColor(
   QuranVerseHighlight state, {
   Color? lightTint,
 }) {
-  final accent = quranReadingAccent(context, paper);
+  final accent = switch (state) {
+    QuranVerseHighlight.favorite => quranSavedVerseAccent(
+      paper,
+      favorite: true,
+    ),
+    QuranVerseHighlight.bookmark => quranSavedVerseAccent(
+      paper,
+      favorite: false,
+    ),
+    _ => quranReadingAccent(context, paper),
+  };
   if (paper.computeLuminance() >= .2) {
     return (lightTint ?? accent).withValues(
       alpha: switch (state) {
         QuranVerseHighlight.playing => .18,
         QuranVerseHighlight.selected => .12,
-        QuranVerseHighlight.saved => .1,
+        QuranVerseHighlight.bookmark || QuranVerseHighlight.favorite => .18,
       },
     );
   }
   final target = switch (state) {
-    QuranVerseHighlight.saved => 1.8,
+    QuranVerseHighlight.bookmark || QuranVerseHighlight.favorite => 1.8,
     QuranVerseHighlight.selected => 2.25,
     QuranVerseHighlight.playing => 2.7,
   };

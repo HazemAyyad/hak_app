@@ -400,27 +400,42 @@ class _CommunityDirectoryState extends State<_CommunityDirectory>
                                       ),
                                       subtitle: Text(
                                         !push.available
-                                            ? context.communityLabel(
-                                                'بانتظار تهيئة الخدمة؛ لا حاجة لتفعيلها الآن',
+                                            ? context.tr(
+                                                'community.push.unavailable',
+                                                fallback:
+                                                    'الإشعارات غير متاحة في هذا الإصدار.',
                                               )
-                                            : push.active
-                                            ? context.communityLabel(
-                                                'مفعّلة على هذا الجهاز للمحتوى العام',
+                                            : push.busy
+                                            ? context.tr(
+                                                'community.push.updating',
+                                                fallback:
+                                                    'جارٍ تحديث إعداد الإشعارات…',
                                               )
-                                            : context.communityLabel(
-                                                'اختياري • يربط الجهاز بخدمة Firebase عند التفعيل',
+                                            : context.tr(
+                                                'community.push.description',
+                                                fallback:
+                                                    'تنبيه عند وصول رسالة جديدة، حتى والتطبيق مغلق.',
                                               ),
                                       ),
                                       value: push.wanted,
-                                      onChanged: push.busy || !push.available
+                                      onChanged: !push.available
                                           ? null
                                           : (value) => push.setEnabled(value),
                                     ),
                                     if (push.error case final error?)
-                                      Text(
-                                        context.communityLabel(error),
-                                        textAlign: TextAlign.center,
-                                      ),
+                                      Text(switch (error) {
+                                        'الإشعارات غير متاحة في هذا الإصدار.' =>
+                                          context.tr(
+                                            'community.push.unavailable',
+                                            fallback: error,
+                                          ),
+                                        'تعذّر تفعيل الإشعارات. تحقق من اتصال الإنترنت وأعد المحاولة.' =>
+                                          context.tr(
+                                            'community.push.enableFailed',
+                                            fallback: error,
+                                          ),
+                                        _ => context.communityLabel(error),
+                                      }, textAlign: TextAlign.center),
                                     if (push.available && push.error != null)
                                       TextButton(
                                         onPressed: push.busy

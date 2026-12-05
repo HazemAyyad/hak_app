@@ -1,5 +1,6 @@
 import '../../../app_loading.dart';
 import 'dart:async';
+import '../../../core/presentation/keep_reading_screen_on.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,7 @@ import '../../quran/presentation/quran_audio_widgets.dart'
 import '../../quran/data/quran_font_appearance.dart';
 import '../../quran/presentation/quran_script.dart';
 import '../../quran/presentation/quran_ornaments.dart';
+import '../../quran/presentation/quran_mushaf.dart';
 import '../../quran/presentation/quran_tafsir.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../../core/localization/app_localization.dart';

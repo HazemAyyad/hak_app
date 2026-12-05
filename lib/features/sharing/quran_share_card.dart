@@ -170,15 +170,19 @@ class _QuranShareCardRenderer {
         ),
         textDirection: TextDirection.ltr,
         textAlign: TextAlign.center,
-      )..layout(maxWidth: markerSize * .63);
-      number.paint(
-        canvas,
-        Offset(
-          (markerSize - number.width) / 2,
-          (markerSize * 1.13 - number.height) / 2 +
-              markerSize * quranAyahNumberOpticalOffset,
-        ),
+        maxLines: 1,
+      )..layout();
+      // Fit the complete number inside the ornament without wrapping digits.
+      final numberScale = math.min(1.0, markerSize * .63 / number.width);
+      canvas.save();
+      canvas.translate(
+        (markerSize - number.width * numberScale) / 2,
+        (markerSize * 1.13 - number.height * numberScale) / 2 +
+            markerSize * quranAyahNumberOpticalOffset,
       );
+      canvas.scale(numberScale);
+      number.paint(canvas, Offset.zero);
+      canvas.restore();
       number.dispose();
       canvas.restore();
     }

@@ -28,8 +28,7 @@ class FirebasePublicPushDevice implements PublicPushDevice {
   @override
   Future<void> initialize() async {
     if (!supported) throw UnsupportedError('Public push is mobile only');
-    // Native configuration is required for terminated-process delivery. It is
-    // deliberately absent until the final service activation step.
+    // Native Firebase configuration is required for terminated-process delivery.
     if (Firebase.apps.isEmpty) await Firebase.initializeApp();
     _messaging = FirebaseMessaging.instance;
     await _messaging!.setForegroundNotificationPresentationOptions(
@@ -98,7 +97,11 @@ class PublicPushController extends ChangeNotifier {
     Dio? dio,
     this.onOpen,
     this.onOtherOpen,
-    this.configured = const bool.fromEnvironment('HAQ_PUBLIC_PUSH_ENABLED'),
+    this.operationTimeout = const Duration(seconds: 20),
+    this.configured = const bool.fromEnvironment(
+      'HAQ_PUBLIC_PUSH_ENABLED',
+      defaultValue: true,
+    ),
   }) : device = device ?? FirebasePublicPushDevice(),
        dio =
            dio ??
@@ -118,6 +121,7 @@ class PublicPushController extends ChangeNotifier {
   final PublicPushDevice device;
   final Dio dio;
   final bool configured;
+  final Duration operationTimeout;
   final VoidCallback? onOpen;
   final Future<void> Function(Map<String, dynamic> data)? onOtherOpen;
   late bool wanted;
@@ -139,6 +143,32 @@ class PublicPushController extends ChangeNotifier {
     if (wanted || preferences.getBool('community.push.ever.v1') == true) {
       await reconcile();
     }
+  }
+
+  Future<void> _changeSubscription(bool enabled) async {
+    final operation = enabled ? device.subscribe() : device.unsubscribe();
+    var timedOut = false;
+    // A timeout releases the UI, but does not cancel the native topic queue.
+    // Reapply the latest choice if that queue completes an older change later.
+    unawaited(
+      operation.then((_) {
+        if (_disposed || !timedOut) return;
+        active = enabled;
+        if (wanted == enabled) {
+          error = null;
+        } else {
+          unawaited(reconcile());
+        }
+        _emit();
+      }, onError: (Object _, StackTrace _) {}),
+    );
+    await operation.timeout(
+      operationTimeout,
+      onTimeout: () {
+        timedOut = true;
+        throw TimeoutException('Public push subscription timed out');
+      },
+    );
   }
 
   Future<bool> setEnabled(bool value) async {
@@ -170,13 +200,13 @@ class PublicPushController extends ChangeNotifier {
         if (!available) {
           active = false;
           if (wanted) {
-            error = 'إشعارات الخلفية بانتظار تهيئة الخدمة على هذا الإصدار.';
+            error = 'الإشعارات غير متاحة في هذا الإصدار.';
           }
           return;
         }
         if (_disposed) return;
         if (!_ready) {
-          await device.initialize();
+          await device.initialize().timeout(operationTimeout);
           if (_disposed) return;
           _ready = true;
           _opened = device.opened.listen(
@@ -188,34 +218,38 @@ class PublicPushController extends ChangeNotifier {
           );
         }
         if (!wanted) {
-          await device.unsubscribe();
+          await _changeSubscription(false);
           active = false;
           return;
         }
         if (!_initialChecked) {
-          final initial = await device.initialOpen();
+          final initial = await device.initialOpen().timeout(operationTimeout);
           _initialChecked = true;
           if (initial != null) await open(initial);
         }
-        final response = await dio.get<Map<String, dynamic>>('/capabilities');
+        final response = await dio
+            .get<Map<String, dynamic>>('/capabilities')
+            .timeout(operationTimeout);
         if (response.data?['data'] is! Map ||
             response.data!['data']['push'] != true) {
           throw StateError('server_disabled');
         }
-        if (!await device.permission(request: requestPermission)) {
+        if (!await device
+            .permission(request: requestPermission)
+            .timeout(operationTimeout)) {
           active = false;
           error =
               'إذن الإشعارات غير متاح. اسمح به من إعدادات الجهاز ثم أعد المحاولة.';
           return;
         }
         if (_disposed || !wanted) return;
-        await device.subscribe();
+        await _changeSubscription(true);
         if (_disposed) return;
         active = true;
       } catch (_) {
         // A failed unsubscribe must not be represented as a confirmed disable.
         error = wanted
-            ? 'تعذّر تفعيل إشعارات الخلفية. تحقق من إذن الجهاز والاتصال وتهيئة الخدمة ثم أعد المحاولة.'
+            ? 'تعذّر تفعيل الإشعارات. تحقق من اتصال الإنترنت وأعد المحاولة.'
             : 'حُفظ طلب الإيقاف، لكن تعذّر تأكيد إلغاء الاشتراك. أعد المحاولة عند الاتصال.';
       } finally {
         busy = false;

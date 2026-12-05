@@ -14,6 +14,7 @@ import '../data/breathing_session.dart';
 import '../data/sakinah_record.dart';
 
 import '../../../core/localization/app_localization.dart';
+import '../../../core/presentation/reading_duration_badge.dart';
 import '../../../core/localization/ui_text.dart';
 
 part 'sakinah_session_page.dart';
@@ -304,11 +305,11 @@ class _SakinahSetupState extends State<_SakinahSetup> {
   List<int> _custom = [4, 0, 4, 0];
   bool _reduced = false, _haptic = false, _record = true, _starting = false;
   String? _error;
-  static const names = [
-    'تنفّس الاسترخاء',
-    'التنفّس الصندوقي',
-    'التنفّس المتناغم',
-    'نمط مخصص',
+  static const patterns = [
+    (name: 'تنفّس الاسترخاء', hint: 'sakinah.hint.relaxing'),
+    (name: 'التنفّس الصندوقي', hint: 'sakinah.hint.box'),
+    (name: 'التنفّس المتناغم', hint: 'sakinah.hint.coherent'),
+    (name: 'نمط مخصص', hint: 'sakinah.hint.custom'),
   ];
   @override
   void initState() {
@@ -429,7 +430,7 @@ class _SakinahSetupState extends State<_SakinahSetup> {
           onChanged: (v) => setState(() => _pattern = v!),
           child: Column(
             children: [
-              for (var i = 0; i < names.length; i++) ...[
+              for (var i = 0; i < patterns.length; i++) ...[
                 Row(
                   children: [
                     Expanded(
@@ -438,7 +439,7 @@ class _SakinahSetupState extends State<_SakinahSetup> {
                         visualDensity: VisualDensity.compact,
                         contentPadding: EdgeInsets.zero,
                         title: Text(
-                          context.sakinahLabel(names[i]),
+                          context.sakinahLabel(patterns[i].name),
                           style: const TextStyle(fontSize: 14),
                         ),
                         subtitle: Text(
@@ -461,7 +462,7 @@ class _SakinahSetupState extends State<_SakinahSetup> {
                       key: ValueKey('breathing-info-$i'),
                       tooltip: context.tr(
                         'sakinah.patternInfo',
-                        args: {'name': context.sakinahLabel(names[i])},
+                        args: {'name': context.sakinahLabel(patterns[i].name)},
                       ),
                       icon: const Icon(Icons.info_outline, size: 20),
                       color: AppPalette.of(context).muted,
@@ -469,12 +470,9 @@ class _SakinahSetupState extends State<_SakinahSetup> {
                         context: context,
                         useRootNavigator: false,
                         builder: (context) => AlertDialog(
-                          title: Text(context.sakinahLabel(names[i])),
-                          content: Text(
-                            context.sakinahLabel(
-                              'الترتيب: شهيق، حبس بعد الشهيق، زفير، ثم حبس بعد الزفير. تتجاوز الجلسة أي مرحلة مدتها صفر. المدد بالثواني؛ اختر نمطًا مريحًا ويمكنك الوقف أو الإنهاء في أي وقت.',
-                            ),
-                          ),
+                          scrollable: true,
+                          title: Text(context.sakinahLabel(patterns[i].name)),
+                          content: Text(context.tr(patterns[i].hint)),
                           actions: [
                             TextButton(
                               onPressed: () => Navigator.pop(context),
@@ -486,7 +484,7 @@ class _SakinahSetupState extends State<_SakinahSetup> {
                     ),
                   ],
                 ),
-                if (i < names.length - 1)
+                if (i < patterns.length - 1)
                   Divider(height: 1, color: AppPalette.of(context).border),
               ],
               if (_pattern == 3) ...[

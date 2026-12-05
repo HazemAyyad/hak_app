@@ -24,6 +24,7 @@ import 'features/quran/data/quran_sync.dart' show QuranAccount;
 import 'features/quran/data/quran_repository.dart';
 import 'features/religious_content/data/religious_catalog.dart';
 import 'features/quran/presentation/quran_host.dart';
+import 'features/quran/presentation/quran_reader.dart';
 import 'features/religious_content/data/religious_controller.dart';
 import 'features/religious_content/presentation/religious_host.dart';
 import 'features/tasbih/presentation/tasbih_page.dart';
@@ -601,18 +602,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       hijri: calendar.hijri,
     );
     if (content != null &&
-        (content.smartReminderIds != null || content.controlsAdhkar)) {
+        (content.smartReminderIds != null ||
+            content.controlsAdhkar ||
+            content.floatingSnoozeMinutes != null)) {
       _reminders?.setPublishedContent(
         content.adhkar,
         content.smartReminderIds,
         controlsDailyGroups: content.controlsAdhkar,
+        floatingSnoozeMinutes: content.floatingSnoozeMinutes,
       );
     } else {
       _reminders?.restoreBundledContent();
     }
   }
 
-  void _openReminder(String route) {
+  Future<void> _openReminder(String route) async {
     if (!mounted) return;
     if (route.startsWith('adhkar-')) {
       Navigator.of(context).popUntil((page) => page.isFirst);
@@ -628,7 +632,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case 'adhkar-evening':
       case 'adhkar-sleep':
       case 'adhkar-after-prayer':
-        _selectSection(AppSection.adhkar, showGuide: false);
+        await _selectSection(AppSection.adhkar);
+        if (!mounted || _section != AppSection.adhkar) return;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             _adhkarKey.currentState?.navigator.currentState?.popUntil(
@@ -652,7 +657,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case 'settings':
         _openFeature(AppFeature.settings);
       default:
-        _selectSection(AppSection.adhkar, showGuide: false);
+        _selectSection(AppSection.adhkar);
     }
   }
 
@@ -792,12 +797,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     AppSection section, {
     bool showGuide = true,
   }) async {
-    if (section == AppSection.qibla) {
-      _preparePrayer();
-      // The first explicit Qibla tap opens location acquisition immediately.
-      // Its introduction remains available once a location has been selected.
-      if (_prayer?.config.location == null) showGuide = false;
-    }
     if (showGuide &&
         section != _section &&
         [
@@ -821,6 +820,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _guidePending = false;
       if (!mounted || !proceed) return;
     }
+    if (section == AppSection.qibla) _preparePrayer();
     // The indexed Quran navigator keeps its reader open while another tab is
     // active. Retain its space requirement so returning cannot cover the page.
     _experience?.changeSurface(
@@ -842,8 +842,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _selectBottomDestination(int index) {
+  Future<void> _selectBottomDestination(int index) async {
     final section = AppSection.values[index];
+    final readingNavigator = switch (_section) {
+      AppSection.quran => _quranKey.currentState?.navigator.currentState,
+      AppSection.more when _religiousOpen =>
+        _religiousKey.currentState?.navigator.currentState,
+      _ => null,
+    };
+    if (!await QuranReadingRoute.leaveCurrent(readingNavigator) || !mounted) {
+      return;
+    }
     if (section == _section) {
       if (section == AppSection.quran) {
         _quranKey.currentState?.navigator.currentState?.popUntil(
@@ -855,7 +864,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _religiousOpen = false;
       }
     }
-    _selectSection(section);
+    await _selectSection(section);
   }
 
   void _selectDestinationFromSettings(int index) {
@@ -1279,7 +1288,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case AppFeature.adhkar:
         _selectSection(AppSection.adhkar);
       case AppFeature.personalAdhkar when _section != AppSection.adhkar:
-        _selectSection(AppSection.adhkar);
+        await _selectSection(AppSection.adhkar, showGuide: false);
+        if (!mounted) return;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _adhkarKey.currentState?.openPersonal();
         });
@@ -1364,6 +1374,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     true
                 ? (_quran.account.profile!['name'] as String).trim()
                 : context.homeLabel('ضيف حق'),
+            accountPhotoUrl: (_quran.account.profile?['photo_url'] as String?)
+                ?.trim(),
             onAccount: _openQuranAccount,
             onLanguage: _openLanguageSettings,
             onSearch: _openHomeSearch,
@@ -1527,17 +1539,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               !_visited.contains(AppSection.more)
                   ? const SizedBox.shrink()
                   : _religiousOpen
-                  ? ReligiousHost(
-                      key: _religiousKey,
-                      controller: _religious,
-                      active: _section == AppSection.more,
-                      initialCategory: _religiousInitialCategory,
-                      initialCategoryAsRoot: true,
-                      onClose: () {
-                        _experience?.changeSurface('more');
-                        setState(() => _religiousOpen = false);
-                        _selectSection(_religiousOrigin);
-                      },
+                  ? TickerMode(
+                      enabled: _section == AppSection.more,
+                      child: ReligiousHost(
+                        key: _religiousKey,
+                        controller: _religious,
+                        active: _section == AppSection.more,
+                        initialCategory: _religiousInitialCategory,
+                        initialCategoryAsRoot: true,
+                        onClose: () {
+                          _experience?.changeSurface('more');
+                          setState(() => _religiousOpen = false);
+                          _selectSection(_religiousOrigin);
+                        },
+                      ),
                     )
                   : MorePage(onFeature: _openFeature),
             ],

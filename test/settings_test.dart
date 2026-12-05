@@ -547,12 +547,18 @@ void main() {
         await c.settings.set('smart', true);
         await c.settings.set('ordered', false);
         await c.settings.set('content', [items[0].id]);
-        c.setPublishedContent(c.catalog, [items[2].id, items[1].id]);
+        await c.settings.set('snooze', 30);
+        c.setPublishedContent(c.catalog, [
+          items[2].id,
+          items[1].id,
+        ], floatingSnoozeMinutes: 7);
         await c.reconcile();
         final published =
             calls.lastWhere((e) => e.method == 'replace').arguments as Map;
         expect(published['smartItems'], [items[2].text, items[1].text]);
         expect(published['ordered'], true);
+        expect(published['floatingSnoozeMinutes'], 7);
+        expect(published['snooze'], 30);
         expect(c.settings.content, [items[0].id]);
         c.restoreBundledContent();
         await c.reconcile();
@@ -560,6 +566,7 @@ void main() {
             calls.lastWhere((e) => e.method == 'replace').arguments as Map;
         expect(restored['smartItems'], [items[0].text]);
         expect(restored['ordered'], false);
+        expect(restored['floatingSnoozeMinutes'], 30);
       },
     );
     test(

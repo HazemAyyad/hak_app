@@ -10,11 +10,12 @@ class KhatmaReaderPreferences {
     this.tajweed = false,
     this.pageSeparators = false,
     this.surahNames = false,
+    this.mushafPages = false,
   });
 
   final String font;
   final double fontSize;
-  final bool tajweed, pageSeparators, surahNames;
+  final bool tajweed, pageSeparators, surahNames, mushafPages;
   String get fontFamily =>
       font == 'scheherazade' ? 'ScheherazadeNew' : 'UthmanicHafs';
 
@@ -29,6 +30,7 @@ class KhatmaReaderPreferences {
         tajweed: data['tajweed'] == true,
         pageSeparators: data['pageSeparators'] == true,
         surahNames: data['surahNames'] == true,
+        mushafPages: data['mushafPages'] == true,
       );
 
   static String storageKey(String scope) => 'khatma.reader.v1.$scope';
@@ -54,6 +56,7 @@ class KhatmaReaderPreferences {
     'tajweed': tajweed,
     'pageSeparators': pageSeparators,
     'surahNames': surahNames,
+    'mushafPages': mushafPages,
   };
   Future<void> save(SharedPreferences? prefs, String scope) async {
     await prefs?.setString(storageKey(scope), jsonEncode(toJson()));
@@ -65,11 +68,13 @@ class KhatmaReaderPreferences {
     bool? tajweed,
     bool? pageSeparators,
     bool? surahNames,
+    bool? mushafPages,
   }) => KhatmaReaderPreferences.fromJson({
     'font': font ?? this.font,
     'fontSize': fontSize ?? this.fontSize,
     'tajweed': tajweed ?? this.tajweed,
     'pageSeparators': pageSeparators ?? this.pageSeparators,
     'surahNames': surahNames ?? this.surahNames,
+    'mushafPages': mushafPages ?? this.mushafPages,
   });
 }

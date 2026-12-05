@@ -548,7 +548,17 @@ void main() {
       seed['adhkar'] = jsonDecode(
         File('assets/religious/adhkar.json').readAsStringSync(),
       );
+      seed['smart-reminders'] = [
+        {
+          'id': 'smart',
+          'published': false,
+          'item_ids': [],
+          'floating_snooze_minutes': 7,
+        },
+      ];
       final parsed = ManagedAppContent.parse(jsonEncode(seed), quran);
+      expect(parsed.floatingSnoozeMinutes, 7);
+      expect(parsed.smartReminderIds, isNull);
       expect(parsed.sakinah.length, 5);
       expect(parsed.adhkar.groups, isNotEmpty);
       seed['tafsirs'] = [

@@ -55,6 +55,7 @@ object HaqNativeText {
 object HaqReminders {
     private const val PREF = "haq_reminders_v1"
     private const val ROOT = "haq-reminder"
+    private const val FLOATING_SNOOZE = "floatingSnooze"
     const val NOTIFICATION_PERMISSION = 7248
     fun prefs(c: Context) = c.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     fun plan(c: Context) = JSONObject(prefs(c).getString("plan", "{}") ?: "{}")
@@ -202,6 +203,7 @@ object HaqReminders {
         for (job in jobs(p)) {
             val id = job.getString("id")
             alarms.cancel(pending(c, id)); alarms.cancel(pending(c, id, "snoozed"))
+            if (job.has("interval")) alarms.cancel(pending(c, id, FLOATING_SNOOZE))
         }
         // Namespace only: never cancel audio-service or other module notices.
         if (Build.VERSION.SDK_INT >= 23) {
@@ -214,7 +216,7 @@ object HaqReminders {
         if (old.optString("scope") == scope) return
         cancel(c, old); c.stopService(Intent(c, HaqOverlayService::class.java))
         check(prefs(c).edit().putString("plan", JSONObject().put("scope", scope).put("jobs", JSONArray()).toString())
-            .remove("index").remove("snoozes").commit())
+            .remove("index").remove("snoozes").remove(FLOATING_SNOOZE).commit())
     }
     fun replace(c: Context, next: JSONObject) {
         require(next.getJSONArray("jobs").length() <= 512)
@@ -225,6 +227,13 @@ object HaqReminders {
         cancel(c, old, stopPlayback = !HaqAdhanRules.retainPlayback(old, next))
         next.put("revision", UUID.randomUUID().toString())
         val changes = prefs(c).edit().putString("plan", next.toString()).remove("snoozes").putBoolean("scheduleError", false)
+        val deferred = floatingSnooze(c)
+        val keepsSnooze = deferred != null && old.optString("scope") == next.optString("scope") &&
+            smartOverlayJob(next)?.optString("id") == deferred.optString("id") &&
+            next.optJSONArray("smartItems")?.let { items ->
+                (0 until items.length()).any { items.optString(it) == deferred.optString("body") }
+            } == true
+        if (!keepsSnooze) changes.remove(FLOATING_SNOOZE)
         if (next.optBoolean("publishedSmartOrder") &&
             old.optJSONArray("smartItems")?.toString() != next.optJSONArray("smartItems")?.toString()) {
             changes.remove("index")
@@ -235,6 +244,31 @@ object HaqReminders {
         restore(c)
     }
     fun smartOverlayJob(p: JSONObject) = if (p.optString("type") == "overlay") jobs(p).find { it.has("interval") } else null
+    fun floatingSnoozeMinutes(p: JSONObject): Int =
+        p.optInt("floatingSnoozeMinutes", p.optInt("snooze", 10)).coerceIn(1, 60)
+
+    private fun floatingSnooze(c: Context): JSONObject? =
+        prefs(c).getString(FLOATING_SNOOZE, null)?.let(::JSONObject)
+
+    fun floatingSnoozed(c: Context, job: JSONObject): Boolean =
+        floatingSnooze(c)?.optString("id") == job.optString("id")
+
+    fun snoozeFloating(c: Context, job: JSONObject, text: String): Boolean {
+        val p = plan(c)
+        val id = job.optString("id")
+        if (smartOverlayJob(p)?.optString("id") != id || text.isBlank()) return false
+        val at = System.currentTimeMillis() + floatingSnoozeMinutes(p) * 60000L
+        val saved = JSONObject().put("id", id).put("at", at).put("body", text)
+        if (!prefs(c).edit().putString(FLOATING_SNOOZE, saved.toString()).commit()) return false
+        return try {
+            schedule(c, job, at, FLOATING_SNOOZE)
+            true
+        } catch (_: RuntimeException) {
+            prefs(c).edit().remove(FLOATING_SNOOZE).commit()
+            false
+        }
+    }
+
     fun hasOverlay(p: JSONObject) = smartOverlayJob(p) != null || jobs(p).any { it.optBoolean("overlay") && it.optString("route") == "khatma" }
     fun next(job: JSONObject, after: Long): Long? {
         if (job.has("at")) return job.getLong("at").takeIf { it > after }
@@ -259,7 +293,8 @@ object HaqReminders {
     }
     private fun schedule(c: Context, job: JSONObject, at: Long, action: String = "fire") {
         val alarms = c.getSystemService(AlarmManager::class.java)
-        val exact = !job.has("interval") && (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
+        val exact = (action == FLOATING_SNOOZE || !job.has("interval")) &&
+            (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
         // Explicit times selected by the user can wake their alarm surface.
         // Repeating smart dhikr keeps the battery-friendly inexact schedule.
         if (exact && HaqAdhanRules.prayerAlarmClock(job)) {
@@ -275,11 +310,17 @@ object HaqReminders {
         channels(c)
         val p = plan(c)
         for (job in jobs(p)) {
-            if (job.has("interval") && smartOverlayJob(p) != null && HaqOverlayService.current != null) {
+            if (job.has("interval") &&
+                (floatingSnoozed(c, job) || (smartOverlayJob(p) != null && HaqOverlayService.current != null))) {
                 c.getSystemService(AlarmManager::class.java).cancel(pending(c, job.getString("id")))
                 continue
             }
             next(job, System.currentTimeMillis())?.let { schedule(c, job, it) }
+        }
+        floatingSnooze(c)?.let { deferred ->
+            smartOverlayJob(p)?.takeIf { it.optString("id") == deferred.optString("id") }?.let {
+                schedule(c, it, deferred.getLong("at"), FLOATING_SNOOZE)
+            }
         }
         val snoozes = JSONObject(prefs(c).getString("snoozes", "{}") ?: "{}")
         for (job in jobs(p)) {
@@ -302,9 +343,9 @@ object HaqReminders {
         .setLargeIcon(BitmapFactory.decodeResource(c.resources, R.drawable.haq_launch_logo))
         .setColor(0xFF2A8C82.toInt())
 
-    fun show(c: Context, job: JSONObject) {
+    fun show(c: Context, job: JSONObject, deferredBody: String? = null) {
         if (!allowed(c)) return
-        val p = plan(c); val body = body(c, job)
+        val p = plan(c); val body = deferredBody ?: body(c, job)
         if (body.isBlank()) return
         val mode = job.optString("alertMode")
         val sound = (job.has("alertMode") || p.optBoolean("sound", true)) && mode !in listOf("vibration", "silent") && (mode != "dhikr" || job.optInt("volume", 100) > 0)
@@ -349,6 +390,17 @@ object HaqReminders {
         val p = plan(c)
         if (event.getStringExtra("revision") != p.optString("revision")) return
         val job = jobs(p).find { it.getString("id") == event.getStringExtra("id") } ?: return
+        if (event.action == FLOATING_SNOOZE) {
+            val postponed = floatingSnooze(c) ?: return
+            if (postponed.optString("id") != job.optString("id") ||
+                postponed.optLong("at") != event.getLongExtra("scheduledAt", 0L)) return
+            if (!prefs(c).edit().remove(FLOATING_SNOOZE).commit()) return
+            val text = postponed.optString("body")
+            if (HaqOverlayService.current?.showDeferred(job, text) != true) show(c, job, text)
+            restore(c)
+            return
+        }
+        if (job.has("interval") && floatingSnoozed(c, job)) return
         if (job.has("at") && System.currentTimeMillis() - job.getLong("at") > 7200000L) return
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
         if (job.has("end") && today > job.getString("end")) return
@@ -978,10 +1030,12 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
             val p = HaqReminders.plan(this@HaqOverlayService)
             if (!HaqReminders.hasOverlay(p) || !Settings.canDrawOverlays(this@HaqOverlayService) || !HaqReminders.allowed(this@HaqOverlayService)) { stopSelf(); return }
             if (SystemClock.elapsedRealtime() >= nextAt) {
-                HaqReminders.smartOverlayJob(p)?.let { job ->
-                    showCard(HaqReminders.body(this@HaqOverlayService, job), p)
-                    nextAt = SystemClock.elapsedRealtime() + job.getInt("interval").coerceIn(1, 300) * 60000L
-                }
+                HaqReminders.smartOverlayJob(p)
+                    ?.takeUnless { HaqReminders.floatingSnoozed(this@HaqOverlayService, it) }
+                    ?.let { job ->
+                        scheduleNext(job)
+                        showCard(HaqReminders.body(this@HaqOverlayService, job), p, job)
+                    }
             }
             handler.postDelayed(this, 1500)
         }
@@ -1011,9 +1065,22 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
         val p = HaqReminders.plan(this)
         val job = HaqReminders.smartOverlayJob(p)
         if (!HaqReminders.hasOverlay(p)) { stopSelf(); return }
-        nextAt = if (job == null) Long.MAX_VALUE else SystemClock.elapsedRealtime() + job.getInt("interval").coerceIn(1, 300) * 60000L
+        if (job == null) nextAt = Long.MAX_VALUE else scheduleNext(job)
         handler.post(tick)
     }
+
+    private fun scheduleNext(job: JSONObject) {
+        nextAt = SystemClock.elapsedRealtime() + job.getInt("interval").coerceIn(1, 300) * 60000L
+    }
+
+    fun showDeferred(job: JSONObject, text: String): Boolean {
+        val p = HaqReminders.plan(this)
+        if (!Settings.canDrawOverlays(this) || !HaqReminders.allowed(this) ||
+            HaqReminders.smartOverlayJob(p)?.optString("id") != job.optString("id")) return false
+        scheduleNext(job)
+        return showCard(text, p, job)
+    }
+
     fun showScheduled(job: JSONObject, body: String) {
         val p = HaqReminders.plan(this)
         if (!Settings.canDrawOverlays(this) || !HaqReminders.allowed(this) ||
@@ -1025,10 +1092,10 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
         view?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: Exception) {} }
         view = null; speaker?.stop(); queuedSpeech = null
     }
-    private fun showCard(text: String, p: JSONObject) {
+    private fun showCard(text: String, p: JSONObject, smartJob: JSONObject? = null): Boolean {
+        if (text.isBlank() || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
         removeCard()
-        if (text.isBlank() || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        try {
+        return try {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; layoutDirection = if(HaqNativeText.rtl(p)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR; setPadding(24, 16, 24, 12)
                 setOnClickListener { removeCard() }
@@ -1057,6 +1124,21 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
                 message.measure(widthSpec, heightSpec)
             }
             card.addView(message, LinearLayout.LayoutParams(-1, -2))
+            if (smartJob != null) {
+                val snooze = android.widget.Button(this).apply {
+                    isAllCaps = false
+                    this.text = HaqReminders.ui(this@HaqOverlayService, "native.snoozeMinutes",
+                        "تأجيل {count} د", "count" to HaqReminders.floatingSnoozeMinutes(p))
+                    setOnClickListener {
+                        if (HaqReminders.snoozeFloating(this@HaqOverlayService, smartJob, message.text.toString())) {
+                            removeCard()
+                        }
+                    }
+                }
+                card.addView(snooze, LinearLayout.LayoutParams(-2, -2).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                })
+            }
             val params = WindowManager.LayoutParams((resources.displayMetrics.widthPixels * .92).toInt(), -2,
                 if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
@@ -1085,7 +1167,11 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
                 if (speaker == null) speaker = TextToSpeech(this, this)
                 else speak()
             }
-        } catch (_: Exception) { stopSelf() }
+            true
+        } catch (_: Exception) {
+            stopSelf()
+            false
+        }
     }
     override fun onInit(status: Int) {
         speechReady = status == TextToSpeech.SUCCESS && (speaker?.setLanguage(Locale("ar")) ?: -1) >= 0

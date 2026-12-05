@@ -246,6 +246,232 @@ const _localUi = <String, Map<String, String>>{
     'tr':
         'Kurban Bayramı 10 Zilhicce’de başlar. O gün bayram namazı kılınır ve kurban kesme günleri başlar.',
   },
+  'adhkar.remindersMenu': {
+    'ar': 'التذكيرات',
+    'en': 'Reminders',
+    'tr': 'Hatırlatıcılar',
+  },
+  'adhkar.findGroups': {
+    'ar': 'بحث في الأذكار',
+    'en': 'Search remembrances',
+    'tr': 'Zikirlerde ara',
+  },
+  'adhkar.libraryMenu': {
+    'ar': 'محفوظاتي وأذكاري',
+    'en': 'Saved and personal remembrances',
+    'tr': 'Kaydedilen ve kişisel zikirler',
+  },
+  'guide.about': {
+    'ar': 'عن القسم',
+    'en': 'About this section',
+    'tr': 'Bu bölüm hakkında',
+  },
+  'guide.next': {'ar': 'التالي', 'en': 'Next', 'tr': 'İleri'},
+  'guide.previous': {'ar': 'السابق', 'en': 'Previous', 'tr': 'Önceki'},
+  'guide.step': {
+    'ar': 'خطوة {number} من 2',
+    'en': 'Step {number} of 2',
+    'tr': '2 adımdan {number}. adım',
+  },
+  'guide.purpose.quran': {
+    'ar': 'اقرأ القرآن واستمع لتلاوته، وارجع إلى موضعك في أي وقت.',
+    'en': 'Read and listen to the Quran, then return to where you stopped.',
+    'tr': 'Kur’an oku, dinle ve kaldığın yerden devam et.',
+  },
+  'guide.purpose.adhkar': {
+    'ar': 'تابع أذكار الصباح والمساء والنوم، واعرف ما أنجزته من كل مجموعة.',
+    'en':
+        'Read your morning, evening and bedtime remembrances and track each set.',
+    'tr': 'Sabah, akşam ve uyku zikirlerini oku ve ilerlemeni gör.',
+  },
+  'guide.purpose.tasbih': {
+    'ar': 'عدّ أذكارك وحدّد هدفًا يمكنك متابعته يوميًا.',
+    'en': 'Count your remembrances and follow a daily goal.',
+    'tr': 'Zikirlerini say ve günlük hedefini takip et.',
+  },
+  'guide.purpose.khatma': {
+    'ar': 'قسّم قراءة القرآن على أيامك وتابع تقدمك حتى تتم الختمة.',
+    'en':
+        'Spread your Quran reading across days and track your khatma to completion.',
+    'tr': 'Kur’an okumalarını günlere böl ve hatim ilerlemeni takip et.',
+  },
+  'guide.purpose.sakinah': {
+    'ar': 'خذ وقتًا قصيرًا للذكر مع تمرين تنفّس بإيقاع تختاره.',
+    'en':
+        'Take a short pause for remembrance with a breathing rhythm you choose.',
+    'tr': 'Seçtiğin nefes ritmiyle zikre kısa bir mola ayır.',
+  },
+  'guide.purpose.ruqya': {
+    'ar': 'تجد هنا آيات الرقية وأدعيتها للقراءة والاستماع.',
+    'en': 'Find ruqyah verses and supplications to read or listen to.',
+    'tr': 'Rukye ayet ve dualarını oku ya da dinle.',
+  },
+  'guide.purpose.hadith': {
+    'ar': 'اطّلع على الأحاديث النبوية ومعانيها ومصادرها.',
+    'en': 'Explore prophetic hadith, their meanings and sources.',
+    'tr': 'Peygamber hadislerini, anlamlarını ve kaynaklarını keşfet.',
+  },
+  'guide.purpose.qibla': {
+    'ar': 'استعن بالبوصلة لمعرفة اتجاه الكعبة من موقعك.',
+    'en':
+        'Use the compass to find the direction of the Kaaba from your location.',
+    'tr': 'Bulunduğun yerden Kâbe yönünü pusulayla bul.',
+  },
+  'guide.purpose.feelings': {
+    'ar': 'اعثر على آيات وأدعية تناسب ما تشعر به الآن.',
+    'en': 'Find verses and supplications for how you feel right now.',
+    'tr': 'Şu anki duyguna uygun ayet ve duaları bul.',
+  },
+  'guide.purpose.circles': {
+    'ar': 'شارك في هدف ذكر جماعي وتابع مساهمتك الشخصية.',
+    'en': 'Join a shared remembrance goal and track your own contribution.',
+    'tr': 'Ortak bir zikir hedefine katıl ve kendi katkını takip et.',
+  },
+  'guide.purpose.duaTogether': {
+    'ar': 'اطلب الدعاء من مجتمع حق وادعُ للآخرين.',
+    'en': 'Ask the Haq community for prayers and pray for others.',
+    'tr': 'Hak topluluğundan dua iste ve başkaları için dua et.',
+  },
+  'guide.purpose.messages': {
+    'ar': 'تابع رسائل حق واقرأ ما يُنشر فيها من تذكيرات.',
+    'en': 'Read reminders and messages published by Haq.',
+    'tr': 'Hak tarafından yayımlanan hatırlatmaları ve mesajları oku.',
+  },
+  'guide.purpose.stories': {
+    'ar': 'اقرأ القصص والعِبر التي تنشرها إدارة حق.',
+    'en': 'Read stories and reflections published by Haq.',
+    'tr': 'Hak tarafından yayımlanan hikâyeleri ve ibretleri oku.',
+  },
+  'guide.purpose.assistant': {
+    'ar': 'اطرح أسئلتك على مساعد حق ضمن الخيارات المتاحة لحسابك.',
+    'en':
+        'Ask the Haq assistant questions within the options available to your account.',
+    'tr': 'Hesabındaki seçenekler kapsamında Hak asistanına soru sor.',
+  },
+  'guide.purpose.generic': {
+    'ar': 'تعرّف على ما يقدّمه قسم «{title}» وكيف تستفيد منه.',
+    'en': 'See what {title} offers and how to use it.',
+    'tr': '{title} bölümünün sunduklarını ve nasıl kullanıldığını öğren.',
+  },
+  'sakinah.hint.relaxing': {
+    'ar':
+        'شهيق 4 ثوانٍ، ثم حبس 7 ثوانٍ، ثم زفير بطيء 8 ثوانٍ. تبدأ الدورة التالية بعد الزفير مباشرة.',
+    'en':
+        'Breathe in for 4 seconds, hold for 7, then breathe out slowly for 8. Start the next cycle as soon as the exhale ends.',
+    'tr':
+        '4 saniye nefes al, 7 saniye tut, ardından 8 saniyede yavaşça ver. Nefes vermenin hemen ardından yeni döngüye başla.',
+  },
+  'sakinah.hint.box': {
+    'ar':
+        'أربع مراحل متساوية، كل مرحلة 4 ثوانٍ. خذ شهيقًا، ثم احبس النفس، ثم أخرجه، ثم توقّف قليلًا قبل الشهيق التالي.',
+    'en':
+        'Four equal phases of 4 seconds each. Breathe in, hold, breathe out, then pause before the next inhale.',
+    'tr':
+        'Her biri 4 saniye süren dört eşit aşama. Nefes al, tut, ver, ardından bir sonraki nefesten önce bekle.',
+  },
+  'sakinah.hint.coherent': {
+    'ar':
+        'شهيق 5 ثوانٍ وزفير 5 ثوانٍ. إيقاع متواصل من دون حبس النفس، بمعدّل ست دورات في الدقيقة.',
+    'en':
+        'Breathe in for 5 seconds and out for 5. This makes six steady cycles per minute without holding your breath.',
+    'tr':
+        '5 saniyede nefes al, 5 saniyede ver. Nefesini tutmadan dakikada altı düzenli döngü yap.',
+  },
+  'sakinah.hint.custom': {
+    'ar':
+        'حدّد مدة الشهيق والزفير وفترتي الحبس بما يناسبك. ضع مدة الحبس صفرًا لتخطّي تلك المرحلة.',
+    'en':
+        'Choose the length of the inhale, exhale, and both holds. Set either hold to zero to skip that phase.',
+    'tr':
+        'Nefes alma, verme ve iki bekleme süresini kendine göre ayarla. Bir beklemeyi atlamak için süresini sıfır yap.',
+  },
+  'prayer.chooseAdhanForAll': {
+    'ar': 'اختيار صوت الأذان لكل الصلوات',
+    'en': 'Choose the adhan sound for all prayers',
+    'tr': 'Tüm namazlar için ezan sesi seç',
+  },
+  'quran.playSurah': {
+    'ar': 'تشغيل سورة {name}',
+    'en': 'Play Surah {name}',
+    'tr': '{name} suresini oynat',
+  },
+  'quran.pauseSurah': {
+    'ar': 'إيقاف سورة {name} مؤقتًا',
+    'en': 'Pause Surah {name}',
+    'tr': '{name} suresini duraklat',
+  },
+  'khatma.showMushafPages': {
+    'ar': 'عرض صفحات المصحف',
+    'en': 'Show Mushaf pages',
+    'tr': 'Mushaf sayfalarını göster',
+  },
+  'khatma.showContinuousText': {
+    'ar': 'عرض النص المتصل',
+    'en': 'Show continuous text',
+    'tr': 'Kesintisiz metni göster',
+  },
+  'khatma.saveStoppingPlace': {
+    'ar': 'حفظ مكان التوقف',
+    'en': 'Save stopping place',
+    'tr': 'Okuma konumunu kaydet',
+  },
+  'khatma.finishPortion': {
+    'ar': 'إنهاء القسم',
+    'en': 'Finish portion',
+    'tr': 'Bölümü bitir',
+  },
+  'khatma.pageSaveHelp': {
+    'ar': 'اضغط على آخر آية قرأتها، ثم اضغط «حفظ مكان التوقف».',
+    'en': 'Tap the last verse you read, then tap Save stopping place.',
+    'tr':
+        'Okuduğunuz son ayete, ardından Okuma konumunu kaydet düğmesine dokunun.',
+  },
+  'session.elapsed': {
+    'ar': 'مدة الجلسة {duration}',
+    'en': 'Session duration {duration}',
+    'tr': 'Oturum süresi {duration}',
+  },
+  'session.leaveQuestion': {
+    'ar': 'هل أنت متأكد من مغادرة جلسة القراءة؟',
+    'en': 'Are you sure you want to leave this reading session?',
+    'tr': 'Okuma oturumundan ayrılmak istediğinizden emin misiniz?',
+  },
+  'session.keepReading': {
+    'ar': 'متابعة القراءة',
+    'en': 'Keep reading',
+    'tr': 'Okumaya devam et',
+  },
+  'session.leave': {'ar': 'مغادرة', 'en': 'Leave', 'tr': 'Ayrıl'},
+  'community.push.description': {
+    'ar': 'تنبيه عند وصول رسالة جديدة، حتى والتطبيق مغلق.',
+    'en': 'Get notified of new messages, even when the app is closed.',
+    'tr': 'Uygulama kapalıyken bile yeni mesajlardan haberdar olun.',
+  },
+  'community.push.updating': {
+    'ar': 'جارٍ تحديث إعداد الإشعارات…',
+    'en': 'Updating notification settings…',
+    'tr': 'Bildirim ayarları güncelleniyor…',
+  },
+  'community.push.unavailable': {
+    'ar': 'الإشعارات غير متاحة في هذا الإصدار.',
+    'en': 'Notifications are unavailable in this version.',
+    'tr': 'Bu sürümde bildirimler kullanılamıyor.',
+  },
+  'community.push.enableFailed': {
+    'ar': 'تعذّر تفعيل الإشعارات. تحقق من اتصال الإنترنت وأعد المحاولة.',
+    'en':
+        'Unable to enable notifications. Check your internet connection and try again.',
+    'tr':
+        'Bildirimler etkinleştirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.',
+  },
+  'community.push.soundHelp': {
+    'ar':
+        'اختر صوت التنبيه أثناء فتح الرسائل. لتلقي إشعارات عند إغلاق التطبيق، فعّل إشعارات الرسائل من أعلى الصفحة.',
+    'en':
+        'Choose the alert sound while viewing messages. For notifications when the app is closed, enable message notifications at the top of the page.',
+    'tr':
+        'Mesajları görüntülerken uyarı sesini seçin. Uygulama kapalıyken bildirim almak için sayfanın üstünden mesaj bildirimlerini etkinleştirin.',
+  },
   'prayer.mosqueDirections': {
     'ar': 'اتجاهات الوصول',
     'en': 'Directions',

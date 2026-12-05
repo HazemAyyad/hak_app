@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../core/localization/app_localization.dart';
 import '../../../core/localization/ui_text.dart';
 import 'package:flutter/material.dart';
@@ -54,7 +56,7 @@ class QuranHostState extends State<QuranHost> {
     final key = '/quran/read/${verse.key}';
     if (!_openPages.add(key)) return;
     await navigator.currentState?.push(
-      MaterialPageRoute<void>(
+      QuranReadingRoute(
         settings: RouteSettings(name: '/quran/read/${verse.key}'),
         builder: (_) => _frame(
           QuranReader(
@@ -168,6 +170,8 @@ class QuranHostState extends State<QuranHost> {
               : Colors.white,
           body: SafeArea(
             bottom: false,
+            left: child is! QuranReader,
+            right: child is! QuranReader,
             child: Column(
               children: [
                 Expanded(child: child),
@@ -705,6 +709,24 @@ class _QuranIndexPageState extends State<QuranIndexPage> {
   int filter = 0;
   int sort = 0;
   final scroll = ScrollController();
+
+  Future<void> _playSurah(QuranSurah chapter) async {
+    final media = widget.controller.audio;
+    if (media.loading) return;
+    if (media.current?.surah == chapter.id && media.current?.ayah == null) {
+      await media.toggle();
+      return;
+    }
+
+    final started = media.playChapter(chapter.id);
+    AppExperienceScope.maybeOf(context)?.minimize(media);
+    await started;
+    if (!mounted || media.error == null) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.quranLabel(media.error!))));
+  }
+
   @override
   void dispose() {
     scroll.dispose();
@@ -982,6 +1004,7 @@ class _QuranIndexPageState extends State<QuranIndexPage> {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 2),
                   child: QCard(
+                    key: ValueKey('quran-open-surah-${chapter.id}'),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 2,
@@ -1023,16 +1046,31 @@ class _QuranIndexPageState extends State<QuranIndexPage> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          QCircleButton(
-                            key: ValueKey('quran-open-surah-${chapter.id}'),
-                            icon: Icons.play_arrow,
-                            size: 30,
-                            label: context.tr(
-                              'quran.startSurah',
-                              args: {'name': chapter.localizedName(context)},
-                            ),
-                            onTap: () =>
-                                widget.onRead(repo.byKey['${chapter.id}:1']!),
+                          ListenableBuilder(
+                            listenable: widget.controller.audio,
+                            builder: (context, _) {
+                              final media = widget.controller.audio;
+                              final playing =
+                                  media.playing &&
+                                  media.current?.surah == chapter.id &&
+                                  media.current?.ayah == null;
+                              return QCircleButton(
+                                key: ValueKey('quran-play-surah-${chapter.id}'),
+                                icon: playing ? Icons.pause : Icons.play_arrow,
+                                size: 30,
+                                label: context.tr(
+                                  playing
+                                      ? 'quran.pauseSurah'
+                                      : 'quran.playSurah',
+                                  args: {
+                                    'name': chapter.localizedName(context),
+                                  },
+                                ),
+                                onTap: media.loading
+                                    ? null
+                                    : () => unawaited(_playSurah(chapter)),
+                              );
+                            },
                           ),
                           IconButton(
                             visualDensity: VisualDensity.compact,

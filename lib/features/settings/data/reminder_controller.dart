@@ -73,6 +73,7 @@ class ReminderController extends ChangeNotifier {
   final AdhkarRepository _bundledCatalog;
   late AdhkarRepository catalog;
   List<String>? _publishedSmartIds;
+  int? _floatingSnoozeMinutes;
   bool _controlsDailyGroups = false;
   final MethodChannel channel;
   final void Function(String)? onOpen;
@@ -96,16 +97,19 @@ class ReminderController extends ChangeNotifier {
     AdhkarRepository next,
     List<String>? smartIds, {
     bool controlsDailyGroups = false,
+    int? floatingSnoozeMinutes,
   }) {
     if (_disposed ||
         (identical(catalog, next) &&
             listEquals(_publishedSmartIds, smartIds) &&
-            _controlsDailyGroups == controlsDailyGroups)) {
+            _controlsDailyGroups == controlsDailyGroups &&
+            _floatingSnoozeMinutes == floatingSnoozeMinutes)) {
       return;
     }
     catalog = next;
     _publishedSmartIds = smartIds;
     _controlsDailyGroups = controlsDailyGroups;
+    _floatingSnoozeMinutes = floatingSnoozeMinutes;
     _changed();
   }
 
@@ -262,6 +266,8 @@ class ReminderController extends ChangeNotifier {
           if (dailyRecordings.isNotEmpty)
             'publishedDailyRecordings': dailyRecordings,
           'snooze': config.number('snooze', 10),
+          'floatingSnoozeMinutes':
+              _floatingSnoozeMinutes ?? config.number('snooze', 10),
           'startup': config.flag('startup'),
           'type': config.text('type', 'center'),
           'smartItems': selected,

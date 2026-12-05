@@ -41,12 +41,14 @@ TextStyle _homeText(
 class _HeroHeader extends StatelessWidget {
   const _HeroHeader({
     required this.name,
+    required this.accountPhotoUrl,
     required this.onAccount,
     required this.onLanguage,
     required this.onSearch,
     required this.onNotifications,
   });
   final String name;
+  final String? accountPhotoUrl;
   final VoidCallback onAccount, onLanguage, onSearch, onNotifications;
   @override
   Widget build(BuildContext context) {
@@ -89,6 +91,7 @@ class _HeroHeader extends StatelessWidget {
                 children: [
                   _RoundButton(
                     icon: Icons.person_outline,
+                    imageUrl: accountPhotoUrl,
                     onTap: onAccount,
                     tooltip: context.homeLabel('الحساب'),
                   ),
@@ -178,28 +181,49 @@ class _HeroHeader extends StatelessWidget {
 }
 
 class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.icon, required this.onTap, this.tooltip});
+  const _RoundButton({
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+    this.imageUrl,
+  });
   final String? tooltip;
+  final String? imageUrl;
   final IconData icon;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Material(
-    color: AppPalette.of(context).dark
-        ? const Color(0xBB24414D)
-        : const Color(0xEEFFFFFF),
-    shape: const CircleBorder(),
-    child: IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-      padding: EdgeInsets.zero,
-      icon: Icon(
-        icon,
-        size: 25,
-        color: appAccent(context, AppPalette.of(context).heading),
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final fallback = Icon(
+      icon,
+      size: 25,
+      color: appAccent(context, palette.heading),
+    );
+    final url = imageUrl;
+    return Material(
+      color: palette.dark ? const Color(0xBB24414D) : const Color(0xEEFFFFFF),
+      shape: const CircleBorder(),
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onTap,
+        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+        padding: EdgeInsets.zero,
+        icon: url == null || url.isEmpty
+            ? fallback
+            : ClipOval(
+                child: Image.network(
+                  url,
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.cover,
+                  frameBuilder: (_, image, frame, _) =>
+                      frame == null ? fallback : image,
+                  errorBuilder: (_, _, _) => fallback,
+                ),
+              ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class PrayerCard extends StatelessWidget {

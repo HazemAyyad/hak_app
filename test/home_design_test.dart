@@ -74,6 +74,65 @@ void main() {
     quran.dispose();
   });
 
+  testWidgets('home account button follows the signed-in profile photo', (
+    tester,
+  ) async {
+    const url = 'https://example.com/profile.jpg';
+    const provider = NetworkImage(url);
+    final image = (await tester.runAsync(() => createTestImage(cache: false)))!;
+    imageCache.putIfAbsent(
+      provider,
+      () => OneFrameImageStreamCompleter(Future.value(ImageInfo(image: image))),
+    );
+    final account = quran.account;
+    account.profile = {'id': 1, 'name': 'اسم المستخدم', 'photo_url': url};
+    void notifyAccountChanged() {
+      // Simulate the notification sent after an account update is saved.
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      account.notifyListeners();
+    }
+
+    await tester.pumpWidget(
+      HaqApp(
+        showStartup: false,
+        appearance: appearance,
+        quranController: quran,
+        religiousController: religious,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final accountButton = find.byTooltip('الحساب');
+    final photo = find.descendant(
+      of: accountButton,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image == provider,
+      ),
+    );
+    expect(photo, findsOneWidget);
+    final renderedPhoto = find.descendant(
+      of: photo,
+      matching: find.byType(RawImage),
+    );
+    expect(tester.widget<RawImage>(renderedPhoto).image, isNotNull);
+
+    account.profile!['photo_url'] = null;
+    notifyAccountChanged();
+    await tester.pumpAndSettle();
+
+    expect(photo, findsNothing);
+    expect(
+      find.descendant(
+        of: accountButton,
+        matching: find.byIcon(Icons.person_outline),
+      ),
+      findsOneWidget,
+    );
+    account.profile = null;
+    notifyAccountChanged();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'returning to the retained Mushaf keeps the bottom bar outside its page',
     (tester) async {

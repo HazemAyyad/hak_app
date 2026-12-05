@@ -72,7 +72,7 @@ class _QiblaPageState extends State<QiblaPage>
     if (aligned == _aligned) return;
     setState(() => _aligned = aligned);
     if (aligned) {
-      unawaited(HapticFeedback.mediumImpact().catchError((Object _) {}));
+      unawaited(HaqVibration.medium());
     }
   }
 

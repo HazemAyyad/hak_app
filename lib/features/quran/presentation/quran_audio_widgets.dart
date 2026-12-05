@@ -15,6 +15,13 @@ import '../data/quran_audio_labels.dart';
 import '../data/quran_repository.dart';
 import 'quran_widgets.dart';
 
+BuildContext _playbackRouteContext(BuildContext context) {
+  // The app-wide dock is a sibling of the Navigator it opens menus in.
+  if (Navigator.maybeOf(context) != null) return context;
+  return AppExperienceScope.maybeOf(context)?.navigatorKey.currentContext ??
+      context;
+}
+
 String audioTime(Duration? duration, {LocaleFormats? formats}) {
   if (duration == null) return '--:--';
   final seconds = duration.inSeconds;
@@ -229,35 +236,19 @@ class QuranPlayerPanel extends StatelessWidget {
               ),
               SizedBox(
                 width: 26,
-                child: PopupMenuButton<String>(
-                  tooltip: context.quranLabel('قائمة التشغيل وخيارات التلاوة'),
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    Icons.playlist_play,
-                    size: 23,
-                    color: AppPalette.of(context).heading,
+                child: Builder(
+                  builder: (buttonContext) => IconButton(
+                    tooltip: context.quranLabel(
+                      'قائمة التشغيل وخيارات التلاوة',
+                    ),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      Icons.playlist_play,
+                      size: 23,
+                      color: AppPalette.of(context).heading,
+                    ),
+                    onPressed: () => _showOptions(buttonContext),
                   ),
-                  onSelected: (value) {
-                    if (value == 'queue') _showQueue(context);
-                    if (value == 'open') onOpen?.call();
-                    if (value == 'stop') unawaited(media.stop());
-                  },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: 'queue',
-                      child: Text(context.quranLabel('قائمة التشغيل')),
-                    ),
-                    if (onOpen != null)
-                      PopupMenuItem(
-                        value: 'open',
-                        child: Text(context.quranLabel('فتح المشغل')),
-                      ),
-                    PopupMenuItem(
-                      value: 'stop',
-                      enabled: media.current != null || media.loading,
-                      child: Text(context.quranLabel('إيقاف التلاوة')),
-                    ),
-                  ],
                 ),
               ),
             ],
@@ -666,6 +657,38 @@ class QuranPlayerPanel extends StatelessWidget {
     ),
   );
 
+  Future<void> _showOptions(BuildContext buttonContext) async {
+    final context = _playbackRouteContext(buttonContext);
+    final navigator = Navigator.of(context);
+    final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
+    final button = buttonContext.findRenderObject()! as RenderBox;
+    final topLeft = overlay.globalToLocal(button.localToGlobal(Offset.zero));
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromSize(topLeft & button.size, overlay.size),
+      items: [
+        PopupMenuItem(
+          value: 'queue',
+          child: Text(context.quranLabel('قائمة التشغيل')),
+        ),
+        if (onOpen != null)
+          PopupMenuItem(
+            value: 'open',
+            child: Text(context.quranLabel('فتح المشغل')),
+          ),
+        PopupMenuItem(
+          value: 'stop',
+          enabled: media.current != null || media.loading,
+          child: Text(context.quranLabel('إيقاف التلاوة')),
+        ),
+      ],
+    );
+    if (!context.mounted) return;
+    if (choice == 'queue') await _showQueue(context);
+    if (choice == 'open') onOpen?.call();
+    if (choice == 'stop') await media.stop();
+  }
+
   Future<void> _showQueue(BuildContext context) => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -688,13 +711,13 @@ class QuranPlayerPanel extends StatelessWidget {
                 media.playingTracks[i].localizedTitle(context, repository),
               ),
               subtitle: Text(media.playingTracks[i].localizedReciter(context)),
-              trailing: media.handler?.playbackState.value.queueIndex == i
+              trailing: media.handler?.player.currentIndex == i
                   ? Icon(Icons.check_circle, color: qAccent(context))
                   : null,
               onTap: media.handler == null
                   ? null
                   : () {
-                      unawaited(media.handler!.skipToQueueItem(i));
+                      unawaited(media.selectQueueTrack(i));
                       Navigator.pop(context);
                     },
             ),
@@ -735,7 +758,7 @@ class _AudioPortrait extends StatelessWidget {
 
 Future<void> chooseAudioSpeed(BuildContext context, QuranMedia media) =>
     showModalBottomSheet<void>(
-      context: context,
+      context: _playbackRouteContext(context),
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: Column(
@@ -762,7 +785,7 @@ Future<void> chooseAudioSpeed(BuildContext context, QuranMedia media) =>
     );
 Future<void> chooseAudioRepeat(BuildContext context, QuranMedia media) =>
     showModalBottomSheet<void>(
-      context: context,
+      context: _playbackRouteContext(context),
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: Column(
@@ -966,7 +989,7 @@ Future<void> chooseAudioTimer(BuildContext context, QuranMedia media) {
         );
   var fade = media.fadeTimer;
   return showModalBottomSheet<void>(
-    context: context,
+    context: _playbackRouteContext(context),
     backgroundColor: AppPalette.of(context).surface,
     showDragHandle: true,
     isScrollControlled: true,

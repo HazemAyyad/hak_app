@@ -27,8 +27,19 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       var opened = 0;
+      tester.view.physicalSize = const Size(320, 560);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         MaterialApp(
+          theme: ThemeData.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.35)),
+            child: child!,
+          ),
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -38,8 +49,9 @@ void main() {
                     prefs,
                     'khatma',
                     'الختمة',
-                  ))
+                  )) {
                     opened++;
+                  }
                 },
                 child: const Text('Open'),
               ),
@@ -55,6 +67,19 @@ void main() {
       expect(opened, 0);
       expect(prefs.getBool('section.guide.v1.khatma'), isNot(true));
       await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('عن القسم'), findsOneWidget);
+      expect(find.textContaining('قسّم قراءة القرآن'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('section-guide-next')));
+      await tester.pumpAndSettle();
+      expect(find.text('طريقة الاستخدام'), findsOneWidget);
+      await tester.tap(find.text('السابق'));
+      await tester.pumpAndSettle();
+      expect(find.text('عن القسم'), findsOneWidget);
+      await tester.drag(
+        find.byKey(const ValueKey('section-guide-pages')),
+        const Offset(-270, 0),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('section-guide-continue')));
       await tester.pumpAndSettle();

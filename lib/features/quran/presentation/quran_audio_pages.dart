@@ -535,19 +535,20 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
           label: context.quranLabel('جارٍ تحميل القراء والتلاوات'),
         );
       }
-      final recitations = catalog.approvedRecitations
-          .where(
-            (r) =>
-                r.verseAudio == verseMode &&
-                normalizeQuranSearch(
-                  '${r.name} ${r.localizedName(context)}'.toLowerCase(),
-                ).contains(normalizeQuranSearch(query.toLowerCase())) &&
-                (filter == 0 ||
-                    filter == 1 && !r.style.contains('مجود') ||
-                    filter == 2 && r.style.contains('مجود') ||
-                    filter == 3 && widget.media.favorites.contains(r.id)),
-          )
-          .toList();
+      final search = normalizeQuranSearch(
+        query.toLowerCase(),
+      ).replaceAll('الجهيني', 'الجهني');
+      final recitations = catalog.approvedRecitations.where((r) {
+        final mujawwad = normalizeQuranSearch(r.style).contains('مجود');
+        return r.verseAudio == verseMode &&
+            normalizeQuranSearch(
+              '${r.name} ${r.localizedName(context)}'.toLowerCase(),
+            ).contains(search) &&
+            (filter == 0 ||
+                filter == 1 && !mujawwad ||
+                filter == 2 && mujawwad ||
+                filter == 3 && widget.media.favorites.contains(r.id));
+      }).toList();
       final selected = widget.media.selection(verse: verseMode).id;
       return CustomScrollView(
         slivers: [
@@ -625,6 +626,7 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
                       if (switching) return;
                       switching = true;
                       try {
+                        final current = widget.media.current;
                         await widget.media.switchReciter(entry);
                         if (widget.readingSurah != null &&
                             !entry.verseAudio &&
@@ -634,8 +636,8 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
                         }
                         if (widget.readingStart != null &&
                             entry.verseAudio &&
-                            !widget.verse &&
-                            verseMode) {
+                            (!widget.verse ||
+                                (current != null && current.ayah == null))) {
                           await widget.media.playReadingFrom(
                             widget.readingStart!,
                           );

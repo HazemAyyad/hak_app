@@ -14,6 +14,7 @@ import 'adhkar_labels.dart';
 import '../../sharing/share_card.dart';
 
 import '../../../app_appearance.dart';
+import '../../../settings_pages.dart';
 import '../../../navigation/feature_routes.dart';
 import '../../../navigation/more_page.dart';
 import '../../quran/data/quran_audio_models.dart';
@@ -413,13 +414,23 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
 
   Future<void> _showOptions() async {
     final host = widget.host;
-    final quran = host.widget.controller.quran;
     if (!mounted || !host.widget.active) return;
+    final action = await _showAdhkarSettingsMenu(context, rootNavigator: true);
+    if (!mounted || !host.widget.active || action == null) return;
+    if (action != _AdhkarSettingsAction.display) {
+      await _openAdhkarReminderSettings(
+        context,
+        host.widget.controller,
+        action,
+      );
+      return;
+    }
+    final quran = host.widget.controller.quran;
     String currentScope() =>
         religiousActivityScope(quran.account.profile?['id'].toString());
     final scope = currentScope(), preferences = quran.preferences!;
     final settings = AdhkarPreferences.load(preferences, scope);
-    final action = await _showAdhkarDisplaySettings<String>(
+    await _showAdhkarDisplaySettings(
       context,
       settings: settings,
       title: context.tr('adhkar.settings'),
@@ -428,38 +439,73 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
       onSave: () async {
         if (currentScope() == scope) await settings.save(preferences, scope);
       },
-      beforeSettings: (context) => [
-        SmartRemindersLink(controller: host.widget.controller),
-        TextFormField(
-          key: const ValueKey('adhkar-search'),
-          initialValue: query,
-          onChanged: (value) => setState(() => query = value),
-          decoration: _input(
-            context,
-            context.adhkarLabel('ابحث في مجموعات الأذكار...'),
-            icon: Icons.search,
-          ),
-        ),
-        for (final (id, key, icon, label) in [
-          ('personal', 'adhkar-personal', Icons.edit_note, 'أذكاري الشخصية'),
-          ('saved', 'adhkar-saved', Icons.favorite_border, 'الأذكار المحفوظة'),
-          (
-            'legacy',
-            'adhkar-personalAdhkar',
-            Icons.bookmarks_outlined,
-            'المواد المحفوظة سابقًا',
-          ),
-        ])
-          ListTile(
-            key: ValueKey(key),
-            leading: Icon(icon),
-            title: Text(context.adhkarLabel(label)),
-            onTap: () => Navigator.pop(context, id),
-          ),
-        const Divider(),
-      ],
     );
-    if (!mounted || currentScope() != scope) return;
+  }
+
+  Future<void> _showSearch() => showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      content: TextFormField(
+        key: const ValueKey('adhkar-search'),
+        initialValue: query,
+        autofocus: true,
+        onChanged: (value) => setState(() => query = value),
+        decoration: _input(
+          dialog,
+          dialog.adhkarLabel('ابحث في مجموعات الأذكار...'),
+          icon: Icons.search,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: Text(dialog.adhkarLabel('تم')),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _showLibrary() async {
+    final host = widget.host;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (id, key, icon, label) in [
+              (
+                'personal',
+                'adhkar-personal',
+                Icons.edit_note,
+                'أذكاري الشخصية',
+              ),
+              (
+                'saved',
+                'adhkar-saved',
+                Icons.favorite_border,
+                'الأذكار المحفوظة',
+              ),
+              (
+                'legacy',
+                'adhkar-personalAdhkar',
+                Icons.bookmarks_outlined,
+                'المواد المحفوظة سابقًا',
+              ),
+            ])
+              ListTile(
+                key: ValueKey(key),
+                leading: Icon(icon),
+                title: Text(sheet.adhkarLabel(label)),
+                onTap: () => Navigator.pop(sheet, id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || !host.widget.active) return;
     switch (action) {
       case 'personal':
         await host.openPersonal();
@@ -722,6 +768,23 @@ class _AdhkarIndexState extends State<_AdhkarIndex> {
                         ),
                         sliver: SliverList.list(
                           children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                IconButton(
+                                  key: const ValueKey('adhkar-open-search'),
+                                  tooltip: context.tr('adhkar.findGroups'),
+                                  onPressed: _showSearch,
+                                  icon: const Icon(Icons.search),
+                                ),
+                                IconButton(
+                                  key: const ValueKey('adhkar-open-library'),
+                                  tooltip: context.tr('adhkar.libraryMenu'),
+                                  onPressed: _showLibrary,
+                                  icon: const Icon(Icons.bookmarks_outlined),
+                                ),
+                              ],
+                            ),
                             _todaySection(context, groups),
                             if (snapshot.hasError)
                               _notice(
@@ -867,13 +930,16 @@ Future<bool> _confirm(
   String title,
   String text, {
   String accept = 'تأكيد',
+  String? detail,
 }) async =>
     await showDialog<bool>(
       context: context,
       useRootNavigator: false,
       builder: (context) => AlertDialog(
         title: Text(context.adhkarLabel(title)),
-        content: Text(context.adhkarLabel(text)),
+        content: Text(
+          [if (detail != null) detail, context.adhkarLabel(text)].join('\n\n'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

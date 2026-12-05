@@ -8,8 +8,9 @@ import '../../../core/localization/app_localization.dart';
 
 /// Serialize expensive offscreen raster work and stop starting it during a drag.
 class QuranSheetRasterQueue {
-  QuranSheetRasterQueue(this.controller);
+  QuranSheetRasterQueue(this.controller, {this.firstPage = 1});
   final PageController controller;
+  final int firstPage;
   final _pending = <Object, ({int page, Future<void> Function() capture})>{};
   bool _busy = false, _scheduled = false, _disposed = false;
 
@@ -39,7 +40,7 @@ class QuranSheetRasterQueue {
         controller.position.isScrollingNotifier.value) {
       return;
     }
-    final page = (controller.page ?? controller.initialPage) + 1;
+    final page = (controller.page ?? controller.initialPage) + firstPage;
     final owners = _pending.keys.toList()
       ..sort(
         (a, b) => (_pending[a]!.page - page).abs().compareTo(
@@ -178,7 +179,7 @@ class _QuranPreparedSurfaceState extends State<QuranPreparedSurface> {
       ),
       if (image != null)
         IgnorePointer(
-          child: RawImage(image: image, fit: BoxFit.fill),
+          child: RawImage(image: image, fit: BoxFit.contain),
         ),
     ],
   );
