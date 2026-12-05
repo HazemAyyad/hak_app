@@ -4,6 +4,248 @@ import 'locale_formats.dart';
 
 // Local additions can ship without invalidating previously signed language packs.
 const _localUi = <String, Map<String, String>>{
+  'feature.importantDays': {
+    'ar': 'أيام مهمة',
+    'en': 'Important days',
+    'tr': 'Önemli günler',
+  },
+  'feature.description.importantDays': {
+    'ar': 'المناسبات الهجرية والتقويم',
+    'en': 'Hijri occasions and calendar dates',
+    'tr': 'Hicrî günler ve takvim tarihleri',
+  },
+  'guide.purpose.importantDays': {
+    'ar': 'اعرف تاريخ اليوم الهجري وأقرب مناسبة، وتصفّح المواعيد القادمة.',
+    'en':
+        'See today’s Hijri date and the next occasion, and browse upcoming dates.',
+    'tr':
+        'Bugünün hicrî tarihini ve sıradaki önemli günü görün, yaklaşan tarihlere göz atın.',
+  },
+  'guide.importantDays': {
+    'ar':
+        'تابع المناسبات الهجرية القادمة. افتح أي مناسبة لقراءة تفاصيلها أو مشاركتها أو إضافتها إلى تقويم الهاتف.',
+    'en':
+        'Follow upcoming Hijri occasions. Open an occasion to read about it, share it, or add it to your calendar.',
+    'tr':
+        'Yaklaşan hicrî günleri takip edin. Ayrıntıları okumak, paylaşmak veya takvime eklemek için bir günü açın.',
+  },
+  'importantDays.today': {'ar': 'اليوم', 'en': 'Today', 'tr': 'Bugün'},
+  'importantDays.tomorrow': {'ar': 'غدًا', 'en': 'Tomorrow', 'tr': 'Yarın'},
+  'importantDays.next': {
+    'ar': 'المناسبة القادمة',
+    'en': 'Next occasion',
+    'tr': 'Sıradaki gün',
+  },
+  'importantDays.twoDays': {
+    'ar': 'بعد يومين',
+    'en': 'In 2 days',
+    'tr': '2 gün sonra',
+  },
+  'importantDays.fewDays': {
+    'ar': 'بعد {days} أيام',
+    'en': 'In {days} days',
+    'tr': '{days} gün sonra',
+  },
+  'importantDays.inDays': {
+    'ar': 'بعد {days} يومًا',
+    'en': 'In {days} days',
+    'tr': '{days} gün sonra',
+  },
+  'importantDays.year': {
+    'ar': '{year} هـ',
+    'en': '{year} AH',
+    'tr': 'Hicrî {year}',
+  },
+  'importantDays.unavailable': {
+    'ar': 'تعذّر حساب المناسبات لهذا التاريخ.',
+    'en': 'Occasions are unavailable for this date.',
+    'tr': 'Bu tarih için önemli günler hesaplanamadı.',
+  },
+  'importantDays.dateNote': {
+    'ar':
+        'التواريخ الميلادية تقديرية، وقد تختلف بحسب ثبوت الهلال. تبدأ الليالي الهجرية عند مغرب اليوم السابق للتاريخ المعروض.',
+    'en':
+        'Gregorian dates are estimates and may vary with moon sightings. Hijri nights begin at sunset on the evening before the date shown.',
+    'tr':
+        'Miladî tarihler tahminidir ve hilalin görülmesine göre değişebilir. Hicrî geceler, gösterilen tarihten önceki günün akşamında başlar.',
+  },
+  'importantDays.calendarEstimate': {
+    'ar': 'التواريخ الميلادية تقديرية وقد تختلف بحسب ثبوت الهلال.',
+    'en': 'Gregorian dates are estimates and may vary with moon sightings.',
+    'tr': 'Miladî tarihler tahminidir ve hilalin görülmesine göre değişebilir.',
+  },
+  'importantDays.calendar': {
+    'ar': 'أضف إلى التقويم',
+    'en': 'Add to calendar',
+    'tr': 'Takvime ekle',
+  },
+  'importantDays.share': {'ar': 'شارك', 'en': 'Share', 'tr': 'Paylaş'},
+  'importantDays.calendarFailed': {
+    'ar': 'تعذّر فتح التقويم أو مشاركة ملف الموعد.',
+    'en': 'Couldn’t open the calendar or share the event file.',
+    'tr': 'Takvim açılamadı veya etkinlik dosyası paylaşılamadı.',
+  },
+  'importantDays.shareFailed': {
+    'ar': 'تعذّرت مشاركة المناسبة.',
+    'en': 'Couldn’t share the occasion.',
+    'tr': 'Önemli gün paylaşılamadı.',
+  },
+  'importantDays.hijriNewYear': {
+    'ar': 'رأس السنة الهجرية',
+    'en': 'Hijri New Year',
+    'tr': 'Hicrî yılbaşı',
+  },
+  'importantDays.hijriNewYear.details': {
+    'ar':
+        'يوافق أول أيام المحرّم بداية سنة هجرية جديدة. يقوم التقويم الهجري على الشهور القمرية ويرتبط عدّ سنواته بهجرة النبي صلى الله عليه وسلم.',
+    'en':
+        'The first day of Muharram begins a new Hijri year. The Hijri calendar follows lunar months and counts years from the era of the Prophet’s migration.',
+    'tr':
+        'Muharrem ayının ilk günü yeni bir hicrî yılın başlangıcıdır. Hicrî takvim ayın döngülerini esas alır ve yılları Hz. Peygamber’in hicretiyle ilişkilendirir.',
+  },
+  'importantDays.ashura': {
+    'ar': 'يوم عاشوراء',
+    'en': 'Day of Ashura',
+    'tr': 'Âşûrâ günü',
+  },
+  'importantDays.ashura.details': {
+    'ar':
+        'عاشوراء هو اليوم العاشر من المحرّم، وصيامه من السنن. يُستحب صيام التاسع معه.',
+    'en':
+        'Ashura is the tenth day of Muharram. Fasting it is a Sunnah, and fasting the ninth alongside it is recommended.',
+    'tr':
+        'Âşûrâ, Muharrem’in onuncu günüdür. Bu gün oruç tutmak sünnettir. Dokuzuncu günü de oruçla geçirmek tavsiye edilir.',
+  },
+  'importantDays.mawlid': {
+    'ar': 'المولد النبوي',
+    'en': 'Prophet’s birth',
+    'tr': 'Mevlid',
+  },
+  'importantDays.mawlid.details': {
+    'ar':
+        'يُذكر مولد النبي صلى الله عليه وسلم في 12 ربيع الأول على قول مشهور. اختلف أهل السيرة في تحديد يوم مولده من الشهر.',
+    'en':
+        'The Prophet’s birth is associated with 12 Rabi al-Awwal in a widely known account. Biographers differ on the exact day of the month.',
+    'tr':
+        'Yaygın bir görüşe göre Hz. Peygamber’in doğumu 12 Rebîülevvel ile ilişkilendirilir. Siyer âlimleri ayın tam günü hakkında farklı görüşler bildirmiştir.',
+  },
+  'importantDays.israMiraj': {
+    'ar': 'ليلة الإسراء والمعراج',
+    'en': 'Night of Isra and Mi’raj',
+    'tr': 'İsrâ ve Miraç gecesi',
+  },
+  'importantDays.israMiraj.details': {
+    'ar':
+        'الإسراء هو رحلة النبي صلى الله عليه وسلم إلى المسجد الأقصى، ثم كان المعراج إلى السماوات. ارتبطت الذكرى في التقويم بليلة 27 رجب، وتاريخ وقوعها مختلف فيه.',
+    'en':
+        'The Isra was the Prophet’s night journey to Al-Aqsa Mosque, followed by his ascent in the Mi’raj. Calendars commonly mark the occasion on 27 Rajab, though the historical date is disputed.',
+    'tr':
+        'İsrâ, Hz. Peygamber’in Mescid-i Aksâ’ya gece yolculuğu, Miraç ise semaya yükselişidir. Takvimlerde genellikle 27 Receb gecesi gösterilir. Tarihî günü konusunda farklı görüşler vardır.',
+  },
+  'importantDays.midShaban': {
+    'ar': 'ليلة النصف من شعبان',
+    'en': 'Mid-Sha‘ban night',
+    'tr': 'Şaban’ın yarısı gecesi',
+  },
+  'importantDays.midShaban.details': {
+    'ar':
+        'هي الليلة التي تسبق اليوم الخامس عشر من شعبان. اختلف العلماء في ثبوت بعض ما ورد في فضلها.',
+    'en':
+        'This is the night before the fifteenth day of Sha‘ban. Scholars differ on the reliability of some reports about its merits.',
+    'tr':
+        'Şaban ayının on beşinci gününden önceki gecedir. Âlimler fazileti hakkında nakledilen bazı rivayetlerin sıhhati konusunda farklı görüşler bildirmiştir.',
+  },
+  'importantDays.ramadan': {
+    'ar': 'بداية رمضان',
+    'en': 'Start of Ramadan',
+    'tr': 'Ramazan başlangıcı',
+  },
+  'importantDays.ramadan.details': {
+    'ar':
+        'رمضان شهر الصيام، وفيه نزل القرآن. يبدأ صيام الشهر بعد ثبوت دخوله بحسب إعلان الجهة المعتمدة في بلدك.',
+    'en':
+        'Ramadan is the month of fasting and the month in which the Quran was revealed. Follow your local authority’s announcement for the start of fasting.',
+    'tr':
+        'Ramazan oruç ayıdır ve Kur’an bu ayda indirilmiştir. Oruca başlamak için bulunduğunuz yerdeki yetkili kurumun duyurusunu takip edin.',
+  },
+  'importantDays.lastTenNights': {
+    'ar': 'العشر الأواخر وليلة القدر',
+    'en': 'Last ten nights and Laylat al-Qadr',
+    'tr': 'Son on gece ve Kadir Gecesi',
+  },
+  'importantDays.lastTenNights.details': {
+    'ar':
+        'تبدأ العشر الأواخر مع ليلة 21 رمضان. تُلتمس ليلة القدر في الليالي الوترية من العشر الأواخر.',
+    'en':
+        'The last ten nights begin on the eve of 21 Ramadan. Seek Laylat al-Qadr on the odd nights of this period.',
+    'tr':
+        'Son on gece, Ramazan’ın 21. gününden önceki akşam başlar. Kadir Gecesi bu dönemin tek sayılı gecelerinde aranır.',
+  },
+  'importantDays.eidAlFitr': {
+    'ar': 'عيد الفطر',
+    'en': 'Eid al-Fitr',
+    'tr': 'Ramazan Bayramı',
+  },
+  'importantDays.eidAlFitr.details': {
+    'ar':
+        'يأتي عيد الفطر في أول شوّال بعد انقضاء رمضان. يتأكد موعده بعد ثبوت دخول شوّال.',
+    'en':
+        'Eid al-Fitr falls on 1 Shawwal after Ramadan ends. Its date is confirmed when Shawwal begins.',
+    'tr':
+        'Ramazan Bayramı, Ramazan’ın ardından 1 Şevval’de başlar. Tarihi, Şevval ayının başlangıcıyla kesinleşir.',
+  },
+  'importantDays.sacredMonths': {
+    'ar': 'بداية الأشهر الحرم المتتابعة',
+    'en': 'Start of the consecutive sacred months',
+    'tr': 'Ardışık haram ayların başlangıcı',
+  },
+  'importantDays.sacredMonths.details': {
+    'ar':
+        'ذو القعدة أول ثلاثة أشهر حرم متتابعة، يليه ذو الحجة ثم المحرّم. ورجب هو الشهر الحرام الرابع.',
+    'en':
+        'Dhu al-Qi‘dah begins three consecutive sacred months, followed by Dhu al-Hijjah and Muharram. Rajab is the fourth sacred month.',
+    'tr':
+        'Zilkade, birbirini izleyen üç haram ayın ilkidir. Ardından Zilhicce ve Muharrem gelir. Receb dördüncü haram aydır.',
+  },
+  'importantDays.hajj': {
+    'ar': 'بداية مناسك الحج',
+    'en': 'Start of the Hajj rites',
+    'tr': 'Hac ibadetinin başlangıcı',
+  },
+  'importantDays.hajj.details': {
+    'ar':
+        'تبدأ أعمال الحج في اليوم الثامن من ذي الحجة، وهو يوم التروية، ويتوجّه فيه الحجاج إلى منى. تُعتمد مواعيد المناسك وفق إعلان الجهات المسؤولة عن الحج.',
+    'en':
+        'The Hajj rites begin on 8 Dhu al-Hijjah, the Day of Tarwiyah, when pilgrims go to Mina. Follow the Hajj authorities for confirmed dates.',
+    'tr':
+        'Hac ibadetinin menâsiki, hacıların Mina’ya yöneldiği 8 Zilhicce’de, Terviye günü başlar. Kesin tarihler için yetkili hac kurumlarının duyuruları esas alınır.',
+  },
+  'importantDays.arafah': {
+    'ar': 'يوم عرفة',
+    'en': 'Day of Arafah',
+    'tr': 'Arefe günü',
+  },
+  'importantDays.arafah.details': {
+    'ar':
+        'في التاسع من ذي الحجة يقف الحجاج بعرفة. ومن السنن لغير الحاج صيام يوم عرفة.',
+    'en':
+        'On 9 Dhu al-Hijjah, Hajj pilgrims gather at Arafah. Fasting the Day of Arafah is a Sunnah for those who are not performing Hajj.',
+    'tr':
+        'Hacılar 9 Zilhicce’de Arafat’ta vakfe yapar. Hacda olmayanların Arefe günü oruç tutması sünnettir.',
+  },
+  'importantDays.eidAlAdha': {
+    'ar': 'عيد الأضحى',
+    'en': 'Eid al-Adha',
+    'tr': 'Kurban Bayramı',
+  },
+  'importantDays.eidAlAdha.details': {
+    'ar':
+        'يوافق عيد الأضحى العاشر من ذي الحجة، ويُسمّى يوم النحر. فيه صلاة العيد وتبدأ أيام ذبح الأضاحي.',
+    'en':
+        'Eid al-Adha falls on 10 Dhu al-Hijjah. The Eid prayer takes place that day and the days of sacrifice begin.',
+    'tr':
+        'Kurban Bayramı 10 Zilhicce’de başlar. O gün bayram namazı kılınır ve kurban kesme günleri başlar.',
+  },
   'prayer.mosqueDirections': {
     'ar': 'اتجاهات الوصول',
     'en': 'Directions',

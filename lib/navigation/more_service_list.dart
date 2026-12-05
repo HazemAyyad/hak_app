@@ -30,6 +30,7 @@ String moreServiceImage(AppFeature feature) =>
       AppFeature.subscription => 'assets/religious/kaaba.png',
       AppFeature.habits => 'assets/religious/prayer.png',
       AppFeature.ramadan => 'assets/religious/lantern.png',
+      AppFeature.importantDays => 'assets/religious/madina.png',
       AppFeature.mosques => 'assets/religious/mosque.png',
       AppFeature.messages => 'assets/religious/hands.png',
       AppFeature.stories => 'assets/religious/madina.png',

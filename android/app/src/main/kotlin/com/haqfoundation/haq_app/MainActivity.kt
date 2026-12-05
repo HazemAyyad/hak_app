@@ -4,7 +4,9 @@ import com.ryanheise.audioservice.AudioServiceActivity
 import android.os.StatFs
 import android.os.Build
 import android.content.ContentValues
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.app.Activity
 import android.view.KeyEvent
@@ -39,6 +41,31 @@ class MainActivity : AudioServiceActivity() {
         reminders = HaqRemindersBridge(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/reminders"))
         nextPrayer = NextPrayerNotificationChannel(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NextPrayerStore.channelName))
         homeWidgets = HomeWidgetChannel(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetStore.channelName))
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/calendar")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "add") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val start = call.argument<Number>("utcStart")?.toLong()
+                val title = call.argument<String>("title")
+                if (start == null || title.isNullOrBlank()) {
+                    result.success(false)
+                    return@setMethodCallHandler
+                }
+                val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.Events.TITLE, title)
+                    .putExtra(CalendarContract.Events.DESCRIPTION, call.argument<String>("notes"))
+                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 86_400_000L)
+                    .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+                try {
+                    startActivity(intent)
+                    result.success(true)
+                } catch (_: ActivityNotFoundException) {
+                    result.success(false)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/image_export")
             .setMethodCallHandler { call, result ->
                 if (call.method != "saveImage") { result.notImplemented(); return@setMethodCallHandler }

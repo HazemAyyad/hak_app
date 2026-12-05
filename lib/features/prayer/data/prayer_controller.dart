@@ -219,18 +219,18 @@ class PrayerController extends ChangeNotifier {
   }
 
   String get hijriLabel {
-    final context = _hijriContext;
+    final context = hijriContext;
     return prayerHijriDate(context.date, correction: context.offset);
   }
 
-  DateTime get localNow => _hijriContext.date;
+  DateTime get localNow => hijriContext.date;
 
   ({int day, int month, int year})? get hijriParts {
-    final context = _hijriContext;
+    final context = hijriContext;
     return prayerHijriParts(context.date, correction: context.offset);
   }
 
-  ({DateTime date, int offset}) get _hijriContext {
+  ({DateTime date, int offset}) get hijriContext {
     final general = AppSettings(preferences, scope);
     final offset = appliedHijriOffset(general);
     general.dispose();

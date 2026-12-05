@@ -5,9 +5,11 @@ import UserNotifications
 import CoreLocation
 import AVFoundation
 import FirebaseCore
+import EventKit
+import EventKitUI
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, EKEventEditViewDelegate {
   private var haqReminders: HaqReminderCenter?
   private var haqPrayer: HaqPrayerDevice?
   private var haqPendingResponse: UNNotificationResponse?
@@ -68,6 +70,47 @@ import FirebaseCore
         } catch { result(FlutterError(code: "storage", message: "Unable to read storage space", details: nil)) }
       }
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HaqCalendar") {
+      let channel = FlutterMethodChannel(name: "com.haqfoundation.haq_app/calendar", binaryMessenger: registrar.messenger())
+      channel.setMethodCallHandler { [weak self] call, result in
+        guard call.method == "add" else { result(FlutterMethodNotImplemented); return }
+        guard #available(iOS 17, *), let self,
+              let args = call.arguments as? [String: Any],
+              let title = args["title"] as? String,
+              let year = args["year"] as? Int, let month = args["month"] as? Int,
+              let day = args["day"] as? Int else {
+          result(false); return
+        }
+        let calendar = Calendar(identifier: .gregorian)
+        guard let start = calendar.date(from: DateComponents(year: year, month: month, day: day)),
+              let end = calendar.date(byAdding: .day, value: 1, to: start),
+              let scene = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive }),
+              let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+          result(false); return
+        }
+        var presenter = root
+        while let presented = presenter.presentedViewController { presenter = presented }
+        let store = EKEventStore()
+        let event = EKEvent(eventStore: store)
+        event.title = title
+        event.notes = args["notes"] as? String
+        event.startDate = start
+        event.endDate = end
+        event.isAllDay = true
+        let editor = EKEventEditViewController()
+        editor.eventStore = store
+        editor.event = event
+        editor.editViewDelegate = self
+        presenter.present(editor, animated: true)
+        result(true)
+      }
+    }
+  }
+
+  func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
+    controller.dismiss(animated: true)
   }
 
   override func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

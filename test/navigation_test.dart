@@ -560,6 +560,29 @@ void main() {
     },
   );
 
+  testWidgets('Important days opens from More and returns to the search', (
+    tester,
+  ) async {
+    await pumpApp(tester, width: 360);
+    await tab(tester, AppSection.more);
+    final search = find.byKey(const ValueKey('more-search'));
+    await tester.enterText(search, 'ايام مهمة');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('feature-importantDays')));
+    await tester.pumpAndSettle();
+    expect(find.text('المناسبة القادمة'), findsOneWidget);
+    await capture(tester, 'important-days');
+    await tester.tap(find.text('المناسبة القادمة'));
+    await tester.pumpAndSettle();
+    expect(find.text('أضف إلى التقويم'), findsOneWidget);
+    await capture(tester, 'important-day-details');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(search).controller?.text, 'ايام مهمة');
+  });
+
   testWidgets(
     'directory keeps every service and each control dispatches its own destination',
     (tester) async {

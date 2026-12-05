@@ -31,6 +31,7 @@ import 'features/progress/presentation/progress_page.dart';
 import 'features/progress/presentation/progress_summary.dart';
 import 'features/progress/data/progress_controller.dart';
 import 'features/sakinah/presentation/sakinah_page.dart';
+import 'features/important_days/important_days_page.dart';
 import 'features/adhkar/data/adhkar_repository.dart';
 import 'features/settings/data/reminder_controller.dart';
 import 'features/settings/data/app_settings.dart';
@@ -1289,6 +1290,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (_prayer != null) {
           _pushFeature(feature, (_) => MosquesPage(controller: _prayer!));
         }
+      case AppFeature.importantDays:
+        _preparePrayer();
+        _pushFeature(feature, (_) => ImportantDaysPage(prayer: _prayer));
       case AppFeature.settings:
         _pushFeature(
           feature,

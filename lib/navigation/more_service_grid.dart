@@ -45,6 +45,7 @@ const moreServiceGroups = <(String, List<AppFeature>)>[
       AppFeature.sunnah,
       AppFeature.friday,
       AppFeature.ramadan,
+      AppFeature.importantDays,
     ],
   ),
   (

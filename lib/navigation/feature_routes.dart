@@ -157,7 +157,13 @@ enum AppFeature {
   stories('قصص حق', Icons.auto_stories_outlined, ready: true),
   assistant('المساعد', Icons.auto_awesome_outlined, ready: true),
   subscription('باكج حق', Icons.workspace_premium_outlined, ready: true),
-  ourApps('تطبيقاتنا', Icons.account_balance_outlined);
+  ourApps('تطبيقاتنا', Icons.account_balance_outlined),
+  importantDays(
+    'أيام مهمة',
+    Icons.event_outlined,
+    subtitle: 'المناسبات الهجرية والتقويم',
+    ready: true,
+  );
 
   const AppFeature(
     this.title,
