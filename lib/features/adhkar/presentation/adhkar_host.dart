@@ -878,13 +878,16 @@ Future<bool> _confirm(
   String title,
   String text, {
   String accept = 'تأكيد',
+  String? detail,
 }) async =>
     await showDialog<bool>(
       context: context,
       useRootNavigator: false,
       builder: (context) => AlertDialog(
         title: Text(context.adhkarLabel(title)),
-        content: Text(context.adhkarLabel(text)),
+        content: Text(
+          [if (detail != null) detail, context.adhkarLabel(text)].join('\n\n'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

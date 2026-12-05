@@ -23,6 +23,7 @@ import 'features/quran/data/quran_sync.dart' show QuranAccount;
 import 'features/quran/data/quran_repository.dart';
 import 'features/religious_content/data/religious_catalog.dart';
 import 'features/quran/presentation/quran_host.dart';
+import 'features/quran/presentation/quran_reader.dart';
 import 'features/religious_content/data/religious_controller.dart';
 import 'features/religious_content/presentation/religious_host.dart';
 import 'features/tasbih/presentation/tasbih_page.dart';
@@ -840,8 +841,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _selectBottomDestination(int index) {
+  Future<void> _selectBottomDestination(int index) async {
     final section = AppSection.values[index];
+    final readingNavigator = switch (_section) {
+      AppSection.quran => _quranKey.currentState?.navigator.currentState,
+      AppSection.more when _religiousOpen =>
+        _religiousKey.currentState?.navigator.currentState,
+      _ => null,
+    };
+    if (!await QuranReadingRoute.leaveCurrent(readingNavigator) || !mounted) {
+      return;
+    }
     if (section == _section) {
       if (section == AppSection.quran) {
         _quranKey.currentState?.navigator.currentState?.popUntil(
@@ -853,7 +863,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _religiousOpen = false;
       }
     }
-    _selectSection(section);
+    await _selectSection(section);
   }
 
   void _selectDestinationFromSettings(int index) {
@@ -1502,17 +1512,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               !_visited.contains(AppSection.more)
                   ? const SizedBox.shrink()
                   : _religiousOpen
-                  ? ReligiousHost(
-                      key: _religiousKey,
-                      controller: _religious,
-                      active: _section == AppSection.more,
-                      initialCategory: _religiousInitialCategory,
-                      initialCategoryAsRoot: true,
-                      onClose: () {
-                        _experience?.changeSurface('more');
-                        setState(() => _religiousOpen = false);
-                        _selectSection(_religiousOrigin);
-                      },
+                  ? TickerMode(
+                      enabled: _section == AppSection.more,
+                      child: ReligiousHost(
+                        key: _religiousKey,
+                        controller: _religious,
+                        active: _section == AppSection.more,
+                        initialCategory: _religiousInitialCategory,
+                        initialCategoryAsRoot: true,
+                        onClose: () {
+                          _experience?.changeSurface('more');
+                          setState(() => _religiousOpen = false);
+                          _selectSection(_religiousOrigin);
+                        },
+                      ),
                     )
                   : MorePage(onFeature: _openFeature),
             ],

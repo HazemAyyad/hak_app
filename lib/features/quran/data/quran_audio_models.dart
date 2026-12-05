@@ -29,10 +29,20 @@ class QuranRecitation {
     required this.chapters,
     this.quality,
     this.updated = '',
+    this.surahClips = const {},
+    this.clipServer,
+    this.chapterDigits = 3,
+    this.chapterFileVersion,
+    this.chapterFiles = const {},
   });
   final String id, name, style, server, updated;
   final String? quality;
   final Set<int> chapters;
+  final Map<int, List<List<int>>> surahClips;
+  final String? clipServer;
+  final int chapterDigits;
+  final int? chapterFileVersion;
+  final Map<int, String> chapterFiles;
   bool get verseAudio => id.startsWith('everyayah:');
   QuranAudioTrack track(QuranRepository repo, int surah, {int? ayah}) {
     if (!chapters.contains(surah)) throw ArgumentError('Unavailable chapter');
@@ -40,9 +50,13 @@ class QuranRecitation {
         (ayah == null || ayah < 1 || ayah > repo.surah(surah).ayahCount)) {
       throw ArgumentError('Invalid verse');
     }
-    final filename = verseAudio
+    final clips = surahClips[surah];
+    final clip = clips == null ? null : clips[ayah! - 1];
+    final chapterNumber = surah.toString().padLeft(chapterDigits, '0');
+    final suffix = chapterFileVersion == null ? '' : '-$chapterFileVersion';
+    final filename = verseAudio && clip == null
         ? '${surah.toString().padLeft(3, '0')}${ayah!.toString().padLeft(3, '0')}.mp3'
-        : '${surah.toString().padLeft(3, '0')}.mp3';
+        : chapterFiles[surah] ?? '$chapterNumber$suffix.mp3';
     return QuranAudioTrack(
       id: '$id:$surah${verseAudio ? ':$ayah' : ''}',
       recitation: id,
@@ -51,7 +65,11 @@ class QuranRecitation {
           'سورة ${repo.surah(surah).name}${verseAudio ? ' • الآية $ayah' : ''}',
       surah: surah,
       ayah: verseAudio ? ayah : null,
-      url: Uri.parse(server).resolve(filename).toString(),
+      url: Uri.parse(
+        clip == null ? server : clipServer!,
+      ).resolve(filename).toString(),
+      clipStartMs: clip?[0],
+      clipEndMs: clip?[1],
       version: updated.isEmpty ? 'catalog-2026-10-13' : updated,
       quality: quality ?? style,
     );
@@ -69,17 +87,35 @@ class QuranAudioTrack {
     required this.version,
     required this.quality,
     this.ayah,
+    this.clipStartMs,
+    this.clipEndMs,
   });
   final String id, recitation, reciter, title, url, version, quality;
   final int surah;
   final int? ayah;
+  final int? clipStartMs, clipEndMs;
+  bool get isClipped => clipStartMs != null && clipEndMs != null;
+  // All verses in a segmented recording share one physical surah download.
+  String get downloadId => isClipped ? '$recitation:$surah:source' : id;
+  QuranAudioTrack get downloadTrack => !isClipped
+      ? this
+      : QuranAudioTrack.fromJson({
+          ...toJson(),
+          'id': downloadId,
+          'title': title.split(' • الآية').first,
+          'ayah': null,
+          'clipStartMs': null,
+          'clipEndMs': null,
+        });
   bool get isCatalogRecitation =>
       recitation.startsWith('mp3quran:') ||
       recitation.startsWith('everyayah:') ||
-      recitation.startsWith('way2quran:');
+      recitation.startsWith('way2quran:') ||
+      recitation.startsWith('quranicaudio:') ||
+      recitation.startsWith('ayah:');
 
   String get storageKey =>
-      '${id}_$version'.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      '${downloadId}_$version'.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
   Map<String, dynamic> toJson() => {
     'id': id,
     'recitation': recitation,
@@ -90,6 +126,8 @@ class QuranAudioTrack {
     'url': url,
     'version': version,
     'quality': quality,
+    'clipStartMs': clipStartMs,
+    'clipEndMs': clipEndMs,
   };
   factory QuranAudioTrack.fromJson(Map<String, dynamic> data) =>
       QuranAudioTrack(
@@ -102,6 +140,8 @@ class QuranAudioTrack {
         url: data['url'] as String,
         version: data['version'] as String,
         quality: data['quality'] as String,
+        clipStartMs: data['clipStartMs'] as int?,
+        clipEndMs: data['clipEndMs'] as int?,
       );
 }
 
@@ -117,6 +157,64 @@ class QuranAudioCatalog {
     'mp3quran:62',
     'mp3quran:92',
     'mp3quran:53',
+    'ayah:abdulhakam',
+    'ayah:abdulsamad-murattal',
+    'ayah:abdulsamad',
+    'ayah:afasy',
+    'ayah:akhdar',
+    'ayah:alzain',
+    'ayah:ayyub',
+    'ayah:banna',
+    'ayah:basfar',
+    'ayah:dosari',
+    'ayah:dukhain',
+    'ayah:ghailan',
+    'ayah:ghamdi',
+    'ayah:hudhaifi',
+    'ayah:husary-mujawwad',
+    'ayah:husary-qasr',
+    'ayah:husary',
+    'ayah:jaber',
+    'ayah:juhaim',
+    'ayah:juhany',
+    'ayah:luhaidan',
+    'ayah:minshawi',
+    'ayah:muaiqly-haramain',
+    'ayah:muaiqly',
+    'ayah:muhanna',
+    'ayah:naeem',
+    'ayah:nufais',
+    'ayah:qatami',
+    'ayah:salama-hadr',
+    'ayah:salmi',
+    'ayah:shahin',
+    'ayah:shatri',
+    'ayah:shuraim',
+    'ayah:sudais',
+    'ayah:sufi',
+    'ayah:tunaiji',
+    'ayah:zahrani',
+    'quranicaudio:1',
+    'quranicaudio:2',
+    'quranicaudio:3',
+    'quranicaudio:4',
+    'quranicaudio:5',
+    'quranicaudio:6',
+    'quranicaudio:7',
+    'quranicaudio:9',
+    'quranicaudio:10',
+    'quranicaudio:12',
+    'quranicaudio:13',
+    'quranicaudio:19',
+    'quranicaudio:158',
+    'quranicaudio:159',
+    'quranicaudio:160',
+    'quranicaudio:161',
+    'quranicaudio:168',
+    'quranicaudio:173',
+    'quranicaudio:174',
+    'quranicaudio:175',
+    'quranicaudio:176',
   ];
   static const approvedVerseIds = [
     'everyayah:husary',
@@ -126,9 +224,23 @@ class QuranAudioCatalog {
     'everyayah:juhany',
     'everyayah:yasser-dosari',
     'everyayah:abdulbasit',
+    'everyayah:luhaydan',
+    'everyayah:abdulbasit-mujawwad',
+    'everyayah:basfar',
+    'everyayah:rifai',
+    'everyayah:husary-mujawwad',
+    'everyayah:hudhaifi',
+    'everyayah:shuraim',
+    'everyayah:tunaiji',
+    'everyayah:banna',
+    'everyayah:husary-muallim',
+    'everyayah:ajamy',
+    'everyayah:ali-jaber',
+    'everyayah:alafasy',
+    'everyayah:sudais',
   ];
   // Keep the complete catalog for existing downloads; expose only the approved
-  // identities for new selections. Luhaydan currently has full-surah audio only.
+  // identities for new selections.
   List<QuranRecitation> get approvedRecitations {
     final byId = {for (final entry in _recitations) entry.id: entry};
     final requested = ManagedAudioRegistry.quranReaderOrder;
@@ -193,6 +305,16 @@ class QuranAudioCatalog {
                 r'^/[a-z0-9-]+/hafs-an-asim/$',
               ).hasMatch(server.path) =>
             'way2quran',
+          'audio.ayah.app'
+              when RegExp(r'^/[a-z0-9-]+/$').hasMatch(server.path) &&
+                  server.path == '/${moshaf['id']}/' &&
+                  moshaf['file_version'] is int =>
+            'ayah',
+          'download.quranicaudio.com'
+              when RegExp(
+                r'^/(?:qdc|quran)/(?:[A-Za-z0-9_-]+/)+$',
+              ).hasMatch(server.path) =>
+            'quranicaudio',
           final host
               when host == 'mp3quran.net' || host.endsWith('.mp3quran.net') =>
             'mp3quran',
@@ -205,6 +327,16 @@ class QuranAudioCatalog {
             name: reciter['name'] as String,
             style: moshaf['name'] as String,
             server: server.toString(),
+            chapterDigits: moshaf['chapter_digits'] == 1 ? 1 : 3,
+            chapterFileVersion: provider == 'ayah'
+                ? moshaf['file_version'] as int
+                : null,
+            chapterFiles: {
+              for (final MapEntry(key: String chapter, value: String file)
+                  in (moshaf['chapter_files'] as Map? ?? {}).entries)
+                if (RegExp(r'^[0-9]{1,3}(?:-[0-9]+)?.mp3$').hasMatch(file))
+                  int.parse(chapter): file,
+            },
             updated: reciter['date'] as String? ?? '',
             chapters: (moshaf['surah_list'] as String)
                 .split(',')
@@ -216,16 +348,57 @@ class QuranAudioCatalog {
       }
     }
     for (final entry in data['everyAyah'] as List) {
-      final folder = entry['folder'] as String;
-      if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(folder)) {
+      final folder = entry['folder'] as String?;
+      final clips = <int, List<List<int>>>{};
+      for (final row in (entry['surahClips'] as Map? ?? {}).entries) {
+        final surah = int.parse(row.key as String);
+        final verses = (row.value as List)
+            .map((range) => List<int>.from(range as List))
+            .toList();
+        var previousEnd = 0;
+        for (final range in verses) {
+          if (surah < 1 ||
+              surah > 114 ||
+              range.length != 2 ||
+              range[0] < previousEnd ||
+              range[1] <= range[0]) {
+            throw const FormatException('Invalid verse boundaries');
+          }
+          previousEnd = range[1];
+        }
+        clips[surah] = verses;
+      }
+      final clipServer = entry['clipServer'] as String?;
+      if (clipServer != null) {
+        final uri = Uri.parse(clipServer);
+        if (uri.scheme != 'https' ||
+            !const [
+              'cdn.mp3quran.net',
+              'download.quranicaudio.com',
+            ].contains(uri.host) ||
+            !uri.path.endsWith('/')) {
+          throw const FormatException('Unsafe segmented audio source');
+        }
+      }
+      if (clips.isNotEmpty && clipServer == null) {
+        throw const FormatException('Missing segmented audio source');
+      }
+      if (folder == null
+          ? clips.length != 114
+          : !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(folder)) {
         throw const FormatException('Unsafe recitation folder');
       }
       entries.add(
         QuranRecitation(
           id: 'everyayah:${entry['id']}',
           name: entry['name'] as String,
-          style: 'حفص عن عاصم • ملفات الآيات',
-          server: 'https://everyayah.com/data/$folder/',
+          style: entry['style'] as String? ?? 'حفص عن عاصم • ملفات الآيات',
+          server: folder == null
+              ? clipServer!
+              : 'https://everyayah.com/data/$folder/',
+          clipServer: clipServer,
+          surahClips: clips,
+          updated: entry['updated'] as String? ?? '',
           quality: entry['quality'] as String,
           chapters: Set.of(List.generate(114, (i) => i + 1)),
         ),

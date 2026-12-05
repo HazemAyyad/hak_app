@@ -2,18 +2,135 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+const _vocalizedSurahNames = [
+  'الْفَاتِحَةِ',
+  'الْبَقَرَةِ',
+  'آلِ عِمْرَانَ',
+  'النِّسَاءِ',
+  'الْمَائِدَةِ',
+  'الْأَنْعَامِ',
+  'الْأَعْرَافِ',
+  'الْأَنْفَالِ',
+  'التَّوْبَةِ',
+  'يُونُسَ',
+  'هُودٍ',
+  'يُوسُفَ',
+  'الرَّعْدِ',
+  'إِبْرَاهِيمَ',
+  'الْحِجْرِ',
+  'النَّحْلِ',
+  'الْإِسْرَاءِ',
+  'الْكَهْفِ',
+  'مَرْيَمَ',
+  'طٰهٰ',
+  'الْأَنْبِيَاءِ',
+  'الْحَجِّ',
+  'الْمُؤْمِنُونَ',
+  'النُّورِ',
+  'الْفُرْقَانِ',
+  'الشُّعَرَاءِ',
+  'النَّمْلِ',
+  'الْقَصَصِ',
+  'الْعَنْكَبُوتِ',
+  'الرُّومِ',
+  'لُقْمَانَ',
+  'السَّجْدَةِ',
+  'الْأَحْزَابِ',
+  'سَبَأٍ',
+  'فَاطِرٍ',
+  'يٰسٓ',
+  'الصَّافَّاتِ',
+  'صٓ',
+  'الزُّمَرِ',
+  'غَافِرٍ',
+  'فُصِّلَتْ',
+  'الشُّورَىٰ',
+  'الزُّخْرُفِ',
+  'الدُّخَانِ',
+  'الْجَاثِيَةِ',
+  'الْأَحْقَافِ',
+  'مُحَمَّدٍ',
+  'الْفَتْحِ',
+  'الْحُجُرَاتِ',
+  'قٓ',
+  'الذَّارِيَاتِ',
+  'الطُّورِ',
+  'النَّجْمِ',
+  'الْقَمَرِ',
+  'الرَّحْمٰنِ',
+  'الْوَاقِعَةِ',
+  'الْحَدِيدِ',
+  'الْمُجَادَلَةِ',
+  'الْحَشْرِ',
+  'الْمُمْتَحَنَةِ',
+  'الصَّفِّ',
+  'الْجُمُعَةِ',
+  'الْمُنَافِقُونَ',
+  'التَّغَابُنِ',
+  'الطَّلَاقِ',
+  'التَّحْرِيمِ',
+  'الْمُلْكِ',
+  'الْقَلَمِ',
+  'الْحَاقَّةِ',
+  'الْمَعَارِجِ',
+  'نُوحٍ',
+  'الْجِنِّ',
+  'الْمُزَّمِّلِ',
+  'الْمُدَّثِّرِ',
+  'الْقِيَامَةِ',
+  'الْإِنْسَانِ',
+  'الْمُرْسَلَاتِ',
+  'النَّبَإِ',
+  'النَّازِعَاتِ',
+  'عَبَسَ',
+  'التَّكْوِيرِ',
+  'الِانْفِطَارِ',
+  'الْمُطَفِّفِينَ',
+  'الِانْشِقَاقِ',
+  'الْبُرُوجِ',
+  'الطَّارِقِ',
+  'الْأَعْلَىٰ',
+  'الْغَاشِيَةِ',
+  'الْفَجْرِ',
+  'الْبَلَدِ',
+  'الشَّمْسِ',
+  'اللَّيْلِ',
+  'الضُّحَىٰ',
+  'الشَّرْحِ',
+  'التِّينِ',
+  'الْعَلَقِ',
+  'الْقَدْرِ',
+  'الْبَيِّنَةِ',
+  'الزَّلْزَلَةِ',
+  'الْعَادِيَاتِ',
+  'الْقَارِعَةِ',
+  'التَّكَاثُرِ',
+  'الْعَصْرِ',
+  'الْهُمَزَةِ',
+  'الْفِيلِ',
+  'قُرَيْشٍ',
+  'الْمَاعُونِ',
+  'الْكَوْثَرِ',
+  'الْكَافِرُونَ',
+  'النَّصْرِ',
+  'الْمَسَدِ',
+  'الْإِخْلَاصِ',
+  'الْفَلَقِ',
+  'النَّاسِ',
+];
+
 /// Small, scalable ornaments leave the reading area free of an outer frame.
 /// Their color is supplied by the reading palette, including dark paper.
 class QuranSurahOrnament extends StatelessWidget {
   const QuranSurahOrnament({
     super.key,
-    required this.name,
+    required this.surah,
     required this.color,
     required this.paper,
     required this.ink,
   });
 
-  final String name;
+  final int surah;
   final Color color, paper, ink;
 
   @override
@@ -21,21 +138,21 @@ class QuranSurahOrnament extends StatelessWidget {
     painter: QuranSurahOrnamentPainter(color: color, paper: paper),
     child: Center(
       child: FractionallySizedBox(
-        widthFactor: .43,
-        heightFactor: .88,
-        child: Transform.translate(
-          offset: const Offset(0, -2.5),
+        widthFactor: .31,
+        heightFactor: .76,
+        child: FractionalTranslation(
+          translation: const Offset(0, -.09),
           child: FittedBox(
-            fit: BoxFit.contain,
             child: Text(
-              'سُورَةُ $name',
+              'سُورَةُ ${_vocalizedSurahNames[surah - 1]}',
               textDirection: TextDirection.rtl,
               textScaler: TextScaler.noScaling,
               style: TextStyle(
                 inherit: false,
-                fontFamily: 'AmiriQuran',
+                fontFamily: 'HaqQuranHeadings',
                 fontSize: 31,
-                height: 1.55,
+                height: 1.45,
+                leadingDistribution: TextLeadingDistribution.even,
                 color: ink,
               ),
             ),
@@ -86,17 +203,17 @@ class QuranSurahOrnamentPainter extends CustomPainter {
     }
     canvas.restore();
     final center = Path()
-      ..moveTo(344, 6)
-      ..lineTo(656, 6)
-      ..cubicTo(675, 6, 671, 22, 689, 26)
-      ..cubicTo(710, 29, 693, 46, 720, 56)
-      ..cubicTo(693, 66, 710, 83, 689, 86)
-      ..cubicTo(671, 90, 675, 106, 656, 106)
-      ..lineTo(344, 106)
-      ..cubicTo(325, 106, 329, 90, 311, 86)
-      ..cubicTo(290, 83, 307, 66, 280, 56)
-      ..cubicTo(307, 46, 290, 29, 311, 26)
-      ..cubicTo(329, 22, 325, 6, 344, 6)
+      ..moveTo(324, 6)
+      ..lineTo(676, 6)
+      ..cubicTo(695, 6, 691, 22, 709, 26)
+      ..cubicTo(730, 29, 713, 46, 740, 56)
+      ..cubicTo(713, 66, 730, 83, 709, 86)
+      ..cubicTo(691, 90, 695, 106, 676, 106)
+      ..lineTo(324, 106)
+      ..cubicTo(305, 106, 309, 90, 291, 86)
+      ..cubicTo(270, 83, 287, 66, 260, 56)
+      ..cubicTo(287, 46, 270, 29, 291, 26)
+      ..cubicTo(309, 22, 305, 6, 324, 6)
       ..close();
     canvas.drawPath(
       center,

@@ -182,7 +182,26 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
       await player.setAudioSources(
         [
           for (var index = 0; index < uris.length; index++)
-            AudioSource.uri(uris[index], tag: _items[index]),
+            if (tracks[index].isClipped)
+              ClippingAudioSource(
+                child: ProgressiveAudioSource(
+                  uris[index],
+                  options: const ProgressiveAudioSourceOptions(
+                    androidExtractorOptions: AndroidExtractorOptions(
+                      mp3Flags:
+                          AndroidExtractorOptions.flagMp3EnableIndexSeeking,
+                    ),
+                    darwinAssetOptions: DarwinAssetOptions(
+                      preferPreciseDurationAndTiming: true,
+                    ),
+                  ),
+                ),
+                start: Duration(milliseconds: tracks[index].clipStartMs!),
+                end: Duration(milliseconds: tracks[index].clipEndMs!),
+                tag: _items[index],
+              )
+            else
+              AudioSource.uri(uris[index], tag: _items[index]),
         ],
         initialIndex: start,
         initialPosition: Duration.zero,
@@ -611,10 +630,24 @@ class QuranMedia extends ChangeNotifier {
     if (tracks.isEmpty || start < 0 || start >= tracks.length) {
       throw ArgumentError('A valid nonempty recording queue is required');
     }
-    return _playSelection(
-      () => (tracks: tracks, start: start),
-      pending: tracks[start],
-    );
+    return _playSelection(() {
+      // Saved download entries can still contain a retired recording URL.
+      // Resolve verse/chapter identities against this app's current catalog
+      // before choosing a local file, so old downloads cannot mask an update.
+      final current = {for (final row in catalog!.recitations) row.id: row};
+      return (
+        tracks: tracks.map((track) {
+          final reciter = current[track.recitation];
+          if (!track.isCatalogRecitation ||
+              reciter == null ||
+              (reciter.verseAudio && track.ayah == null)) {
+            return track;
+          }
+          return reciter.track(repository(), track.surah, ayah: track.ayah);
+        }).toList(),
+        start: start,
+      );
+    }, pending: tracks[start]);
   }
 
   Future<void> _playSelection(

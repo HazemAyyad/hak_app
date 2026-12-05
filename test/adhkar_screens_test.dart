@@ -1306,6 +1306,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('مغادرة الأذكار؟'), findsOneWidget);
+      expect(find.textContaining('مدة الجلسة '), findsOneWidget);
       await tap(tester, find.widgetWithText(FilledButton, 'مغادرة'));
       expect(
         find.byKey(const ValueKey('adhkar-index-settings')),

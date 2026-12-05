@@ -16823,5 +16823,15 @@
     "ar": "أدخل رمز الاستعادة من البريد",
     "en": "Enter the recovery code from your email",
     "tr": "E-postanızdaki kurtarma kodunu girin"
+  },
+  "quran.recitation.everyayah:luhaydan.name": {
+    "ar": "محمد اللحيدان",
+    "en": "Muhammad Al-Luhaidan",
+    "tr": "Muhammed el-Luhaydan"
+  },
+  "quran.segmentedDownloadInfo": {
+    "ar": "حجم الملف يظهر أثناء التنزيل. تُحفظ تلاوة السورة كاملة مرة واحدة لتشغيل آياتها دون اتصال، حتى عند تنزيل جزء من السورة.",
+    "en": "File size appears during download. The full surah is saved once for offline ayah playback, even when downloading part of a surah.",
+    "tr": "Dosya boyutu indirme sırasında görünür. Surenin bir bölümünü indirirken bile ayetleri çevrimdışı oynatmak için surenin tamamı bir kez kaydedilir."
   }
 }

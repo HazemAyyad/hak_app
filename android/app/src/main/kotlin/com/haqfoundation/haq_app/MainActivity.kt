@@ -8,6 +8,8 @@ import android.content.Intent
 import android.provider.MediaStore
 import android.app.Activity
 import android.view.KeyEvent
+import android.view.WindowInsets
+import android.view.WindowManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.EventChannel
@@ -27,6 +29,14 @@ class MainActivity : AudioServiceActivity() {
     private var vibration: HaqVibration? = null
     private var pendingImage: ByteArray? = null
     private var pendingImageResult: MethodChannel.Result? = null
+    private var mushafWindow: MushafWindowState? = null
+
+    private data class MushafWindowState(
+        val rotationAnimation: Int,
+        val fullscreen: Boolean,
+        val statusBarVisible: Boolean,
+    )
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         vibration = HaqVibration(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
@@ -39,6 +49,25 @@ class MainActivity : AudioServiceActivity() {
         reminders = HaqRemindersBridge(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/reminders"))
         nextPrayer = NextPrayerNotificationChannel(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NextPrayerStore.channelName))
         homeWidgets = HomeWidgetChannel(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetStore.channelName))
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/mushaf_display")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "setActive") {
+                    setMushafDisplay(call.arguments == true)
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/reading_screen")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "setKeepScreenOn") {
+                    val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/image_export")
             .setMethodCallHandler { call, result ->
                 if (call.method != "saveImage") { result.notImplemented(); return@setMethodCallHandler }
@@ -99,6 +128,41 @@ class MainActivity : AudioServiceActivity() {
                     result.notImplemented()
                 }
             }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setMushafDisplay(active: Boolean) {
+        val fullscreen = WindowManager.LayoutParams.FLAG_FULLSCREEN
+        val attributes = window.attributes
+        if (active) {
+            if (mushafWindow != null) return
+            val statusBarVisible = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.statusBars()) ?: true
+            } else {
+                attributes.flags and fullscreen == 0
+            }
+            mushafWindow = MushafWindowState(
+                attributes.rotationAnimation,
+                attributes.flags and fullscreen != 0,
+                statusBarVisible,
+            )
+            // Android honors this rotation setting for fullscreen windows.
+            attributes.flags = attributes.flags or fullscreen
+            attributes.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT
+            window.attributes = attributes
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.insetsController?.hide(WindowInsets.Type.statusBars())
+            }
+        } else {
+            val previous = mushafWindow ?: return
+            mushafWindow = null
+            if (!previous.fullscreen) attributes.flags = attributes.flags and fullscreen.inv()
+            attributes.rotationAnimation = previous.rotationAnimation
+            window.attributes = attributes
+            if (previous.statusBarVisible && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.insetsController?.show(WindowInsets.Type.statusBars())
+            }
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

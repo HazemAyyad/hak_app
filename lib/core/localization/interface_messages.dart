@@ -4,6 +4,22 @@ import 'locale_formats.dart';
 
 // Local additions can ship without invalidating previously signed language packs.
 const _localUi = <String, Map<String, String>>{
+  'session.elapsed': {
+    'ar': 'مدة الجلسة {duration}',
+    'en': 'Session duration {duration}',
+    'tr': 'Oturum süresi {duration}',
+  },
+  'session.leaveQuestion': {
+    'ar': 'هل أنت متأكد من مغادرة جلسة القراءة؟',
+    'en': 'Are you sure you want to leave this reading session?',
+    'tr': 'Okuma oturumundan ayrılmak istediğinizden emin misiniz?',
+  },
+  'session.keepReading': {
+    'ar': 'متابعة القراءة',
+    'en': 'Keep reading',
+    'tr': 'Okumaya devam et',
+  },
+  'session.leave': {'ar': 'مغادرة', 'en': 'Leave', 'tr': 'Ayrıl'},
   'prayer.mosqueDirections': {
     'ar': 'اتجاهات الوصول',
     'en': 'Directions',

@@ -68,6 +68,16 @@ import FirebaseCore
         } catch { result(FlutterError(code: "storage", message: "Unable to read storage space", details: nil)) }
       }
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HaqReadingScreen") {
+      let channel = FlutterMethodChannel(name: "com.haqfoundation.haq_app/reading_screen", binaryMessenger: registrar.messenger())
+      channel.setMethodCallHandler { call, result in
+        guard call.method == "setKeepScreenOn", let enabled = call.arguments as? Bool else {
+          result(FlutterMethodNotImplemented); return
+        }
+        UIApplication.shared.isIdleTimerDisabled = enabled
+        result(nil)
+      }
+    }
   }
 
   override func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

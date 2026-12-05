@@ -133,17 +133,22 @@ class ReligiousHostState extends State<ReligiousHost> {
     if (state == null || !_openPages.add(name)) return;
     state
         .push(
-          MaterialPageRoute<void>(
-            settings: RouteSettings(name: name),
-            builder: (_) => page,
-          ),
+          page is QuranReader
+              ? QuranReadingRoute(
+                  settings: RouteSettings(name: name),
+                  builder: (_) => page,
+                )
+              : MaterialPageRoute<void>(
+                  settings: RouteSettings(name: name),
+                  builder: (_) => page,
+                ),
         )
         .whenComplete(() => _openPages.remove(name));
   }
 
   void back() {
     if (navigator.currentState?.canPop() == true) {
-      navigator.currentState!.pop();
+      unawaited(navigator.currentState!.maybePop());
     } else {
       widget.onClose();
     }

@@ -26,15 +26,18 @@ class QuranMushafLine extends StatefulWidget {
     this.useUnicode = false,
     this.playing,
     this.bookmarks = const {},
+    this.favorites = const {},
     this.ink = const Color(0xFF17150F),
     this.ornamentColor,
+    this.paper = qCream,
   });
   final List<MushafWord> words;
   final String fontFamily;
   final String? selected;
   final String? playing;
-  final Set<String> bookmarks;
+  final Set<String> bookmarks, favorites;
   final Color ink;
+  final Color paper;
   final Color? ornamentColor;
   final double fontSize;
   final bool centered;
@@ -176,13 +179,15 @@ class _QuranMushafLineState extends State<QuranMushafLine> {
                         button: true,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: word.key == widget.playing
-                                ? qAccent(context).withValues(alpha: .18)
-                                : word.key == widget.selected
-                                ? const Color(0x20C7A45A)
-                                : widget.bookmarks.contains(word.key)
-                                ? qAccent(context).withValues(alpha: .1)
-                                : Colors.transparent,
+                            color: quranVerseStateColor(
+                              context,
+                              widget.paper,
+                              playing: word.key == widget.playing,
+                              selected: word.key == widget.selected,
+                              bookmarked: widget.bookmarks.contains(word.key),
+                              favorite: widget.favorites.contains(word.key),
+                              selectionLightTint: const Color(0xFFC7A45A),
+                            ),
                             borderRadius: BorderRadius.circular(3),
                           ),
                           child: _isAyahMarker(word)

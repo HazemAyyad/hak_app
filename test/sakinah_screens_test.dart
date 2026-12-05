@@ -326,6 +326,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(find.text('إنهاء الجلسة مبكرًا؟'), findsOneWidget);
+      expect(find.textContaining('مدة الجلسة 0:10'), findsOneWidget);
       await tester.tap(find.text('متابعة الجلسة'));
       await settle(tester);
       now += const Duration(seconds: 5);

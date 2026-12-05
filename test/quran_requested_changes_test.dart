@@ -108,21 +108,38 @@ void main() {
         QuranAudioCatalog.approvedChapterIds,
       );
       expect(
-        catalog.approvedRecitations.where((row) => row.verseAudio).length,
-        7,
+        catalog.approvedRecitations
+            .where((row) => row.verseAudio)
+            .map((row) => row.id),
+        QuranAudioCatalog.approvedVerseIds,
+      );
+      final recordings = {
+        for (final row in catalog.approvedRecitations) row.id: row,
+      };
+      expect(
+        recordings.values.where((row) => row.id.startsWith('ayah:')).length,
+        37,
       );
       expect(
-        catalog.approvedRecitations.any(
-          (row) => row.name.contains('العفاسي') || row.name.contains('مسعد'),
-        ),
-        isFalse,
+        recordings.values
+            .where((row) => row.id.startsWith('quranicaudio:'))
+            .length,
+        21,
+      );
+      expect(
+        recordings['ayah:dosari']!.track(repository, 17).url,
+        'https://audio.ayah.app/dosari/017-2.mp3',
+      );
+      expect(
+        recordings['quranicaudio:168']!.track(repository, 2).url,
+        'https://download.quranicaudio.com/qdc/siddiq_minshawi/kids_repeat/2.mp3',
       );
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString(
         'quran.audio.v1',
         jsonEncode({
           'chapter': 'mp3quran:123',
-          'verse': 'everyayah:alafasy',
+          'verse': 'everyayah:fares-abbad',
           'favorites': ['mp3quran:102'],
         }),
       );

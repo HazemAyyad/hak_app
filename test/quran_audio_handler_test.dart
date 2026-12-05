@@ -187,6 +187,41 @@ void main() {
       handler.load(tracks, tracks.map((t) => Uri.parse(t.url)).toList());
 
   test(
+    'segmented verses load clipped sources and keep separate verse identities',
+    () async {
+      final verses = [
+        for (var ayah = 1; ayah <= 2; ayah++)
+          QuranAudioTrack.fromJson({
+            ...recording('verse-$ayah').toJson(),
+            'ayah': ayah,
+            'url': 'https://example.test/001.mp3',
+            'clipStartMs': ayah * 1000,
+            'clipEndMs': (ayah + 1) * 1000,
+          }),
+      ];
+      await load(verses);
+      expect(player.sequence, everyElement(isA<ClippingAudioSource>()));
+      final first = player.sequence.first as ClippingAudioSource;
+      expect(first.start, const Duration(seconds: 1));
+      expect(first.end, const Duration(seconds: 2));
+      expect(first.child.uri, Uri.parse(verses.first.url));
+      final source = first.child as ProgressiveAudioSource;
+      expect(
+        source.options!.androidExtractorOptions!.mp3Flags,
+        AndroidExtractorOptions.flagMp3EnableIndexSeeking,
+      );
+      expect(
+        source.options!.darwinAssetOptions!.preferPreciseDurationAndTiming,
+        isTrue,
+      );
+      expect((first.tag as MediaItem).extras!['trackId'], 'verse-1');
+      await handler.skipToNext();
+      expect(player.currentIndex, 1);
+      expect(handler.mediaItem.value!.extras!['trackId'], 'verse-2');
+    },
+  );
+
+  test(
     'chapter taps show loading before catalog initialization and can be cancelled',
     () async {
       final media = PreparingMedia();

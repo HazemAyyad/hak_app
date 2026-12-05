@@ -8,6 +8,7 @@ import 'package:haq_app/features/quran/data/quran_audio.dart';
 import 'package:haq_app/features/quran/data/quran_audio_models.dart';
 import 'package:haq_app/features/quran/data/quran_downloads.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
+import 'package:haq_app/features/quran/presentation/quran_audio_pages.dart';
 import 'package:haq_app/features/quran/presentation/quran_reader_player.dart';
 import 'package:haq_app/features/quran/presentation/quran_audio_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,11 +46,13 @@ void main() {
       QuranVerse? selected;
       var surah = 1;
       var expanded = false;
+      final navigator = GlobalKey<NavigatorState>();
       late StateSetter update;
       await tester.pumpWidget(
         AppearanceScope(
           controller: appearance,
           child: MaterialApp(
+            navigatorKey: navigator,
             home: Scaffold(
               body: StatefulBuilder(
                 builder: (context, setState) {
@@ -103,8 +106,39 @@ void main() {
       expect(media.current!.surah, 2);
       expect(media.current!.ayah, isNull);
 
-      await tester.runAsync(() => media.playReadingFrom(repo.byKey['2:285']!));
+      await tester.runAsync(media.initialize);
+      navigator.currentState!.push<void>(
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            body: QuranReciterPicker(
+              media: media,
+              verse: true,
+              readingSurah: 2,
+              readingStart: repo.byKey['2:285'],
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+      });
       await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'الجهيني');
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('عبدالله الجهني'));
+        for (
+          var i = 0;
+          i < 100 && (media.loading || media.current?.ayah == null);
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(media.current!.recitation, 'everyayah:juhany');
+      expect(media.current!.clipStartMs, isNotNull);
       expect(media.playingTracks.map((track) => track.ayah), [285, 286]);
       expect(media.readingSession, isTrue);
       final readingSession = media.playbackSession;

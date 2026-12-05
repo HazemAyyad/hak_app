@@ -25,6 +25,7 @@ class QuranMushafReflow extends StatefulWidget {
     this.selected,
     this.playing,
     this.bookmarks = const {},
+    this.favorites = const {},
   });
 
   final MushafPageData data;
@@ -34,7 +35,7 @@ class QuranMushafReflow extends StatefulWidget {
   final Color paper, ink;
   final bool useUnicode;
   final String? selected, playing;
-  final Set<String> bookmarks;
+  final Set<String> bookmarks, favorites;
   final ValueChanged<QuranVerse> onSelect, onOptions;
 
   @override
@@ -80,9 +81,9 @@ class _QuranMushafReflowState extends State<QuranMushafReflow> {
             key: ValueKey('mushaf-reflow-surah-${verse.surah}'),
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: SizedBox(
-              height: 48,
+              height: 54,
               child: QuranSurahOrnament(
-                name: widget.repository.surah(verse.surah).name,
+                surah: verse.surah,
                 color: accent,
                 paper: widget.paper,
                 ink: widget.ink,
@@ -92,14 +93,17 @@ class _QuranMushafReflowState extends State<QuranMushafReflow> {
         );
         if (verse.surah != 1 && verse.surah != 9) {
           blocks.add(
-            Text(
-              'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'AmiriQuran',
-                fontSize: widget.fontSize,
-                color: accent,
-                height: 1.9,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'AmiriQuran',
+                  fontSize: widget.fontSize,
+                  color: accent,
+                  height: 1.9,
+                ),
               ),
             ),
           );
@@ -207,13 +211,14 @@ class _ReflowParagraphState extends State<_ReflowParagraph> {
   Widget _word(BuildContext context, MushafWord word, Set<String> firstWords) {
     final options = widget.options;
     final isMarker = marker.hasMatch(word.text.trim());
-    final background = word.key == options.playing
-        ? widget.accent.withValues(alpha: .18)
-        : word.key == options.selected
-        ? widget.accent.withValues(alpha: .12)
-        : options.bookmarks.contains(word.key)
-        ? widget.accent.withValues(alpha: .1)
-        : Colors.transparent;
+    final background = quranVerseStateColor(
+      context,
+      options.paper,
+      playing: word.key == options.playing,
+      selected: word.key == options.selected,
+      bookmarked: options.bookmarks.contains(word.key),
+      favorite: options.favorites.contains(word.key),
+    );
     final target = firstWords.add(word.key)
         ? targets.putIfAbsent(word.key, GlobalKey.new)
         : null;
@@ -229,7 +234,7 @@ class _ReflowParagraphState extends State<_ReflowParagraph> {
           label: word.text,
           button: true,
           child: ColoredBox(
-            color: background,
+            color: background ?? Colors.transparent,
             child: isMarker
                 ? Padding(
                     padding: EdgeInsets.symmetric(

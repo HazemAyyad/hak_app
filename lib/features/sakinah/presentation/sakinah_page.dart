@@ -14,6 +14,7 @@ import '../data/breathing_session.dart';
 import '../data/sakinah_record.dart';
 
 import '../../../core/localization/app_localization.dart';
+import '../../../core/presentation/reading_duration_badge.dart';
 import '../../../core/localization/ui_text.dart';
 
 part 'sakinah_session_page.dart';

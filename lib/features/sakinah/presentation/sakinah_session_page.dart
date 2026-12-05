@@ -153,15 +153,15 @@ class _SakinahSessionPageState extends State<_SakinahSessionPage>
     _ending = true;
     final wasPaused = session.status == BreathingStatus.paused;
     session.pause();
+    final elapsed = session.elapsed;
     final end = await showDialog<bool>(
       context: context,
       useRootNavigator: false,
       builder: (context) => AlertDialog(
         title: Text(context.sakinahLabel('إنهاء الجلسة مبكرًا؟')),
         content: Text(
-          context.sakinahLabel(
-            'يمكنك المتابعة من مكانك. الإنهاء المبكر يحفظ وقت التنفّس الفعلي فقط إذا اخترت الحفظ، ولا يعتبر جلسة مكتملة.',
-          ),
+          '${sessionDurationMessage(context, elapsed)}\n\n'
+          '${context.sakinahLabel('يمكنك المتابعة من مكانك. الإنهاء المبكر يحفظ وقت التنفّس الفعلي فقط إذا اخترت الحفظ، ولا يعتبر جلسة مكتملة.')}',
         ),
         actions: [
           TextButton(

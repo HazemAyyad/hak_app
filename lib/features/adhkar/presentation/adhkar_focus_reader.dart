@@ -87,8 +87,10 @@ extension _AdhkarFocusReader on _AdhkarReaderState {
               ),
               ValueListenableBuilder<bool>(
                 valueListenable: widget.host.visible,
-                builder: (_, visible, _) =>
-                    ReadingDurationBadge(active: visible),
+                builder: (_, visible, _) => ReadingDurationBadge(
+                  active: visible,
+                  stopwatch: _readingTime,
+                ),
               ),
             ],
           ),

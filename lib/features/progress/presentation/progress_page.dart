@@ -1,5 +1,6 @@
 import '../../../app_loading.dart';
 import 'dart:async';
+import '../../../core/presentation/keep_reading_screen_on.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

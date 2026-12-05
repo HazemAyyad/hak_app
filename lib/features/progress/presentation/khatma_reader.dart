@@ -734,7 +734,9 @@ class _KhatmaReaderState extends State<_KhatmaReader> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => KeepReadingScreenOn(child: _reader());
+
+  Widget _reader() => ListenableBuilder(
     listenable: widget.c,
     builder: (context, _) {
       if (!widget.c.available) return const SizedBox.shrink();

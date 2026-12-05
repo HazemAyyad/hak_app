@@ -89,6 +89,116 @@ void main() {
         isNot(chapter.track(repo, 1).storageKey),
       );
       expect(track().storageKey, isNot(track(version: 'v2').storageKey));
+      for (final id in ['everyayah:luhaydan', 'everyayah:juhany']) {
+        final reciter = catalog.approvedRecitations.singleWhere(
+          (r) => r.id == id,
+        );
+        var verseCount = 0;
+        for (final surah in repo.surahs) {
+          if (id == 'everyayah:juhany' && surah.id == 4) {
+            expect(reciter.surahClips.containsKey(4), isFalse);
+            for (var ayah = 1; ayah <= surah.ayahCount; ayah++) {
+              final track = reciter.track(repo, 4, ayah: ayah);
+              expect(track.isClipped, isFalse);
+              expect(
+                track.url,
+                'https://everyayah.com/data/Abdullaah_3awwaad_Al-Juhaynee_128kbps/004${ayah.toString().padLeft(3, '0')}.mp3',
+              );
+              verseCount++;
+            }
+            continue;
+          }
+          expect(reciter.surahClips[surah.id]!.length, surah.ayahCount);
+          verseCount += reciter.surahClips[surah.id]!.length;
+          final first = reciter.track(repo, surah.id, ayah: 1);
+          final last = reciter.track(repo, surah.id, ayah: surah.ayahCount);
+          expect(first.isClipped, isTrue);
+          expect(first.storageKey, last.storageKey);
+          expect(first.id, isNot(last.id));
+          expect(first.storageKey, first.downloadTrack.storageKey);
+          expect(
+            QuranAudioTrack.fromJson(first.toJson()).clipStartMs,
+            first.clipStartMs,
+          );
+        }
+        expect(verseCount, 6236);
+      }
+      expect(
+        catalog.recitations
+            .singleWhere((r) => r.id == 'everyayah:juhany')
+            .track(repo, 2, ayah: 1)
+            .url,
+        'https://cdn.mp3quran.net/audio/abdullah-juhani/r1/002.mp3',
+      );
+      final juhany = catalog.recitations.singleWhere(
+        (r) => r.id == 'everyayah:juhany',
+      );
+      expect(juhany.updated, 'juhany-mp3quran-aligned-2026-12-01');
+      final fatihah = juhany.track(repo, 1, ayah: 2);
+      expect(fatihah.clipStartMs, 6941);
+      expect(fatihah.clipEndMs, 11834);
+      final earlyBaqarah = juhany.track(repo, 2, ayah: 2);
+      expect(earlyBaqarah.clipStartMs, 11419);
+      expect(earlyBaqarah.clipEndMs, 17560);
+      final verse24 = juhany.track(repo, 2, ayah: 24);
+      final verse25 = juhany.track(repo, 2, ayah: 25);
+      expect(verse25.clipStartMs, 302510);
+      expect(verse24.clipEndMs, verse25.clipStartMs);
+      expect(verse25.clipEndMs, 330900);
+      final lateBaqarah = juhany.track(repo, 2, ayah: 285);
+      expect(lateBaqarah.clipStartMs, 5882964);
+      expect(lateBaqarah.clipEndMs, 5909500);
+      final lastBaqarah = juhany.track(repo, 2, ayah: 286);
+      expect(lastBaqarah.clipEndMs, 5959876);
+    },
+  );
+  test(
+    'segmented ayahs share one download, restart, verification and removal',
+    () async {
+      var calls = 0;
+      final dio = Dio()
+        ..httpClientAdapter = StubHttp((_) {
+          calls++;
+          return ResponseBody.fromBytes(
+            audio,
+            200,
+            headers: {
+              'content-length': ['${audio.length}'],
+            },
+          );
+        });
+      QuranAudioTrack verse(int ayah) => QuranAudioTrack.fromJson({
+        ...track(id: 'everyayah:luhaydan:1:$ayah').toJson(),
+        'recitation': 'everyayah:luhaydan',
+        'ayah': ayah,
+        'clipStartMs': (ayah - 1) * 1000,
+        'clipEndMs': ayah * 1000,
+      });
+      downloads = QuranDownloads(directory: directory, dio: dio);
+      await downloads.enqueueAll([verse(1), verse(2), verse(1)]);
+      await waitState(
+        downloads,
+        verse(1).downloadId,
+        QuranDownloadState.complete,
+      );
+      await downloads.flush();
+      expect(calls, 1);
+      expect(downloads.entries.length, 1);
+      expect(await downloads.localFile(verse(2), verify: true), isNotNull);
+      expect(await downloads.diskUsage(), audio.length);
+      final restored = QuranDownloads(directory: directory);
+      await restored.initialize();
+      expect(await restored.localFile(verse(2), verify: true), isNotNull);
+      final updated = QuranAudioTrack.fromJson({
+        ...verse(2).toJson(),
+        'version': 'new-source',
+      });
+      expect(await restored.localFile(updated), isNull);
+      await restored.remove(verse(2).downloadId);
+      expect(await restored.localFile(verse(1)), isNull);
+      expect(await restored.diskUsage(), 0);
+      restored.dispose();
+      await restored.flush();
     },
   );
   test(

@@ -62,6 +62,11 @@ class QuranDownloads extends ChangeNotifier {
   final String storageFolder;
   Directory? _directory;
   final entries = <String, QuranDownload>{};
+  QuranDownload? entryFor(QuranAudioTrack track) {
+    final entry = entries[track.downloadId];
+    return entry?.track.version == track.version ? entry : null;
+  }
+
   Future<void>? _initialization, _worker;
   Future<void> _writes = Future.value();
   CancelToken? _cancel;
@@ -153,6 +158,7 @@ class QuranDownloads extends ChangeNotifier {
   }
 
   Future<void> enqueue(QuranAudioTrack track) async {
+    track = track.downloadTrack;
     await initialize();
     await _waitForCancelledActive({track.id});
     final existing = entries[track.id];
@@ -174,7 +180,9 @@ class QuranDownloads extends ChangeNotifier {
 
   Future<void> enqueueAll(Iterable<QuranAudioTrack> tracks) async {
     await initialize();
-    final requested = tracks.toList();
+    final requested = {
+      for (final track in tracks) track.downloadId: track.downloadTrack,
+    }.values.toList();
     await _waitForCancelledActive(requested.map((track) => track.id).toSet());
     for (final track in requested) {
       final existing = entries[track.id];
@@ -383,7 +391,7 @@ class QuranDownloads extends ChangeNotifier {
 
   Future<File?> localFile(QuranAudioTrack track, {bool verify = false}) async {
     await initialize();
-    final entry = entries[track.id];
+    final entry = entries[track.downloadId];
     if (entry == null ||
         entry.track.version != track.version ||
         entry.state != QuranDownloadState.complete) {

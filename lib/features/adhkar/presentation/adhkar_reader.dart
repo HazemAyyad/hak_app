@@ -12,6 +12,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     with WidgetsBindingObserver, RouteAware {
   final volume = AdhkarVolumeControls();
   final _listScroll = ItemScrollController();
+  final _readingTime = Stopwatch();
   bool _allowPop = false,
       _completionShown = false,
       _resumed = true,
@@ -184,6 +185,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
                 context.adhkarLabel('مغادرة الأذكار؟'),
                 context.adhkarLabel('تقدّمك محفوظ، ويمكنك استكماله لاحقًا.'),
                 accept: context.adhkarLabel('مغادرة'),
+                detail: sessionDurationMessage(context, _readingTime.elapsed),
               ),
             ) ==
             true;

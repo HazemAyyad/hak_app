@@ -13,6 +13,7 @@ import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/main.dart';
 import 'package:haq_app/features/quran/data/quran_content.dart';
+import 'package:haq_app/features/quran/data/quran_font_appearance.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
 import 'package:haq_app/features/quran/data/quran_page_downloads.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
@@ -29,6 +30,11 @@ import 'package:haq_app/features/quran/presentation/quran_widgets.dart';
 
 class ReaderContent extends QuranContent {
   final pageRequests = <int>[];
+  @override
+  Future<void> pageFont(
+    int page, {
+    QuranPageFont appearance = QuranPageFont.original,
+  }) async {}
   @override
   Future<MushafPageData> page(
     int page,
@@ -130,6 +136,11 @@ void main() {
     await (FontLoader(
       'QuranTajweedPage2',
     )..addFont(rootBundle.load('assets/fonts/AmiriQuran.ttf'))).load();
+    for (final appearance in [QuranPageFont.dark, QuranPageFont.monochrome]) {
+      await (FontLoader(
+        MushafPageData.fontFor(2, appearance),
+      )..addFont(rootBundle.load('assets/fonts/AmiriQuran.ttf'))).load();
+    }
   });
   setUp(() async {
     SharedPreferences.setMockInitialValues({...completedSectionGuides});
@@ -197,89 +208,80 @@ void main() {
   }
 
   testWidgets(
-    'landscape toolbar switches both page layouts, retains the page and saves the preference',
+    'rotation enlarges the current sheet and tools overlay the reading surface',
     (tester) async {
+      const display = MethodChannel('com.haqfoundation.haq_app/mushaf_display');
+      final displayChanges = <bool>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(display, (call) async {
+        expect(call.method, 'setActive');
+        displayChanges.add(call.arguments as bool);
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(display, null));
       await open(tester, '2:2', QuranReadingMode.pages);
+      expect(displayChanges, [true]);
+      tester.view.padding = const FakeViewPadding(left: 8, right: 30);
+      addTearDown(tester.view.resetPadding);
+      await tester.pumpAndSettle();
+      final surface = find.byKey(const ValueKey('quran-reading-surface'));
       final toggle = find.byKey(
         const ValueKey('quran-landscape-layout-toggle'),
       );
-      expect(toggle, findsNothing);
-      tester.view.physicalSize = const Size(932, 430);
-      await tester.pumpAndSettle();
-      expect(toggle, findsOneWidget);
-      expect(find.text('صفحة كاملة'), findsOneWidget);
-      await capture(tester, 'landscape-actual-page');
-      expect(
-        tester.getCenter(toggle).dx,
-        lessThan(tester.getCenter(find.byIcon(Icons.settings_outlined)).dx),
+      final landscapeSheet = find.byKey(
+        const PageStorageKey('mushaf-landscape-2'),
       );
-      expect(
-        tester.getCenter(toggle).dx,
-        greaterThan(tester.getCenter(find.byIcon(Icons.fullscreen)).dx),
-      );
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(controller.landscapeLayout, QuranLandscapeLayout.reflow);
-      expect(find.text('بعرض الشاشة'), findsOneWidget);
-      expect(find.byKey(const ValueKey('mushaf-reflow-2')), findsOneWidget);
-      expect(controller.lastPage, 2);
-      await capture(tester, 'landscape-actual-reflow');
-      expect(
-        (controller.account.entities()['preferences']
-            as Map)['landscapeLayout'],
-        'reflow',
-      );
-
-      final pager = tester.widget<PageView>(
-        find.byKey(const ValueKey('quran-mushaf-pages')),
-      );
-      expect(pager.scrollDirection, Axis.horizontal);
-      await tester.drag(
-        find.byKey(const ValueKey('mushaf-reflow-2')),
-        const Offset(700, 0),
-      );
-      await tester.pumpAndSettle();
-      expect(controller.lastPage, 3);
-      await tester.drag(
-        find.byKey(const ValueKey('mushaf-reflow-3')),
-        const Offset(-700, 0),
-      );
-      await tester.pumpAndSettle();
-      expect(controller.lastPage, 2);
-      // Rotation restores the physical page without overwriting the saved
-      // landscape choice, including after leaving/reopening the reader.
-      tester.view.physicalSize = const Size(430, 932);
-      await tester.pumpAndSettle();
-      expect(toggle, findsNothing);
-      expect(
-        tester.widget<QuranMushaf>(find.byType(QuranMushaf)).reflow,
-        false,
-      );
-      tester.view.physicalSize = const Size(932, 430);
-      await tester.pumpAndSettle();
-      expect(tester.widget<QuranMushaf>(find.byType(QuranMushaf)).reflow, true);
-      // Reveal the toolbar if it timed out while dragging.
-      await tester.tap(
-        find.byKey(const ValueKey('quran-reading-surface')),
-        warnIfMissed: false,
+      final navigation = find.byKey(const ValueKey('quran-reader-navigation'));
+      expect(landscapeSheet, findsNothing);
+      expect(navigation, findsOneWidget);
+      final portraitSurface = tester.getRect(surface);
+      expect(portraitSurface.left, 430 - portraitSurface.right);
+      await tester.tapAt(
+        Offset(portraitSurface.left + 3, portraitSurface.center.dy),
       );
       await tester.pump();
-      if (toggle.evaluate().isEmpty) {
-        await tester.tap(
-          find.byKey(const ValueKey('quran-reading-surface')),
-          warnIfMissed: false,
-        );
-        await tester.pump();
-      }
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<QuranMushaf>(find.byType(QuranMushaf)).reflow,
-        false,
+      expect(navigation, findsNothing);
+      expect(tester.getRect(surface), portraitSurface);
+      await tester.tapAt(
+        Offset(portraitSurface.left + 3, portraitSurface.center.dy),
       );
+      await tester.pump();
+      expect(navigation, findsOneWidget);
+      expect(tester.getRect(surface), portraitSurface);
+
+      tester.view.physicalSize = const Size(932, 430);
+      await tester.pump();
+      expect(
+        find.byType(MushafCanvas, skipOffstage: false).evaluate().length,
+        1,
+      );
+      await tester.pumpAndSettle();
+      expect(toggle, findsNothing);
+      expect(landscapeSheet, findsOneWidget);
       expect(controller.lastPage, 2);
-      await tester.pumpWidget(const SizedBox());
+      expect(
+        tester.getRect(surface).overlaps(tester.getRect(navigation)),
+        true,
+      );
+      await capture(tester, 'landscape-expanded-sheet');
+      final scroller = tester.state<ScrollableState>(
+        find.descendant(of: landscapeSheet, matching: find.byType(Scrollable)),
+      );
+      await tester.drag(landscapeSheet, const Offset(0, -235));
+      await tester.pumpAndSettle();
+      expect(scroller.position.pixels, greaterThan(0));
+      expect(controller.lastPage, 2);
+
+      await tester.drag(landscapeSheet, const Offset(700, 0));
+      await tester.pumpAndSettle();
+      expect(controller.lastPage, 3);
+      tester.view.physicalSize = const Size(430, 932);
+      await tester.pumpAndSettle();
+      expect(landscapeSheet, findsNothing);
+      expect(controller.lastPage, 3);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      expect(displayChanges, [true, false]);
     },
   );
 
@@ -302,19 +304,40 @@ void main() {
   );
 
   testWidgets(
-    'system back leaves fullscreen then returns from the page reader',
+    'system and toolbar back confirm leaving the reading session after fullscreen',
     (tester) async {
+      const display = MethodChannel('com.haqfoundation.haq_app/reading_screen');
+      final wakeRequests = <bool>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(display, (call) async {
+        if (call.method == 'setKeepScreenOn') {
+          wakeRequests.add(call.arguments as bool);
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(display, null));
       await open(tester, '1:1', QuranReadingMode.pages);
+      expect(wakeRequests.last, isTrue);
       await tester.tap(find.byIcon(Icons.fullscreen));
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(QuranReader), findsOneWidget);
+      expect(wakeRequests.last, isTrue);
       expect(find.byIcon(Icons.fullscreen), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(find.textContaining('مدة الجلسة '), findsOneWidget);
+      await tester.tap(find.text('متابعة القراءة'));
+      await tester.pumpAndSettle();
+      expect(find.byType(QuranReader), findsOneWidget);
+      await tester.tap(find.byTooltip('رجوع'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'مغادرة'));
+      await tester.pumpAndSettle();
       expect(find.byType(QuranReader), findsNothing);
       expect(find.byType(QuranHomePage), findsOneWidget);
+      expect(wakeRequests.last, isFalse);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
     },
@@ -759,11 +782,30 @@ void main() {
       final wordTarget = find.byKey(
         ValueKey('mushaf-word-${word.key}-${word.position}'),
       );
+      final readingSurface = find.byKey(
+        const ValueKey('quran-reading-surface'),
+      );
+      final pageBounds = tester.getRect(readingSurface);
       await tester.tap(wordTarget);
       await tester.pumpAndSettle();
       expect(
         tester.widget<QuranMushaf>(find.byType(QuranMushaf)).selected,
         '2:2',
+      );
+      final options = find.byTooltip('خيارات الآية');
+      expect(options, findsOneWidget);
+      expect(find.text('التفسير'), findsOneWidget);
+      expect(tester.getRect(readingSurface), pageBounds);
+      expect(pageBounds.contains(tester.getCenter(options)), isTrue);
+      expect(
+        tester.getTopLeft(options).dy,
+        greaterThanOrEqualTo(
+          tester
+              .getBottomLeft(
+                find.byKey(const ValueKey('quran-reader-navigation')),
+              )
+              .dy,
+        ),
       );
       await tester.tap(find.byKey(const ValueKey('quran-bookmark-2:2')));
       await tester.pump();
@@ -778,6 +820,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('سورة البقرة • الآية 2'), findsOneWidget);
       expect(find.text('نسخ الآية'), findsOneWidget);
+      final favorite = find.byKey(const ValueKey('quran-option-favorite'));
+      final bookmark = find.byKey(const ValueKey('quran-option-bookmark'));
+      Icon actionIcon(Finder action) =>
+          tester.widget<ListTile>(action).leading! as Icon;
+      expect(actionIcon(favorite).icon, Icons.favorite_border);
+      final idleFavorite = actionIcon(favorite).color;
+      await tester.ensureVisible(favorite);
+      await tester.tap(favorite);
+      await tester.pumpAndSettle();
+      expect(actionIcon(favorite).icon, Icons.favorite);
+      expect(actionIcon(favorite).color, isNot(idleFavorite));
+      expect(actionIcon(bookmark).icon, Icons.bookmark);
+      await tester.ensureVisible(bookmark);
+      await tester.tap(bookmark);
+      await tester.pumpAndSettle();
+      expect(actionIcon(bookmark).icon, Icons.bookmark_outline);
+      expect(actionIcon(bookmark).color, isNot(actionIcon(favorite).color));
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       final pager = tester.widget<PageView>(
@@ -935,10 +994,51 @@ void main() {
     },
   );
 
-  for (final mode in QuranReadingMode.values) {
+  for (final darkStyle in AppDarkStyle.values) {
+    testWidgets('night ayah option icons remain legible ${darkStyle.name}', (
+      tester,
+    ) async {
+      await appearance.setMode(ThemeMode.dark, darkStyle: darkStyle);
+      controller.setPaper(darkStyle == AppDarkStyle.black ? 'dark' : 'navy');
+      await open(tester, '2:2', QuranReadingMode.ayah);
+      await tester.longPress(
+        find.byKey(const ValueKey('quran-verse-text-2:2')),
+      );
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      final sheetContext = tester.element(sheet);
+      final background = AppPalette.of(sheetContext).surface;
+      for (final tile in tester.widgetList<ListTile>(
+        find.descendant(of: sheet, matching: find.byType(ListTile)),
+      )) {
+        final icon = tile.leading! as Icon;
+        final color = icon.color!;
+        final a = color.computeLuminance(), b = background.computeLuminance();
+        expect(
+          (a + .05) / (b + .05),
+          greaterThanOrEqualTo(3),
+          reason: '${icon.icon} on ${darkStyle.name}',
+        );
+      }
+      await capture(tester, 'ayah-options-${darkStyle.name}');
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final (mode, darkStyle) in [
+    for (final mode in QuranReadingMode.values)
+      for (final style in <AppDarkStyle?>[null, ...AppDarkStyle.values])
+        (mode, style),
+  ]) {
     testWidgets(
-      'favorites and bookmarks highlight the full ayah in ${mode.name}',
+      'favorites and bookmarks highlight the full ayah in ${mode.name} ${darkStyle?.name ?? 'light'}',
       (tester) async {
+        if (darkStyle != null) {
+          await appearance.setMode(ThemeMode.dark, darkStyle: darkStyle);
+          controller.setPaper(
+            darkStyle == AppDarkStyle.black ? 'dark' : 'navy',
+          );
+        }
         controller.toggleFavorite('2:2');
         controller.toggleBookmark('2:2');
         await open(tester, '2:2', mode);
@@ -956,7 +1056,6 @@ void main() {
                 .color;
           }
           final mushaf = tester.widget<QuranMushaf>(find.byType(QuranMushaf));
-          expect(mushaf.bookmarks, contains('2:2'));
           // Inspect every word and the number, not just the first word.
           final data = (controller.content as ReaderContent);
           expect(data.pageRequests, contains(2));
@@ -966,7 +1065,14 @@ void main() {
           for (final line in lineWidgets.where(
             (line) => line.words.any((w) => w.key == '2:2'),
           )) {
-            expect(line.bookmarks, contains('2:2'));
+            expect(
+              line.bookmarks.contains('2:2'),
+              mushaf.bookmarks.contains('2:2'),
+            );
+            expect(
+              line.favorites.contains('2:2'),
+              mushaf.favorites.contains('2:2'),
+            );
           }
           final word = find.byKey(const ValueKey('mushaf-word-2:2-1'));
           return (tester
@@ -985,6 +1091,18 @@ void main() {
 
         final highlighted = background();
         expect(highlighted, isNotNull);
+        if (darkStyle != null) {
+          final paper = darkStyle == AppDarkStyle.black
+              ? Colors.black
+              : const Color(0xFF172833);
+          final effective = Color.alphaBlend(highlighted!, paper);
+          expect(
+            (effective.computeLuminance() + .05) /
+                (paper.computeLuminance() + .05),
+            greaterThanOrEqualTo(1.8),
+          );
+          await capture(tester, 'verse-saved-${mode.name}-${darkStyle.name}');
+        }
         controller.toggleBookmark('2:2');
         await tester.pumpAndSettle();
         expect(
@@ -993,6 +1111,12 @@ void main() {
           reason: 'favorite retains highlight after removing bookmark',
         );
         controller.toggleFavorite('2:2');
+        controller.toggleBookmark('2:2');
+        await tester.pumpAndSettle();
+        final bookmarkColor = background();
+        expect(bookmarkColor, isNotNull);
+        expect(bookmarkColor, isNot(highlighted));
+        controller.toggleBookmark('2:2');
         await tester.pumpAndSettle();
         if (mode == QuranReadingMode.pages) {
           expect(

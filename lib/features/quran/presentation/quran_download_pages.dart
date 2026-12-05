@@ -467,9 +467,13 @@ class _QuranDownloadPageState extends State<QuranDownloadPage> {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  context.quranLabel(
-                                    'حجم الملف يظهر من التنزيل الفعلي. تنزيل الأجزاء يستخدم ملفات آياتها فقط.',
-                                  ),
+                                  recitation.surahClips.isNotEmpty
+                                      ? context.tr(
+                                          'quran.segmentedDownloadInfo',
+                                        )
+                                      : context.quranLabel(
+                                          'حجم الملف يظهر من التنزيل الفعلي. تنزيل الأجزاء يستخدم ملفات آياتها فقط.',
+                                        ),
                                   style: qText(
                                     context,
                                     size: 10,
@@ -600,19 +604,19 @@ class _QuranDownloadPageState extends State<QuranDownloadPage> {
                         final completed = tracks
                             .where(
                               (track) =>
-                                  media.downloads.entries[track.id]?.state ==
+                                  media.downloads.entryFor(track)?.state ==
                                   QuranDownloadState.complete,
                             )
                             .length;
                         final pendingTracks = tracks
                             .where(
                               (track) =>
-                                  media.downloads.entries[track.id]?.state ==
+                                  media.downloads.entryFor(track)?.state ==
                                       QuranDownloadState.queued ||
-                                  media.downloads.entries[track.id]?.state ==
+                                  media.downloads.entryFor(track)?.state ==
                                       QuranDownloadState.downloading,
                             )
-                            .map((track) => track.id)
+                            .map((track) => track.downloadId)
                             .toList();
                         final running = pendingTracks.isNotEmpty;
                         Future<void> toggle() => running
@@ -791,7 +795,7 @@ class _QuranDownloadPageState extends State<QuranDownloadPage> {
     },
   );
   Widget _trackTile(BuildContext context, QuranAudioTrack track) {
-    final entry = media.downloads.entries[track.id];
+    final entry = media.downloads.entryFor(track);
     final complete = entry?.state == QuranDownloadState.complete;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -865,7 +869,7 @@ class _QuranDownloadPageState extends State<QuranDownloadPage> {
                   ? () => media.playTracks([track])
                   : entry?.state == QuranDownloadState.downloading ||
                         entry?.state == QuranDownloadState.queued
-                  ? () => media.downloads.pause(track.id)
+                  ? () => media.downloads.pause(track.downloadId)
                   : () => media.downloads.enqueue(track),
               icon: Icon(
                 complete
@@ -927,7 +931,10 @@ class _QuranDownloadPageState extends State<QuranDownloadPage> {
           context.tr(
             'quran.audioDownloadAllInfo',
             args: {
-              'count': quranNumber(context, tracks.length),
+              'count': quranNumber(
+                context,
+                tracks.map((t) => t.downloadId).toSet().length,
+              ),
               'name': recitation.localizedName(context),
             },
           ),

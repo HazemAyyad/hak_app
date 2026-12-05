@@ -54,7 +54,7 @@ class QuranHostState extends State<QuranHost> {
     final key = '/quran/read/${verse.key}';
     if (!_openPages.add(key)) return;
     await navigator.currentState?.push(
-      MaterialPageRoute<void>(
+      QuranReadingRoute(
         settings: RouteSettings(name: '/quran/read/${verse.key}'),
         builder: (_) => _frame(
           QuranReader(
@@ -168,6 +168,8 @@ class QuranHostState extends State<QuranHost> {
               : Colors.white,
           body: SafeArea(
             bottom: false,
+            left: child is! QuranReader,
+            right: child is! QuranReader,
             child: Column(
               children: [
                 Expanded(child: child),

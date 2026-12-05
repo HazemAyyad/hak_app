@@ -178,7 +178,7 @@ class _QuranPreparedSurfaceState extends State<QuranPreparedSurface> {
       ),
       if (image != null)
         IgnorePointer(
-          child: RawImage(image: image, fit: BoxFit.fill),
+          child: RawImage(image: image, fit: BoxFit.contain),
         ),
     ],
   );

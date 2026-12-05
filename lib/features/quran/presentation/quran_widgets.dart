@@ -85,6 +85,87 @@ Color quranReadingAccent(BuildContext context, Color paper) {
       : AppAccent(selected, Brightness.light).strong;
 }
 
+enum QuranVerseHighlight { bookmark, favorite, selected, playing }
+
+Color quranSavedVerseAccent(Color paper, {required bool favorite}) =>
+    paper.computeLuminance() < .2
+    ? (favorite ? const Color(0xFFF08F92) : const Color(0xFFE7BF70))
+    : (favorite ? const Color(0xFFB32636) : const Color(0xFF785512));
+
+Color? quranVerseStateColor(
+  BuildContext context,
+  Color paper, {
+  required bool playing,
+  required bool selected,
+  required bool bookmarked,
+  required bool favorite,
+  Color? selectionLightTint,
+}) {
+  final state = playing
+      ? QuranVerseHighlight.playing
+      : favorite
+      ? QuranVerseHighlight.favorite
+      : bookmarked
+      ? QuranVerseHighlight.bookmark
+      : selected
+      ? QuranVerseHighlight.selected
+      : null;
+  return state == null
+      ? null
+      : quranVerseHighlightColor(
+          context,
+          paper,
+          state,
+          lightTint: state == QuranVerseHighlight.selected
+              ? selectionLightTint
+              : null,
+        );
+}
+
+Color quranVerseHighlightColor(
+  BuildContext context,
+  Color paper,
+  QuranVerseHighlight state, {
+  Color? lightTint,
+}) {
+  final accent = switch (state) {
+    QuranVerseHighlight.favorite => quranSavedVerseAccent(
+      paper,
+      favorite: true,
+    ),
+    QuranVerseHighlight.bookmark => quranSavedVerseAccent(
+      paper,
+      favorite: false,
+    ),
+    _ => quranReadingAccent(context, paper),
+  };
+  if (paper.computeLuminance() >= .2) {
+    return (lightTint ?? accent).withValues(
+      alpha: switch (state) {
+        QuranVerseHighlight.playing => .18,
+        QuranVerseHighlight.selected => .12,
+        QuranVerseHighlight.bookmark || QuranVerseHighlight.favorite => .18,
+      },
+    );
+  }
+  final target = switch (state) {
+    QuranVerseHighlight.bookmark || QuranVerseHighlight.favorite => 1.8,
+    QuranVerseHighlight.selected => 2.25,
+    QuranVerseHighlight.playing => 2.7,
+  };
+  // Use the actual reading paper, including a manually selected night paper.
+  // A solid blended color avoids repeatedly weakening the tint in nested spans.
+  var background = paper;
+  for (var opacity = .18; opacity <= .66; opacity += .02) {
+    background = Color.alphaBlend(accent.withValues(alpha: opacity), paper);
+    final contrast =
+        (background.computeLuminance() + .05) /
+        (paper.computeLuminance() + .05);
+    if (contrast >= target) break;
+  }
+  return background;
+}
+
 TextStyle qText(
   BuildContext context, {
   double size = 14,
