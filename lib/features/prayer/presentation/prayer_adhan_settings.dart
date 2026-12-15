@@ -381,10 +381,20 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                                 ),
                               ],
                             ),
-                          ListTile(
-                            title: Text(
-                              context.tr('prayer.chooseAdhanForAll'),
+                          SwitchListTile(
+                            title: const Text('تنبيه صلاة الجمعة'),
+                            subtitle: const Text(
+                              'في موعد الظهر يوم الجمعة، بنفس المؤذن ونوع التنبيه',
                             ),
+                            value: config.fridayActive,
+                            onChanged: busy
+                                ? null
+                                : (value) => _save(
+                                    config.copyWith(fridayEnabled: value),
+                                  ),
+                          ),
+                          ListTile(
+                            title: Text(context.tr('prayer.chooseAdhanForAll')),
                             subtitle: Text(
                               '${voice.displayLabel(context)} • ${config.defaultAlert.mode.displayLabel(context)}',
                             ),
@@ -809,9 +819,15 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                         ],
                       ),
                     ),
-                    Text('الموقع وحساب المواقيت', style: Theme.of(context).textTheme.titleLarge),
+                    Text(
+                      'الموقع وحساب المواقيت',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                     const SizedBox(height: 12),
-                    KeyedSubtree(key: _locationForm, child: PrayerSettingsPage(controller: c, embedded: true)),
+                    KeyedSubtree(
+                      key: _locationForm,
+                      child: PrayerSettingsPage(controller: c, embedded: true),
+                    ),
                   ],
                 ),
               ),
@@ -825,8 +841,13 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
   void _openPrayerSettings() {
     final formContext = _locationForm.currentContext;
     if (formContext != null) {
-      unawaited(Scrollable.ensureVisible(formContext, alignment: 0,
-        duration: const Duration(milliseconds: 300)));
+      unawaited(
+        Scrollable.ensureVisible(
+          formContext,
+          alignment: 0,
+          duration: const Duration(milliseconds: 300),
+        ),
+      );
     }
   }
 }

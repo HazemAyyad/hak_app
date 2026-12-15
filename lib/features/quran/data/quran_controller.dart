@@ -50,6 +50,8 @@ class QuranController extends ChangeNotifier {
       accountFactory?.call(this) ?? QuranAccount(this);
   bool _accountReady = false;
   late final QuranMedia media = QuranMedia(
+    requireLocal: true,
+    progressScope: () => _accountReady ? account.stateKey : 'quran.state.v1',
     repository: () => repository!,
     preferences: () => preferences!,
     downloads: downloads,

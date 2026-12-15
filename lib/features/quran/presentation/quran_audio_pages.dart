@@ -23,6 +23,14 @@ class QuranAudioPage extends StatefulWidget {
 class _QuranAudioPageState extends State<QuranAudioPage> {
   late final QuranMedia media = widget.controller.audio;
   late Future<void> request;
+  final _spotlight = ScrollController();
+  @override
+  void dispose() {
+    _spotlight.dispose();
+    super.dispose();
+  }
+
+  String? _lastReader;
   String query = '';
   int? juz;
   bool onlyFavorites = false;
@@ -77,6 +85,12 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
         builder: (context, _) {
           final repo = widget.controller.repository!;
           final recitation = media.selection();
+          if (_lastReader != recitation.id) {
+            _lastReader = recitation.id;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _spotlight.hasClients) _spotlight.jumpTo(0);
+            });
+          }
           final chapters = repo.surahs
               .where(
                 (s) =>
@@ -97,7 +111,9 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
               entry.id: entry,
           };
           final spotlight = [
-            for (final id in QuranAudioCatalog.approvedChapterIds) ?byId[id],
+            recitation,
+            for (final id in QuranAudioCatalog.approvedChapterIds)
+              if (id != recitation.id) ?byId[id],
           ];
           return CustomScrollView(
             slivers: [
@@ -113,6 +129,18 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
                 sliver: SliverToBoxAdapter(
                   child: Column(
                     children: [
+                      if (media.current == null && !media.loading)
+                        if (media.savedPlayback case final saved?)
+                          ListTile(
+                            leading: const Icon(Icons.play_circle_outline),
+                            title: Text(
+                              'متابعة الاستماع • ${saved.track.title}',
+                            ),
+                            subtitle: Text(
+                              '${saved.track.reciter} • ${saved.position.inMinutes}:${(saved.position.inSeconds % 60).toString().padLeft(2, "0")}',
+                            ),
+                            onTap: media.resumeSaved,
+                          ),
                       QuranPlayerPanel(
                         media: media,
                         repository: repo,
@@ -160,68 +188,70 @@ class _QuranAudioPageState extends State<QuranAudioPage> {
                         action: context.quranLabel('عرض الكل'),
                         onAction: _readers,
                       ),
-                      SingleChildScrollView(
-                        key: const ValueKey('quran-reciter-spotlight'),
-                        scrollDirection: Axis.horizontal,
-                        child: IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 8,
-                            children: spotlight.map((entry) {
-                              return SizedBox(
-                                width: 105,
-                                child: QCard(
-                                  color: entry.id == recitation.id
-                                      ? AppPalette.of(context).paleTeal
-                                      : null,
-                                  padding: const EdgeInsets.all(8),
-                                  onTap: () => media.switchReciter(entry),
-                                  child: Column(
-                                    children: [
-                                      Stack(
-                                        clipBehavior: Clip.none,
-                                        children: [
-                                          ReciterAvatar(recitation: entry),
-                                          if (entry.id == recitation.id)
-                                            Positioned(
-                                              top: -4,
-                                              right: -8,
-                                              child: Icon(
-                                                Icons.check_circle,
-                                                color: qAccent(context),
-                                                size: 16,
-                                              ),
+                      SizedBox(
+                        height:
+                            84 + MediaQuery.textScalerOf(context).scale(11) * 5,
+                        child: ListView.separated(
+                          key: const ValueKey('quran-reciter-spotlight'),
+                          controller: _spotlight,
+                          scrollDirection: Axis.horizontal,
+                          itemCount: spotlight.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (context, index) {
+                            final entry = spotlight[index];
+                            return SizedBox(
+                              width: 105,
+                              child: QCard(
+                                color: entry.id == recitation.id
+                                    ? AppPalette.of(context).paleTeal
+                                    : null,
+                                padding: const EdgeInsets.all(8),
+                                onTap: () => media.switchReciter(entry),
+                                child: Column(
+                                  children: [
+                                    Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        ReciterAvatar(recitation: entry),
+                                        if (entry.id == recitation.id)
+                                          Positioned(
+                                            top: -4,
+                                            right: -8,
+                                            child: Icon(
+                                              Icons.check_circle,
+                                              color: qAccent(context),
+                                              size: 16,
                                             ),
-                                        ],
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      entry.localizedName(context),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: qText(
+                                        context,
+                                        size: 11,
+                                        weight: FontWeight.w800,
                                       ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        entry.localizedName(context),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: qText(
-                                          context,
-                                          size: 11,
-                                          weight: FontWeight.w800,
-                                        ),
+                                    ),
+                                    Text(
+                                      entry.localizedStyle(context),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: qText(
+                                        context,
+                                        size: 9,
+                                        color: qAccent(context),
                                       ),
-                                      Text(
-                                        entry.localizedStyle(context),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: qText(
-                                          context,
-                                          size: 9,
-                                          color: qAccent(context),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                              );
-                            }).toList(),
-                          ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -550,6 +580,8 @@ class _QuranReciterPickerState extends State<QuranReciterPicker> {
                 filter == 3 && widget.media.favorites.contains(r.id));
       }).toList();
       final selected = widget.media.selection(verse: verseMode).id;
+      final chosen = recitations.indexWhere((entry) => entry.id == selected);
+      if (chosen > 0) recitations.insert(0, recitations.removeAt(chosen));
       return CustomScrollView(
         slivers: [
           SliverToBoxAdapter(

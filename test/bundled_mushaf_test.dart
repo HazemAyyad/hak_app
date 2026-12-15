@@ -85,7 +85,7 @@ void main() {
       final content = QuranContent(
         mushaf: BundledMushaf(assets: _DiskMushaf()),
       );
-      for (final number in [1, 2, 3, 22, 128, 187, 568, 602]) {
+      for (final number in [1, 2, 3, 22, 128, 187, 208, 367, 568, 602]) {
         late MushafPageData page;
         await tester.runAsync(() async {
           page = await content.page(number, repo);
@@ -152,6 +152,12 @@ void main() {
             );
             expect(
               find.byKey(const ValueKey('mushaf-surah-heading-2')),
+              findsOneWidget,
+            );
+          }
+          if (number == 208 || number == 367) {
+            expect(
+              find.text(number == 208 ? 'سورة يونس' : 'سورة الشعراء'),
               findsOneWidget,
             );
           }

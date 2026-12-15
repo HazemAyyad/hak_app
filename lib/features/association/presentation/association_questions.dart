@@ -201,7 +201,16 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
                   icon: const Icon(Icons.attach_file),
                   label: const AssociationText('عرض المرفق المحفوظ'),
                 ),
-              if (_busy.contains(key)) const LinearProgressIndicator(),
+              if (_busy.contains(key))
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(8),
+                    child: SizedBox.square(
+                      dimension: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
               if (enabled && widget.upload != null)
                 OutlinedButton.icon(
                   onPressed: () => _file(key),
@@ -225,7 +234,16 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
               Text(label),
               if (value is Map)
                 Text('${value['latitude']}، ${value['longitude']}'),
-              if (_busy.contains(key)) const LinearProgressIndicator(),
+              if (_busy.contains(key))
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(8),
+                    child: SizedBox.square(
+                      dimension: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
               if (enabled)
                 OutlinedButton.icon(
                   onPressed: () => _location(key),

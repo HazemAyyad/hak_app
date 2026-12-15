@@ -368,7 +368,9 @@ private final class HaqReminderCenter {
         }
       }
     }
-    c.categoryIdentifier = "haq-reminder"
+    if job["interval"] == nil || (plan["showSmartSnooze"] as? Bool ?? true) {
+      c.categoryIdentifier = "haq-reminder"
+    }
     c.userInfo = ["scope": plan["scope"] as? String ?? "guest", "route": job["route"] as? String ?? "adhkar"]
     return c
   }

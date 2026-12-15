@@ -58,12 +58,13 @@ class AppSettings extends ChangeNotifier {
     'speech',
     'ordered',
     'effects',
+    'showSmartSnooze',
     'correctHijri',
     'startup',
   };
   static const frequencies = [1, 3, 5, 10, 15, 30, 60, 120, 180, 300];
-  static const snoozes = [10, 15, 20, 30, 45, 60];
-  static const hides = [0, -1, 5, 10, 20, 30];
+  static const snoozes = [1, 5, 10, 15, 20, 30, 45, 60];
+  static const hides = [0, -1, 5, 10, 15, 20, 30, 45, 60, 90, 120];
   static const colors = [0xFF2A8C82, 0xFF102A43, 0xFFC7A45A, 0xFFFFFCF7];
   bool flag(String key) => _data[key] is bool
       ? _data[key] as bool
@@ -71,6 +72,7 @@ class AppSettings extends ChangeNotifier {
           'sound',
           'ordered',
           'effects',
+          'showSmartSnooze',
           'correctHijri',
           'startup',
         }.contains(key);
@@ -135,7 +137,7 @@ class AppSettings extends ChangeNotifier {
         ? value is int && value >= 0 && value < 1440
         : switch (key) {
             'frequency' => frequencies.contains(value),
-            'snooze' => snoozes.contains(value),
+            'snooze' => value is int && value >= 1 && value <= 60,
             'hide' => hides.contains(value),
             'fontSize' => [12, 15, 20, 25, 30, 35, 40, 45, 50].contains(value),
             'background' || 'border' || 'textColor' => colors.contains(value),

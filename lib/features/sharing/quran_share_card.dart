@@ -28,29 +28,13 @@ class _QuranShareCardRenderer {
       paper: paper,
     ).paint(canvas, banner.size);
     canvas.restore();
-    final title = TextPainter(
-      text: TextSpan(
-        text: content.heading,
-        style: TextStyle(
-          fontFamily: 'AmiriQuran',
-          fontSize: 54,
-          height: 1.9,
-          color: ink,
-        ),
-      ),
-      textDirection: TextDirection.rtl,
-      textAlign: TextAlign.center,
-    )..layout(maxWidth: banner.width * .43);
-    title.paint(
+    QuranSurahOrnament.paintHeading(
       canvas,
-      Offset(
-        (size.width - title.width) / 2,
-        // Keep Amiri's visible letters centered within the cartouche; a larger
-        // correction lifts the heading toward the top border.
-        banner.center.dy - title.height / 2 - title.preferredLineHeight * .125,
-      ),
+      banner,
+      surah: content.surahNumber,
+      fallback: content.heading,
+      ink: ink,
     );
-    title.dispose();
 
     const top = 214.0;
     final bottom = size.height - 205;

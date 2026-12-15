@@ -74,6 +74,7 @@ class ReminderController extends ChangeNotifier {
   late AdhkarRepository catalog;
   List<String>? _publishedSmartIds;
   int? _floatingSnoozeMinutes;
+  int get defaultSnoozeMinutes => _floatingSnoozeMinutes ?? 10;
   bool _controlsDailyGroups = false;
   final MethodChannel channel;
   final void Function(String)? onOpen;
@@ -267,23 +268,14 @@ class ReminderController extends ChangeNotifier {
             'publishedDailyRecordings': dailyRecordings,
           'snooze': config.number('snooze', 10),
           'floatingSnoozeMinutes':
-              _floatingSnoozeMinutes ?? config.number('snooze', 10),
+              config.number('snooze', _floatingSnoozeMinutes ?? 10),
           'startup': config.flag('startup'),
           'type': config.text('type', 'center'),
           'smartItems': selected,
           if (usesPublishedSmartContent) 'publishedSmartOrder': true,
           'ordered': usesPublishedSmartContent || config.flag('ordered'),
           'speech': config.flag('speech'),
-          'transparent': config.flag('transparent'),
-          'position': config.text('position', 'top'),
-          'font': config.text('font', 'Cairo'),
-          'fontSize': config.number('fontSize', 20),
-          'hide': config.number('hide', -1),
-          'background': config.number('background', 0xFF2A8C82),
-          'border': config.number('border', 0xFFC7A45A),
-          'textColor': config.number('textColor', 0xFFFFFCF7),
-          'effects': config.flag('effects'),
-          'animation': config.text('animation', 'zoom'),
+          ..._floatingAppearance(config),
         };
         final fingerprint = jsonEncode(payload);
         payload['signature'] = sha256
@@ -340,6 +332,38 @@ class ReminderController extends ChangeNotifier {
     });
     _jobs = job;
     return job;
+  }
+
+  Map<String, Object> _floatingAppearance(AppSettings config) => {
+    'transparent': config.flag('transparent'),
+    'position': config.text('position', 'top'),
+    'font': config.text('font', 'Cairo'),
+    'fontSize': config.number('fontSize', 20),
+    'hide': config.number('hide', -1),
+    'background': config.number('background', 0xFF2A8C82),
+    'border': config.number('border', 0xFFC7A45A),
+    'textColor': config.number('textColor', 0xFFFFFCF7),
+    'effects': config.flag('effects'),
+    'showSmartSnooze': config.flag('showSmartSnooze'),
+    'animation': config.text('animation', 'zoom'),
+  };
+
+  Future<bool> previewFloating(String text) async {
+    if (_disposed || device.platform != 'android') return false;
+    try {
+      await channel.invokeMethod<void>('previewFloating', {
+        ..._floatingAppearance(settings),
+        'ui': messages.nativePayload,
+        'floatingSnoozeMinutes':
+            settings.number('snooze', _floatingSnoozeMinutes ?? 10),
+        'text': text,
+      });
+      return true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
   }
 
   Future<void> action(String name) async {

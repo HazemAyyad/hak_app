@@ -268,7 +268,13 @@ class _AssociationScanPageState extends State<AssociationScanPage> {
             label: const AssociationText('التحقق من الدعوة'),
           ),
         ],
-        if (_busy || _preparing != null) const LinearProgressIndicator(),
+        if (_busy || _preparing != null)
+          const Center(
+            child: SizedBox.square(
+              dimension: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
         if (_preparing != null) Text(_preparing!),
         if (_error != null)
           Text(

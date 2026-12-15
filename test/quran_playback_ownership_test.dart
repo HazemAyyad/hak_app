@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haq_app/features/quran/data/quran_audio.dart';
 import 'package:haq_app/core/localization/interface_messages.dart';
@@ -108,6 +109,75 @@ void main() {
     religious = media('religious');
     await Future.wait([quran.initialize(), religious.initialize()]);
   });
+  test(
+    'offline playback asks only for the chosen chapter and never streams after refusal',
+    () async {
+      final offline = QuranMedia(
+        repository: quran.repository,
+        preferences: quran.preferences,
+        requireLocal: true,
+        handlerFactory: () async => handler,
+        downloads: QuranDownloads(
+          directory: Directory('${directory.path}/offline'),
+        ),
+      )..catalog = quran.catalog;
+      List<QuranAudioTrack>? requested;
+      offline.requestDownload = (tracks, current) async {
+        requested = tracks;
+        return false;
+      };
+      await offline.playChapter(10);
+      expect(requested!.single.surah, 10);
+      expect(player.played, isEmpty);
+      expect(offline.loading, isFalse);
+      offline.dispose();
+      await offline.downloads.flush();
+    },
+  );
+  test(
+    'local listening resumes after stop and remains isolated per profile',
+    () async {
+      var scope = 'guest';
+      QuranMedia open() => QuranMedia(
+        repository: quran.repository,
+        preferences: quran.preferences,
+        requireLocal: true,
+        progressScope: () => scope,
+        handlerFactory: () async => handler,
+        downloads: QuranDownloads(
+          directory: Directory('${directory.path}/resume'),
+        ),
+      )..catalog = quran.catalog;
+      final first = open();
+      await first.initialize();
+      final track = first.selection().track(first.repository(), 10);
+      final bytes = List.filled(200, 42);
+      final folder = await first.downloads.directory();
+      await File('${folder.path}/${track.storageKey}.mp3').writeAsBytes(bytes);
+      first.downloads.entries[track.id] = QuranDownload(
+        track,
+        state: QuranDownloadState.complete,
+        received: bytes.length,
+        total: bytes.length,
+        digest: sha256.convert(bytes).toString(),
+      );
+      await first.playChapter(10);
+      expect(player.played.single, track.id);
+      await first.seek(const Duration(seconds: 17));
+      await first.stop();
+      first.dispose();
+      await first.downloads.flush();
+      final reopened = open();
+      await reopened.initialize();
+      expect(reopened.savedPlayback!.track.id, track.id);
+      expect(reopened.savedPlayback!.position.inSeconds, 17);
+      scope = 'another';
+      expect(reopened.savedPlayback, isNull);
+      reopened.dispose();
+      await reopened.downloads.flush();
+    },
+  );
+
   tearDown(() async {
     quran.dispose();
     religious.dispose();

@@ -206,13 +206,13 @@ void main() {
   );
 
   testWidgets(
-    'ten sheets on each side stay prepared and only the newcomer loads',
+    'three sheets on each side stay prepared and only the newcomer loads',
     (tester) async {
       await showPager(tester, initialPage: 100);
       expect(content.loadedPages, {
-        for (var page = 90; page <= 110; page++) page,
+        for (var page = 97; page <= 103; page++) page,
       });
-      for (var page = 90; page <= 110; page++) {
+      for (var page = 97; page <= 103; page++) {
         expect(
           find.byKey(ValueKey('mushaf-viewport-$page'), skipOffstage: false),
           findsOneWidget,
@@ -222,16 +222,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         content.loadedPages.difference({
-          for (var page = 90; page <= 110; page++) page,
+          for (var page = 97; page <= 103; page++) page,
         }),
-        {111},
+        {104},
       );
       expect(
-        find.byKey(const ValueKey('mushaf-viewport-90'), skipOffstage: false),
+        find.byKey(const ValueKey('mushaf-viewport-97'), skipOffstage: false),
         findsNothing,
       );
       expect(
-        find.byKey(const ValueKey('mushaf-viewport-111'), skipOffstage: false),
+        find.byKey(const ValueKey('mushaf-viewport-104'), skipOffstage: false),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

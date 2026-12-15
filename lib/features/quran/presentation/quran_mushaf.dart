@@ -78,7 +78,7 @@ class _QuranMushafState extends State<QuranMushaf> {
   late int current;
   final views = <(int, bool, QuranPageFont), Future<MushafPageData>>{};
   final canvases = <int, MushafCanvas>{};
-  int get preparedRadius => widget.landscape ? 1 : 10;
+  int get preparedRadius => widget.landscape || widget.reflow ? 1 : 3;
   final preparedSheets = ValueNotifier<Set<int>>({});
   ValueNotifier<bool>? scrolling;
   bool warming = false;
@@ -299,7 +299,7 @@ class _QuranMushafState extends State<QuranMushaf> {
     queue: rasterQueue,
     page: canvas.data.page,
     enabled:
-        (canvas.data.page - current).abs() <= 3 &&
+        (canvas.data.page - current).abs() <= 2 &&
         !zoomedSheets.contains(canvas.data.page),
     child: canvas,
   );
@@ -590,6 +590,7 @@ class MushafCanvas extends StatelessWidget {
     final lines = <int, List<MushafWord>>{};
     final headings = <int, QuranSurah>{};
     final basmala = <int>{};
+    final sharedHeading = <int, QuranSurah>{};
     final firstChapter = repository.surah(
       repository.byKey[data.words.first.key]!.surah,
     );
@@ -602,7 +603,11 @@ class MushafCanvas extends StatelessWidget {
         final headerLine = chapter.id == 1 || chapter.id == 9
             ? word.line - 1
             : word.line - 2;
-        if (headerLine > 0) headings[headerLine] = chapter;
+        if (headerLine > 0 && !lines.containsKey(headerLine)) {
+          headings[headerLine] = chapter;
+        } else {
+          sharedHeading[word.line - 1] = chapter;
+        }
         if (chapter.id != 1 && chapter.id != 9) basmala.add(word.line - 1);
       }
     }
@@ -626,7 +631,12 @@ class MushafCanvas extends StatelessWidget {
               height: (size.height / 16).clamp(27.0, 54.0),
               child: _heading(headings[line]!, textInk, accent),
             )
-          else if (basmala.contains(line))
+          else if (basmala.contains(line)) ...[
+            if (sharedHeading[line] case final chapter?)
+              SizedBox(
+                height: (size.height / 18).clamp(24.0, 48.0),
+                child: _heading(chapter, textInk, accent),
+              ),
             SizedBox(
               height: (size.height / 13).clamp(32.0, 70.0),
               child: Center(
@@ -648,8 +658,8 @@ class MushafCanvas extends StatelessWidget {
                   ),
                 ),
               ),
-            )
-          else
+            ),
+          ] else
             Expanded(
               child: _line(
                 lines[line] ?? [],

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../account/data/app_session.dart';
 import '../../admin/data/association_store.dart';
-import '../../admin/presentation/admin_workspace_page.dart' show workspaceError;
+import '../../admin/presentation/admin_workspace_page.dart'
+    show workspaceError, workspaceConfirm;
+import 'package:url_launcher/url_launcher.dart';
 import '../data/association_portal_repository.dart';
 import 'association_guard.dart';
 
@@ -117,7 +119,16 @@ class _AssociationInvitationsPageState
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
           if (_error != null) Text(_error!),
           if (_data?['_cached_at'] != null)
             const AssociationText('آخر بيانات محفوظة من الدعوات.'),
@@ -232,6 +243,17 @@ class _AssociationInvitationDetailState
   }
 
   Future<void> _action(String action) async {
+    if (action == 'will_attend' || action == 'declined') {
+      final yes = await workspaceConfirm(
+        context,
+        associationText(
+          context,
+          action == 'will_attend' ? 'تأكيد الحضور' : 'تأكيد الاعتذار',
+        ),
+        associationText(context, 'الرد نهائي ولا يمكنك تغييره بعد التأكيد.'),
+      );
+      if (!mounted || !yes) return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -294,7 +316,31 @@ class _AssociationInvitationDetailState
           Text(
             '${_data!['event']?['date'] ?? ''} · ${_data!['event']?['time'] ?? ''}',
           ),
-          Text('${_data!['event']?['location'] ?? ''}'),
+          if (('${_data!['event']?['location'] ?? ''}').trim().isNotEmpty)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.map_outlined),
+              label: Text(
+                '${_data!['event']['location']} · ${associationText(context, 'فتح الخريطة')}',
+              ),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final message = associationText(context, 'تعذر فتح الخريطة');
+                try {
+                  if (await launchUrl(
+                    Uri.https('www.google.com', '/maps/search/', {
+                      'api': '1',
+                      'query': '${_data!['event']['location']}',
+                    }),
+                    mode: LaunchMode.externalApplication,
+                  )) {
+                    return;
+                  }
+                } catch (_) {}
+                if (mounted) {
+                  messenger.showSnackBar(SnackBar(content: Text(message)));
+                }
+              },
+            ),
           const SizedBox(height: 20),
           Text('${_data!['message']}'),
           const SizedBox(height: 16),
@@ -321,7 +367,8 @@ class _AssociationInvitationDetailState
                     : 'تأكيد استلام الدعوة',
               ),
             ),
-          if (_data!['can_respond'] == true)
+          if (_data!['can_respond'] == true &&
+              _data!['state']?['response'] == null)
             Wrap(
               spacing: 8,
               children: [
@@ -377,7 +424,16 @@ class _AssociationInvitationDetailState
               child: const AssociationText('حفظ التقييم'),
             ),
           ],
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
         ],
       ],
     ),

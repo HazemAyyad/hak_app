@@ -443,6 +443,8 @@ void main() {
       expect(controller.lastPage, 2);
       await tester.tap(find.byTooltip('رجوع'));
       await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching:find.byType(FilledButton)));
+      await tester.pumpAndSettle();
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

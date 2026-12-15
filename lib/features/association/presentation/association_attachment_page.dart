@@ -140,8 +140,9 @@ class _AssociationAttachmentPageState extends State<AssociationAttachmentPage> {
 
   Future<void> _cleanup() async {
     try {
-      if (_downloadFile != null && await _downloadFile!.exists())
+      if (_downloadFile != null && await _downloadFile!.exists()) {
         await _downloadFile!.delete();
+      }
     } catch (_) {
       /* A pending download is cleaned when its stream finishes. */
     }

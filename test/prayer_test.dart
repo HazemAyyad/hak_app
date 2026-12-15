@@ -68,6 +68,29 @@ void main() {
       expect(reopened.notifications, isFalse);
     },
   );
+  test('Friday has its own saved preference and uses local noon', () async {
+    now = DateTime.utc(2026, 12, 11, 5);
+    final base = PrayerConfig(
+      location: hebron(),
+      notifications: true,
+      beforeMinutes: 0,
+      enabledPrayers: const ['dhuhr'],
+    );
+    await c.save(
+      PrayerConfig.fromJson(base.copyWith(fridayEnabled: false).toJson()),
+    );
+    expect(c.reminderJobs(days: 1), isEmpty);
+    expect(c.reminderJobs(days: 2), isNotEmpty);
+    await c.save(base.copyWith(fridayEnabled: true, enabledPrayers: const []));
+    expect(c.reminderJobs(days: 1).single.id, contains(':dhuhr:'));
+    expect(
+      PrayerConfig.fromJson(
+        base.toJson()..remove('fridayEnabled'),
+      ).fridayActive,
+      isTrue,
+    );
+  });
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();

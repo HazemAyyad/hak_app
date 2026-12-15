@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_localization.dart';
 
 const associationEnglish = <String, String>{
+  "فتح الخريطة": "Open map",
+  "تعذر فتح الخريطة": "Unable to open map",
+  "تأكيد الاعتذار": "Decline invitation",
+  "الرد نهائي ولا يمكنك تغييره بعد التأكيد.": "Your response is final and cannot be changed.",
+  "أفراد الأسرة": "Family members",
   'كل المستخدمين': 'All users',
   'مفعّل': 'Active',
   'غير مفعّل': 'Inactive',

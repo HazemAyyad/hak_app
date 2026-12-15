@@ -6,7 +6,7 @@ import '../../account/data/app_session.dart';
 import '../data/association_repository.dart';
 import '../data/association_store.dart';
 import 'admin_workspace_home.dart';
-import 'admin_workspace_page.dart' show workspaceError;
+import 'admin_workspace_page.dart' show workspaceError, workspaceConfirm;
 import 'association_records_page.dart';
 import 'association_scan_page.dart';
 import 'association_system_page.dart';
@@ -255,7 +255,7 @@ class _AssociationWorkspaceState extends State<AssociationWorkspace>
           );
         }
       }
-      if (_manifest != null)
+      if (_manifest != null) {
         links.add(
           AdminWorkspaceLink(
             id: 'association:sync',
@@ -269,10 +269,26 @@ class _AssociationWorkspaceState extends State<AssociationWorkspace>
             onTap: () => _push(AssociationQueuePage(repository: repo)),
           ),
         );
+      }
     }
     return AdminWorkspaceHome(
       links: links,
       associationAccess: canEnter,
+      onSignOut: () async {
+        final navigator = Navigator.of(context);
+        if (!await workspaceConfirm(
+              context,
+              associationText(context, 'تسجيل الخروج'),
+              associationText(context, 'هل تريد تسجيل الخروج؟'),
+            ) ||
+            !mounted) {
+          return;
+        }
+        await widget.session.logout();
+        if (navigator.mounted && widget.session.profile == null) {
+          navigator.popUntil((r) => r.isFirst);
+        }
+      },
       summary: {
         'بانتظار إجراء': _summary?['pending_requests'],
         if (links.any(

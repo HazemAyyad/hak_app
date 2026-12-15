@@ -113,7 +113,16 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (_loading) const LinearProgressIndicator(),
+                if (_loading)
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(8),
+                      child: SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  ),
                 if (_error != null) Text(_error!),
                 if (_data?['_cached_at'] != null)
                   const AssociationText(
@@ -454,7 +463,16 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
                         onPressed: _busy ? null : () => _submit(true),
                         child: const AssociationText('تحقق من الإرسال السابق'),
                       ),
-                    if (_busy) const LinearProgressIndicator(),
+                    if (_busy)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(8),
+                          child: SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      ),
                   ],
                 ],
               ),

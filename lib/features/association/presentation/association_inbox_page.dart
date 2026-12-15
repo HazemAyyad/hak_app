@@ -128,7 +128,16 @@ class _AssociationInboxPageState extends State<AssociationInboxPage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (_loading) const LinearProgressIndicator(),
+            if (_loading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(8),
+                  child: SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              ),
             if (_error != null) Text(_error!),
             if (_data?['_cached_at'] != null)
               const AssociationText(

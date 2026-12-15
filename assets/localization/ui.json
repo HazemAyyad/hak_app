@@ -16893,5 +16893,15 @@
     "ar": "العدّ بأزرار الصوت في الأذكار",
     "en": "Count dhikr with volume buttons",
     "tr": "Ses tuşlarıyla zikir sayımı"
+  },
+  "settings.floatingPreview": {
+    "ar": "معاينة التنبيه العائم",
+    "en": "Preview floating reminder",
+    "tr": "Yüzen hatırlatıcıyı önizle"
+  },
+  "settings.floatingPreviewError": {
+    "ar": "تعذّرت معاينة التنبيه العائم. أعد المحاولة.",
+    "en": "Could not preview the floating reminder. Try again.",
+    "tr": "Yüzen hatırlatıcı önizlenemedi. Tekrar deneyin."
   }
 }

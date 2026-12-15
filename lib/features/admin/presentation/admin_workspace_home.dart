@@ -38,12 +38,14 @@ class AdminWorkspaceHome extends StatefulWidget {
     this.status,
     this.onRefresh,
     this.associationAccess = false,
+    this.onSignOut,
   });
   final List<AdminWorkspaceLink> links;
   final Map<String, dynamic> summary;
   final String? status;
   final VoidCallback? onRefresh;
   final bool associationAccess;
+  final VoidCallback? onSignOut;
 
   @override
   State<AdminWorkspaceHome> createState() => _AdminWorkspaceHomeState();
@@ -631,7 +633,16 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
         .where((link) => link.id == 'messages' && link.onCreate != null)
         .toList();
     final followups = widget.links
-        .where((link) => ['entries', 'reports', 'schedule'].contains(link.id))
+        .where(
+          (link) => [
+            'entries',
+            'reports',
+            'schedule',
+            'association:submissions',
+            'association:beneficiaries',
+            'association:invitations',
+          ].contains(link.id),
+        )
         .toList();
     final indicators = widget.summary.entries
         .where((entry) => entry.value != null)
@@ -767,6 +778,12 @@ class _AdminWorkspaceHomeState extends State<AdminWorkspaceHome> {
           onPressed: widget.onRefresh,
           icon: const Icon(Icons.refresh),
           label: const AssociationText('تحديث المؤشرات'),
+        ),
+      if (widget.onSignOut != null)
+        TextButton.icon(
+          onPressed: widget.onSignOut,
+          icon: const Icon(Icons.logout),
+          label: const AssociationText('تسجيل الخروج'),
         ),
       if (_hasApplication)
         TextButton.icon(

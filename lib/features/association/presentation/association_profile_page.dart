@@ -156,8 +156,9 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
       context,
       'إلغاء المسودة',
       'تجاهل تعديلاتي المحلية وإعادة تحميل الملف المحفوظ؟',
-    ))
+    )) {
       return;
+    }
     _draftTimer?.cancel();
     await _repository!.store.cache('portal:profile:draft', {});
     if (mounted) {
@@ -272,6 +273,29 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
                 const AssociationText(
                   'يمكنك تعديل العنوان وأرقام التواصل مباشرة. أي حقل إضافي يحتاج أن تفتحه الإدارة للتصحيح.',
                 ),
+                for (final category
+                    in (_data!['categories'] as List? ?? [_data!['category']])
+                        .whereType<String>())
+                  ListTile(
+                    leading: const Icon(Icons.folder_outlined),
+                    title: Text(category),
+                  ),
+                if (_data!['family'] is List)
+                  Card(
+                    child: ExpansionTile(
+                      leading: const Icon(Icons.groups_outlined),
+                      title: Text(
+                        '${associationText(context, 'أفراد الأسرة')} (${_data!['family'].length})',
+                      ),
+                      children: [
+                        for (final member in _data!['family'])
+                          ListTile(
+                            title: Text('${member['full_name']}'),
+                            subtitle: Text('${member['relation'] ?? ''}'),
+                          ),
+                      ],
+                    ),
+                  ),
                 if (_data!['_cached_at'] != null)
                   const AssociationText(
                     'تعرض نسخة محفوظة من ملفك. يعتمد الخادم التغييرات بعد الاتصال.',

@@ -4,6 +4,16 @@ import 'locale_formats.dart';
 
 // Local additions can ship without invalidating previously signed language packs.
 const _localUi = <String, Map<String, String>>{
+  'settings.showSmartSnooze': {
+    'ar': 'إظهار زر التأجيل',
+    'en': 'Show snooze button',
+    'tr': 'Ertele düğmesini göster',
+  },
+  'settings.showSmartSnoozeHelp': {
+    'ar': 'يظهر الزر في التنبيهات الذكية. عند إخفائه تبقى مدة التأجيل محفوظة.',
+    'en': 'Applies to smart reminders. Hiding the button keeps your saved snooze duration.',
+    'tr': 'Akıllı hatırlatmalar için geçerlidir. Düğmeyi gizlediğinizde erteleme süreniz korunur.',
+  },
   'feature.importantDays': {
     'ar': 'أيام مهمة',
     'en': 'Important days',
@@ -599,9 +609,9 @@ const _localUi = <String, Map<String, String>>{
     'tr': 'Cihaz tuşlarıyla ezanı durdur',
   },
   'prayer.stopAdhanOnKeyHelp': {
-    'ar': 'يشمل تغيير مستوى الصوت وقفل الشاشة.',
-    'en': 'Includes volume changes and locking the screen.',
-    'tr': 'Ses düzeyi değişikliklerini ve ekranı kilitlemeyi kapsar.',
+    'ar': 'تغيير صوت المنبّه يوقف الأذان. يستمر الأذان عند قفل الشاشة.',
+    'en': 'Changing alarm volume stops the adhan. Screen lock keeps it playing.',
+    'tr': 'Alarm sesini değiştirmek ezanı durdurur. Ekran kilidinde ezan devam eder.',
   },
   'prayer.qiblaFacing': {
     'ar': 'استقبال القبلة',

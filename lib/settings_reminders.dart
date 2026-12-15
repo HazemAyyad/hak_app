@@ -625,8 +625,13 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
                       0: 'بالضغط فقط',
                       5: '5 ثوانٍ',
                       10: '10 ثوانٍ',
+                      15: '15 ثانية',
                       20: '20 ثانية',
                       30: '30 ثانية',
+                      45: '45 ثانية',
+                      60: 'دقيقة',
+                      90: 'دقيقة ونصف',
+                      120: 'دقيقتان',
                     },
                     -1,
                   ),
@@ -720,17 +725,26 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
                     ),
                     Icons.record_voice_over_outlined,
                   ),
-                if (!overlay)
+                _switchTile(
+                  'showSmartSnooze',
+                  context.tr('settings.showSmartSnooze'),
+                  context.tr('settings.showSmartSnoozeHelp'),
+                  Icons.snooze_outlined,
+                ),
+                if (_settings!.flag('showSmartSnooze'))
                   _numberChoice(
                     'snooze',
                     context.settingsLabel('التأجيل السريع'),
                     {
-                      for (final v in AppSettings.snoozes)
+                      for (final v in ({
+                        ...AppSettings.snoozes,
+                        if (overlay && c != null) c.defaultSnoozeMinutes,
+                      }.toList()..sort()))
                         v: _settingDuration(context, 'minutes', v),
                     },
-                    10,
+                    overlay ? c?.defaultSnoozeMinutes ?? 10 : 10,
                   ),
-                if (c != null)
+                if (c != null && !overlay)
                   OutlinedButton.icon(
                     onPressed: c.device.allowed
                         ? () => c.action('preview')
@@ -765,31 +779,54 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
         .map((id) => c?.content[id])
         .whereType<String>()
         .firstOrNull;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      margin: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: s.flag('transparent')
-            ? Colors.transparent
-            : Color(s.number('background', 0xFF2A8C82)),
-        border: Border.all(color: Color(s.number('border', 0xFFC7A45A))),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Text(
+    final text =
         chosen ??
-            context.settingsLabel('معاينة تنبيه حق — اختر محتوى التنبيهات'),
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: s.number('fontSize', 20).toDouble(),
-          color: Color(s.number('textColor', 0xFFFFFCF7)),
-          fontFamily: switch (s.text('font', 'Cairo')) {
-            'Tajawal' => 'Tajawal',
-            'Amiri' => 'AmiriQuran',
-            _ => 'QuranUI',
-          },
+        context.settingsLabel('معاينة تنبيه حق — اختر محتوى التنبيهات');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          margin: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: s.flag('transparent')
+                ? Colors.transparent
+                : Color(s.number('background', 0xFF2A8C82)),
+            border: Border.all(color: Color(s.number('border', 0xFFC7A45A))),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: s.number('fontSize', 20).toDouble(),
+              color: Color(s.number('textColor', 0xFFFFFCF7)),
+              fontFamily: switch (s.text('font', 'Cairo')) {
+                'Tajawal' => 'Tajawal',
+                'Amiri' => 'AmiriQuran',
+                _ => 'QuranUI',
+              },
+            ),
+          ),
         ),
-      ),
+        if (c != null)
+          OutlinedButton.icon(
+            key: const ValueKey('floating-reminder-preview'),
+            onPressed: () async {
+              final shown = await c.previewFloating(text);
+              if (!shown && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(context.tr('settings.floatingPreviewError')),
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.play_circle_outline),
+            label: Text(context.tr('settings.floatingPreview')),
+          ),
+      ],
     );
   }
 

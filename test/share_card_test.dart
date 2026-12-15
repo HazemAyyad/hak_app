@@ -22,6 +22,7 @@ void main() {
           as Map<String, dynamic>,
     );
     for (final (family, path) in [
+      ('HaqQuranHeadings', 'assets/fonts/HaqQuranHeadings.otf'),
       ('AmiriQuran', 'assets/fonts/AmiriQuran.ttf'),
       ('QuranUI', 'assets/fonts/Cairo.ttf'),
       ('Tajawal', 'assets/fonts/Tajawal-Regular.ttf'),

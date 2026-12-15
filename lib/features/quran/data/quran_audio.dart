@@ -126,6 +126,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> load(
     List<QuranAudioTrack> tracks,
     List<Uri> uris, {
+    Duration initialPosition = Duration.zero,
     int start = 0,
     bool Function()? isCurrent,
     bool autoplay = true,
@@ -204,7 +205,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
               AudioSource.uri(uris[index], tag: _items[index]),
         ],
         initialIndex: start,
-        initialPosition: Duration.zero,
+        initialPosition: initialPosition,
       );
     } finally {
       if (generation == _loadGeneration) {
@@ -347,6 +348,8 @@ class QuranMedia extends ChangeNotifier {
     QuranDownloads? downloads,
     this.storageKey = 'quran.audio.v1',
     this.handlerFactory,
+    this.requireLocal = false,
+    this.progressScope,
   }) : downloads = downloads ?? QuranDownloads() {
     this.downloads.addListener(_notify);
   }
@@ -354,6 +357,98 @@ class QuranMedia extends ChangeNotifier {
   final SharedPreferences Function() preferences;
   final String storageKey;
   final QuranDownloads downloads;
+  final bool requireLocal;
+  final String Function()? progressScope;
+  String get _progressKey =>
+      '$storageKey.progress.${progressScope?.call() ?? "local"}';
+  String? _playingKey;
+  String? _lastWritten;
+  ({QuranAudioTrack track, Duration position, bool reading})?
+  get savedPlayback {
+    if (!requireLocal || catalog == null) return null;
+    try {
+      final raw = preferences().getString(_progressKey);
+      if (raw == null) return null;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final source = catalog!.approvedRecitations.firstWhere(
+        (r) => r.id == data['source'],
+      );
+      final track = source.track(
+        repository(),
+        data['surah'] as int,
+        ayah: data['ayah'] as int?,
+      );
+      return (
+        track: track,
+        position: Duration(milliseconds: data['ms'] as int),
+        reading: data['reading'] == true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void savePlayback({bool force = false}) {
+    if (!requireLocal ||
+        !ownsPlayback ||
+        loading ||
+        _playingKey != _progressKey) {
+      return;
+    }
+    final track = current;
+    if (track == null || track.recitation == 'qurancom:word') return;
+    final ms = position.inMilliseconds;
+    if (ms < 0 || handler!.player.processingState == ProcessingState.idle) {
+      return;
+    }
+    final stamp = '${track.id}:${ms ~/ 3000}';
+    if (!force && _lastWritten == stamp) return;
+    _lastWritten = stamp;
+    unawaited(
+      preferences().setString(
+        _progressKey,
+        jsonEncode({
+          'source': track.recitation,
+          'surah': track.surah,
+          'ayah': track.ayah,
+          'ms': handler!.player.processingState == ProcessingState.completed
+              ? 0
+              : ms,
+          'reading': readingSession,
+        }),
+      ),
+    );
+  }
+
+  Future<void> resumeSaved() async {
+    final saved = savedPlayback;
+    if (saved == null) return;
+    final track = saved.track;
+    final source = catalog!.approvedRecitations.firstWhere(
+      (r) => r.id == track.recitation,
+    );
+    await select(source);
+    await _playSelection(
+      () {
+        if (track.ayah == null) return _chapterQueue(source, track.surah);
+        final end = saved.reading
+            ? repository().surah(track.surah).ayahCount
+            : track.ayah!;
+        return (
+          tracks: [
+            for (var a = track.ayah!; a <= end; a++)
+              source.track(repository(), track.surah, ayah: a),
+          ],
+          start: 0,
+        );
+      },
+      reading: saved.reading,
+      initialPosition: saved.position,
+    );
+  }
+
+  Future<bool> Function(List<QuranAudioTrack>, bool Function())?
+  requestDownload;
   final Future<QuranAudioHandler> Function()? handlerFactory;
   InterfaceMessages _messages = InterfaceMessages.bundled('ar');
   void setInterfaceMessages(InterfaceMessages messages) {
@@ -616,11 +711,22 @@ class QuranMedia extends ChangeNotifier {
     subscriptions.add(
       handler!.playbackState.listen((state) {
         if (ownsPlayback) error = state.errorMessage;
+        if (!state.playing) savePlayback(force: true);
         _notify();
       }),
     );
     subscriptions.add(handler!.mediaItem.listen((_) => _notify()));
-    subscriptions.add(handler!.player.positionStream.listen((_) => _notify()));
+    subscriptions.add(
+      handler!.player
+          .createPositionStream(
+            minPeriod: const Duration(milliseconds: 250),
+            maxPeriod: const Duration(milliseconds: 500),
+          )
+          .listen((_) {
+            savePlayback();
+            _notify();
+          }),
+    );
     subscriptions.add(handler!.player.durationStream.listen((_) => _notify()));
     subscriptions.add(handler!.player.speedStream.listen((_) => _notify()));
     return handler!;
@@ -653,11 +759,13 @@ class QuranMedia extends ChangeNotifier {
   Future<void> _playSelection(
     ({List<QuranAudioTrack> tracks, int start}) Function() select, {
     QuranAudioTrack? pending,
+    Duration initialPosition = Duration.zero,
     bool reading = false,
     bool autoplay = true,
   }) async {
+    savePlayback(force: true);
+    final progressKey = _progressKey;
     final generation = ++_generation;
-    _readingSession = reading;
     _pendingTrack = pending;
     _pendingSelection = null;
     loading = true;
@@ -671,6 +779,30 @@ class QuranMedia extends ChangeNotifier {
       _pendingSelection = selection;
       _pendingTrack = tracks[start];
       _notify();
+      bool currentRequest() => generation == _generation && !_disposed;
+      final local = <String, Uri>{};
+      if (requireLocal) {
+        final missing = <QuranAudioTrack>[];
+        for (final track in {for (final t in tracks) t.downloadId: t}.values) {
+          final file = await downloads.localFile(
+            track,
+            verify: track.downloadId == tracks[start].downloadId,
+          );
+          if (!currentRequest()) return;
+          if (file == null) {
+            missing.add(track);
+          } else {
+            local[track.downloadId] = file.uri;
+          }
+        }
+        if (missing.isNotEmpty) {
+          final prompt = requestDownload;
+          if (prompt == null) throw StateError('حمّل التلاوة قبل الاستماع');
+          if (!await prompt(missing, currentRequest) || !currentRequest()) {
+            return;
+          }
+        }
+      }
       final audio = await _audioHandler();
       if (generation != _generation || _disposed) return;
       audio.ownership.claim(this, _lostPlayback);
@@ -680,17 +812,26 @@ class QuranMedia extends ChangeNotifier {
       for (var index = 0; index < tracks.length; index++) {
         if (generation != _generation || _disposed || !ownsPlayback) return;
         final track = tracks[index];
-        final file = await downloads.localFile(track, verify: index == start);
-        uris.add(file?.uri ?? Uri.parse(track.url));
+        final uri =
+            local[track.downloadId] ??
+            (await downloads.localFile(track, verify: index == start))?.uri;
+        if (requireLocal && uri == null) {
+          throw StateError('لم يكتمل تحميل التلاوة');
+        }
+        uris.add(uri ?? Uri.parse(track.url));
       }
       if (generation != _generation || _disposed || !ownsPlayback) return;
       await audio.ownership.run(this, () async {
         if (generation != _generation || _disposed) return;
+        _readingSession = reading;
+        _playingKey = progressKey;
+        _lastWritten = null;
         playingTracks = List.unmodifiable(tracks);
         repeat = AudioServiceRepeatMode.none;
         await audio.load(
           tracks,
           uris,
+          initialPosition: initialPosition,
           start: start,
           autoplay: autoplay,
           canAutoplay: handlerFactory == null
@@ -748,6 +889,23 @@ class QuranMedia extends ChangeNotifier {
     int surah,
   ) {
     final ids = recitation.chapters.toList()..sort();
+    if (requireLocal && ids.contains(surah)) {
+      // Keep adjacent downloaded chapters for continuous offline playback.
+      bool ready(int id) =>
+          downloads
+              .entries[recitation.track(repository(), id).downloadId]
+              ?.state ==
+          QuranDownloadState.complete;
+      var first = ids.indexOf(surah), last = first;
+      while (first > 0 && ready(ids[first - 1])) {
+        first--;
+      }
+      while (last + 1 < ids.length && ready(ids[last + 1])) {
+        last++;
+      }
+      ids.removeRange(last + 1, ids.length);
+      ids.removeRange(0, first);
+    }
     if (!ids.contains(surah)) {
       throw StateError('هذه السورة غير متاحة في التلاوة المختارة');
     }
@@ -834,6 +992,7 @@ class QuranMedia extends ChangeNotifier {
   Future<void> seek(Duration value) async {
     if (ownsPlayback) {
       await _control(() => handler!.seek(value));
+      savePlayback(force: true);
     }
   }
 
@@ -1109,6 +1268,7 @@ class QuranMedia extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    savePlayback(force: true);
     ++_generation;
     loading = false;
     _pendingTrack = null;
@@ -1122,6 +1282,7 @@ class QuranMedia extends ChangeNotifier {
 
   @override
   void dispose() {
+    savePlayback(force: true);
     _cancelSleep(restore: true);
     _disposed = true;
     for (final subscription in subscriptions) {

@@ -22,6 +22,8 @@ import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
 
 internal enum class WidgetStyle(
@@ -99,8 +101,7 @@ abstract class HaqHomeWidget : AppWidgetProvider() {
             AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED,
             AppWidgetManager.ACTION_APPWIDGET_DELETED,
             AppWidgetManager.ACTION_APPWIDGET_DISABLED -> {
-                val pending = goAsync()
-                WidgetStore.request(context, refreshStaleSchedule = true) { pending.finish() }
+                WidgetStore.requestFromBroadcast(context, goAsync())
             }
             else -> super.onReceive(context, intent)
         }
@@ -109,8 +110,7 @@ abstract class HaqHomeWidget : AppWidgetProvider() {
 
 class HaqHomeWidgetClock : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val pending = goAsync()
-        WidgetStore.request(context, refreshStaleSchedule = true) { pending.finish() }
+        WidgetStore.requestFromBroadcast(context, goAsync())
     }
 }
 
@@ -168,6 +168,7 @@ internal object WidgetStore {
     private const val refreshAction = "com.haqfoundation.haq_app.REFRESH_HOME_WIDGET"
     private const val hour = 3_600_000L
     private val worker = Executors.newSingleThreadExecutor()
+    private val broadcastTimeouts = Executors.newSingleThreadScheduledExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var engine: FlutterEngine? = null
     private var lastRefreshAttempt = 0L
@@ -222,6 +223,20 @@ internal object WidgetStore {
         request(context)
     }
 
+    fun requestFromBroadcast(context: Context, pending: BroadcastReceiver.PendingResult) {
+        val finished = AtomicBoolean(false)
+        fun finishOnce() {
+            if (finished.compareAndSet(false, true)) pending.finish()
+        }
+        // Rendering can outlast the launcher's foreground broadcast deadline
+        // during a cold start. Release Android's broadcast while the work drains.
+        val timeout = broadcastTimeouts.schedule({ finishOnce() }, 4, TimeUnit.SECONDS)
+        request(context, refreshStaleSchedule = true) {
+            timeout.cancel(false)
+            finishOnce()
+        }
+    }
+
     fun request(context: Context, refreshStaleSchedule: Boolean = false, finished: (() -> Unit)? = null) {
         val app = context.applicationContext
         if (finished != null) completions.add(finished)
@@ -233,21 +248,20 @@ internal object WidgetStore {
         updating = true
         val allowRefresh = refreshRequested
         refreshRequested = false
+        val callbacks = completions.toList()
+        completions.clear()
         worker.execute {
             try {
                 update(app, allowRefresh)
             } catch (error: Exception) {
                 android.util.Log.w("HaqHomeWidget", "Widget update failed", error)
             } finally {
+                callbacks.forEach { it() }
                 main.post {
                     updating = false
                     if (queued) {
                         queued = false
                         request(app)
-                    } else {
-                        val callbacks = completions.toList()
-                        completions.clear()
-                        callbacks.forEach { it() }
                     }
                 }
             }

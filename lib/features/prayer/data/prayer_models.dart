@@ -315,6 +315,7 @@ class PrayerConfig {
     this.highLatitude = 'recommended',
     Map<String, int> adjustments = const {},
     this.notifications = false,
+    this.fridayEnabled,
     this.ongoingNotification = false,
     this.ongoingCountdown = true,
     this.beforeMinutes = 15,
@@ -374,6 +375,9 @@ class PrayerConfig {
   final double customFajrAngle, customIshaAngle;
   final int customIshaInterval;
   final bool hanafi, notifications;
+  final bool? fridayEnabled;
+  bool get fridayActive =>
+      fridayEnabled ?? enabledPrayers.contains(PrayerName.dhuhr.name);
   final bool ongoingNotification, ongoingCountdown;
   final String highLatitude;
   final Map<String, int> adjustments;
@@ -401,6 +405,7 @@ class PrayerConfig {
     String? highLatitude,
     Map<String, int>? adjustments,
     bool? notifications,
+    bool? fridayEnabled,
     bool? ongoingNotification,
     bool? ongoingCountdown,
     int? beforeMinutes,
@@ -425,6 +430,7 @@ class PrayerConfig {
     hanafi: hanafi ?? this.hanafi,
     highLatitude: highLatitude ?? this.highLatitude,
     adjustments: adjustments ?? this.adjustments,
+    fridayEnabled: fridayEnabled ?? this.fridayEnabled,
     notifications: notifications ?? this.notifications,
     ongoingNotification: ongoingNotification ?? this.ongoingNotification,
     ongoingCountdown: ongoingCountdown ?? this.ongoingCountdown,
@@ -451,6 +457,7 @@ class PrayerConfig {
     'hanafi': hanafi,
     'highLatitude': highLatitude,
     'adjustments': adjustments,
+    'fridayEnabled': fridayEnabled,
     'notifications': notifications,
     'ongoingNotification': ongoingNotification,
     'ongoingCountdown': ongoingCountdown,
@@ -479,6 +486,7 @@ class PrayerConfig {
     hanafi: data['hanafi'] as bool,
     highLatitude: data['highLatitude'] as String,
     adjustments: Map<String, int>.from(data['adjustments'] as Map),
+    fridayEnabled: data['fridayEnabled'] as bool?,
     notifications: data['notifications'] as bool,
     ongoingNotification: data['ongoingNotification'] as bool? ?? false,
     ongoingCountdown: data['ongoingCountdown'] as bool? ?? true,

@@ -475,7 +475,16 @@ class _AssociationConversationsListState
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
         children: [
-          if (_loading || _busy) const LinearProgressIndicator(),
+          if (_loading || _busy)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
           if (_error != null)
             Text(
               _error!,
@@ -663,11 +672,12 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
           _error = 'لم تعد هذه المحادثة متاحة ضمن صلاحياتك.';
           _loading = false;
         });
-      } else if (mounted && !quiet)
+      } else if (mounted && !quiet) {
         setState(() {
           _error = workspaceError(error);
           _loading = false;
         });
+      }
     } finally {
       _polling = false;
     }
@@ -909,7 +919,16 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       ),
       body: Column(
         children: [
-          if (_loading || _busy) const LinearProgressIndicator(),
+          if (_loading || _busy)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(12),

@@ -20,6 +20,7 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import kotlin.math.min
+import kotlin.math.sqrt
 
 internal class HomeWidgetArtwork(private val context: Context, private val data: WidgetData) {
     private val navy = shade(data.accentColor, .72f)
@@ -107,7 +108,7 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
                 val text = data.dhikr(style)
                 val title = data.word("ذكر اليوم", "Today’s remembrance", "Günün zikri")
                 card.background()
-                card.stack(listOf(title, text), listOf(10f, 17f), listOf(accent, ink))
+                card.dailyRemembrance(title, text)
                 spoken.addAll(listOf(title, text))
                 null
             }
@@ -287,7 +288,7 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
         private fun text(
             value: String, left: Float, center: Float, width: Float, size: Float, color: Int,
             weight: Boolean = false, alignment: Layout.Alignment = Layout.Alignment.ALIGN_CENTER,
-            shadow: Boolean = false, maxLines: Int = 1,
+            shadow: Boolean = false, maxLines: Int = 1, maxHeight: Float? = null,
         ) {
             if (value.isBlank() || width < 5f) return
             val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -297,13 +298,25 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
                 textLocale = data.locale
                 if (shadow) setShadowLayer(2f, 0f, 1f, navy)
             }
-            val layout = StaticLayout.Builder.obtain(value, 0, value.length, textPaint, width.toInt())
-                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
-                .setAlignment(alignment)
-                .setIncludePad(false)
-                .setMaxLines(maxLines)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build()
+            fun layoutAt(size: Float): StaticLayout {
+                textPaint.textSize = size
+                return StaticLayout.Builder.obtain(value, 0, value.length, textPaint, width.toInt())
+                    .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                    .setAlignment(alignment)
+                    .setIncludePad(false)
+                    .setMaxLines(maxLines)
+                    .setEllipsize(TextUtils.TruncateAt.END)
+                    .build()
+            }
+            var layout = layoutAt(size)
+            if (maxHeight != null) {
+                val minimumSize = min(size, 8f)
+                while (textPaint.textSize > minimumSize &&
+                    (layout.height > maxHeight || (0 until layout.lineCount).any { layout.getEllipsisCount(it) > 0 })
+                ) {
+                    layout = layoutAt((textPaint.textSize - 1f).coerceAtLeast(minimumSize))
+                }
+            }
             val state = canvas.save()
             canvas.translate(left, center - layout.height / 2f)
             layout.draw(canvas)
@@ -358,9 +371,21 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
             }
         }
 
+        private fun remembranceFontSize(base: Float, baseWidth: Float): Float =
+            (base * sqrt(w / baseWidth * (h / 50f))).coerceIn(base * .65f, base * 3f)
+
         fun transparentText(value: String, weight: Boolean) {
-            text(value, pad, h / 2, w - pad * 2, if (weight) 19f else 15f, white, weight,
-                shadow = true, maxLines = 2)
+            text(value, pad, h / 2, w - pad * 2,
+                remembranceFontSize(if (weight) 19f else 15f, 175f), white, weight,
+                shadow = true, maxLines = if (h >= 90f) 3 else 2, maxHeight = h - 8f)
+        }
+
+        fun dailyRemembrance(title: String, value: String) {
+            val width = w - pad * 2
+            text(title, pad, h * .23f, width, remembranceFontSize(10f, 245f), accent,
+                maxHeight = h * .30f)
+            text(value, pad, h * .66f, width, remembranceFontSize(17f, 245f), ink, true,
+                maxLines = if (h >= 90f) 3 else 2, maxHeight = h * .56f)
         }
 
         fun transparentPrayer(name: String, time: String) {

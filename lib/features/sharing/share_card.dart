@@ -36,6 +36,7 @@ class ShareCardContent {
     this.explanation,
     this.explanationTitle,
     this.quranAyahs = const [],
+    this.surahNumber,
   });
   static String get signature =>
       'تمت المشاركة بواسطة تطبيق حق\nخير أقرب إليك'
@@ -90,6 +91,7 @@ class ShareCardContent {
           'سورة ${repository.surah(first.surah).name} • ${verses.length == 1 ? 'الآية ${first.ayah}' : 'الآيات ${first.ayah}–${verses.last.ayah}'}',
       attribution: 'القرآن الكريم • Tanzil.net • ${repository.sourceUrl}',
       verseKeys: List.unmodifiable(keys),
+      surahNumber: first.surah,
       heading: 'سورة ${repository.surah(first.surah).name}',
       reference:
           '[${repository.surah(first.surah).name}: ${_arabicNumber(first.ayah)}${verses.length == 1 ? '' : '–${_arabicNumber(verses.last.ayah)}'}]',
@@ -103,6 +105,7 @@ class ShareCardContent {
   final String text, source, attribution;
   final bool haqBranding;
   final List<String> verseKeys;
+  final int? surahNumber;
   final String? heading, reference, explanation, explanationTitle;
   final List<({String text, int number})> quranAyahs;
 

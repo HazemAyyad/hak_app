@@ -65,12 +65,17 @@ void main() {
         settings.set('morning', true),
         settings.set('morning.time', 371),
         settings.set('snooze', 30),
+        settings.set('showSmartSnooze', false),
       ]);
       await prefs.reload();
       final reopened = AppSettings(prefs, 'guest');
       expect(reopened.flag('morning'), true);
       expect(reopened.time('morning'), 371);
       expect(reopened.number('snooze', 10), 30);
+      expect(reopened.flag('showSmartSnooze'), isFalse);
+      final other = AppSettings(prefs, 'account.92');
+      expect(other.flag('showSmartSnooze'), isTrue);
+      other.dispose();
       expect(prefs.getString('quran.settings'), 'preserve');
       expect(prefs.getString('sakinah.settings.guest'), 'preserve');
       reopened.dispose();
@@ -98,7 +103,7 @@ void main() {
         ('morning.time', 1440),
         ('hijriOffset', 4),
         ('frequency', 0),
-        ('snooze', 5),
+        ('snooze', 0),
         ('fontSize', 100),
         ('content', ['bad/id']),
         ('type', 'fake'),
@@ -454,6 +459,28 @@ void main() {
       },
     );
     test(
+      'floating preview sends current appearance without replacing reminders',
+      () async {
+        await c.settings.set('showSmartSnooze', false);
+        await c.settings.set('animation', 'vertical');
+        await c.settings.set('position', 'bottom');
+        await c.settings.set('effects', true);
+        final before = calls.length;
+        expect(await c.previewFloating('رَبِّ اشْرَحْ لِي صَدْرِي'), isTrue);
+        final call = calls.skip(before).single;
+        expect(call.method, 'previewFloating');
+        expect(call.arguments, containsPair('animation', 'vertical'));
+        expect(call.arguments, containsPair('showSmartSnooze', false));
+        expect(call.arguments, containsPair('position', 'bottom'));
+        expect(call.arguments, containsPair('effects', true));
+        expect(
+          call.arguments,
+          containsPair('text', 'رَبِّ اشْرَحْ لِي صَدْرِي'),
+        );
+        expect(c.device.allowed, isFalse);
+      },
+    );
+    test(
       'language replacement persists native labels and retains smart scripture bytes',
       () async {
         await c.settings.set('enabled', true);
@@ -548,6 +575,7 @@ void main() {
         await c.settings.set('ordered', false);
         await c.settings.set('content', [items[0].id]);
         await c.settings.set('snooze', 30);
+        await c.settings.set('showSmartSnooze', false);
         c.setPublishedContent(c.catalog, [
           items[2].id,
           items[1].id,
@@ -557,8 +585,9 @@ void main() {
             calls.lastWhere((e) => e.method == 'replace').arguments as Map;
         expect(published['smartItems'], [items[2].text, items[1].text]);
         expect(published['ordered'], true);
-        expect(published['floatingSnoozeMinutes'], 7);
+        expect(published['floatingSnoozeMinutes'], 30);
         expect(published['snooze'], 30);
+        expect(published['showSmartSnooze'], false);
         expect(c.settings.content, [items[0].id]);
         c.restoreBundledContent();
         await c.reconcile();

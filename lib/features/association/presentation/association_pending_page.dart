@@ -42,8 +42,9 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
       _timer = Timer.periodic(const Duration(seconds: 5), (_) {
         if (WidgetsBinding.instance.lifecycleState ==
                 AppLifecycleState.resumed &&
-            !_busy)
+            !_busy) {
           unawaited(_load());
+        }
       });
       await _load();
     } catch (error) {
@@ -152,8 +153,9 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
                               ctx,
                               'إزالة العملية المحلية',
                               'إزالة النسخة المحلية بعد مراجعتها؟ هذا لا يلغي أي إجراء سبق اعتماده في حسابك.',
-                            ))
+                            )) {
                               return;
+                            }
                             await _repository!.store.remove(
                               row['id'] as String,
                             );
@@ -196,7 +198,16 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
             const AssociationText(
               'العمليات محفوظة ومشفرة لهذا الحساب على هذا الجهاز. تبقى التعديلات المتعارضة للمراجعة.',
             ),
-            if (_busy) const LinearProgressIndicator(),
+            if (_busy)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(8),
+                  child: SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              ),
             if (_error != null)
               Text(
                 _error!,

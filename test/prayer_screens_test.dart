@@ -721,6 +721,29 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets(
+    'saving a time draft keeps adhan changes made in a nested screen',
+    (tester) async {
+      await tester.runAsync(() => c.save(PrayerConfig(location: place())));
+      await pump(tester, PrayerSettingsPage(controller: c));
+      await tester.runAsync(
+        () => c.save(
+          c.config.copyWith(
+            notifications: true,
+            fridayEnabled: false,
+            defaultAlert: c.config.defaultAlert.copyWith(voice: 'nusuk-1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'حفظ إعدادات الصلاة');
+      c.reloadBackup();
+      expect(c.config.notifications, isTrue);
+      expect(c.config.fridayEnabled, isFalse);
+      expect(c.config.defaultAlert.voice, 'nusuk-1');
+    },
+  );
+
   testWidgets('Asr correction beyond 30 minutes saves and moves the adhan', (
     tester,
   ) async {

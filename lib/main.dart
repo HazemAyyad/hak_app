@@ -24,6 +24,7 @@ import 'features/quran/data/quran_sync.dart' show QuranAccount;
 import 'features/quran/data/quran_repository.dart';
 import 'features/religious_content/data/religious_catalog.dart';
 import 'features/quran/presentation/quran_host.dart';
+import 'features/quran/presentation/quran_playback_download.dart';
 import 'features/quran/presentation/quran_reader.dart';
 import 'features/religious_content/data/religious_controller.dart';
 import 'features/religious_content/presentation/religious_host.dart';
@@ -47,7 +48,7 @@ import 'features/account/presentation/account_hub.dart';
 import 'features/account/data/app_session.dart';
 import 'features/admin/presentation/admin_page.dart';
 import 'features/admin/data/managed_app_content.dart';
-import 'features/association/presentation/association_portal_page.dart';
+import 'features/association/presentation/association_home.dart';
 import 'core/localization/app_localization.dart';
 import 'core/localization/interface_messages.dart';
 import 'core/localization/language_page.dart';
@@ -402,7 +403,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         navigator.push(
           MaterialPageRoute<void>(
             settings: const RouteSettings(name: '/association/services'),
-            builder: (_) => AssociationPortalPage(session: _appSession),
+            builder: (_) => AssociationHome(session: _appSession),
           ),
         );
       }
@@ -461,6 +462,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _quran = widget.quranController ?? QuranController();
+    _quran.audio.requestDownload = (tracks, current) async {
+      if (!mounted) return false;
+      return requestPlaybackDownload(
+        Navigator.of(context, rootNavigator: true),
+        _quran.audio.downloads,
+        tracks,
+        current,
+      );
+    };
     _nextPrayerNotification.start();
     _quran.addListener(_publishNextPrayerNotification);
     if (HomeWidgetBridge.available) {
@@ -727,6 +737,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed)
+      _quran.audio.savePlayback(force: true);
     _dailyCardTimer?.cancel();
     _prayer?.setForeground(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {

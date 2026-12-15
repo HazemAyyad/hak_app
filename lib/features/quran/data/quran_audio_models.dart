@@ -160,6 +160,7 @@ class QuranAudioCatalog {
   final List<QuranRecitation> _recitations;
   static const approvedChapterIds = [
     'mp3quran:118',
+    'mp3quran:253',
     'mp3quran:30',
     'mp3quran:112',
     'mp3quran:102',

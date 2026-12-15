@@ -516,18 +516,7 @@ class QuranPlayerPanel extends StatelessWidget {
           ),
           child: Directionality(
             textDirection: Directionality.of(context),
-            child: Slider(
-              key: floating ? const ValueKey('app-playback-seek') : null,
-              value: max > 0
-                  ? media.position.inMilliseconds.toDouble().clamp(0, max)
-                  : 0,
-              max: max > 0 ? max : 1,
-              activeColor: qAccent(context),
-              inactiveColor: AppPalette.of(context).border,
-              onChanged: max > 0
-                  ? (value) => media.seek(Duration(milliseconds: value.round()))
-                  : null,
-            ),
+            child: _SeekSlider(media: media, maximum: max, floating: floating),
           ),
         ),
         if (media.buffering)
@@ -1230,3 +1219,41 @@ Future<void> chooseVerseRange(
     );
   },
 );
+
+class _SeekSlider extends StatefulWidget {
+  const _SeekSlider({
+    required this.media,
+    required this.maximum,
+    required this.floating,
+  });
+  final QuranMedia media;
+  final double maximum;
+  final bool floating;
+  @override
+  State<_SeekSlider> createState() => _SeekSliderState();
+}
+
+class _SeekSliderState extends State<_SeekSlider> {
+  double? drag;
+  @override
+  Widget build(BuildContext context) {
+    final max = widget.maximum;
+    return Slider(
+      key: widget.floating ? const ValueKey('app-playback-seek') : null,
+      value: max > 0
+          ? (drag ?? widget.media.position.inMilliseconds.toDouble()).clamp(
+              0,
+              max,
+            )
+          : 0,
+      max: max > 0 ? max : 1,
+      activeColor: qAccent(context),
+      inactiveColor: AppPalette.of(context).border,
+      onChanged: max <= 0 ? null : (value) => setState(() => drag = value),
+      onChangeEnd: (value) async {
+        await widget.media.seek(Duration(milliseconds: value.round()));
+        if (mounted && drag == value) setState(() => drag = null);
+      },
+    );
+  }
+}

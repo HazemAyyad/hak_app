@@ -9,6 +9,7 @@ import '../../association/presentation/association_portal_page.dart';
 import '../../association/presentation/association_inbox_page.dart';
 import '../../association/data/account_push.dart';
 import '../../association/presentation/association_conversations_page.dart';
+import '../../association/presentation/association_home.dart';
 import '../../association/presentation/association_profile_page.dart';
 import '../../association/presentation/association_pending_page.dart';
 import '../../association/presentation/association_invitations_page.dart';
@@ -139,6 +140,12 @@ class _AppAccessPanel extends StatelessWidget {
       children: [
         if (session.profile != null) ...[
           if (_hasBeneficiaryProfile) ...[
+            _AccountAccessTile(
+              onPressed: session.verified ? () => Navigator.push(context,
+                MaterialPageRoute<void>(builder: (_) => AssociationHome(session: session))) : null,
+              icon: const Icon(Icons.home_work_outlined),
+              title: Text(Localizations.localeOf(context).languageCode == 'en' ? 'Beneficiary home' : 'بوابة المستفيد'),
+            ),
             _AccountAccessTile(
               onPressed: session.verified
                   ? () => Navigator.push(
@@ -791,7 +798,7 @@ class _AccountToolsState extends State<_AccountTools> {
           if (working)
             Padding(
               padding: EdgeInsets.all(12),
-              child: LinearProgressIndicator(),
+              child: Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))),
             ),
           if (message != null)
             Padding(

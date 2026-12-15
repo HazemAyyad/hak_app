@@ -515,7 +515,9 @@ class PrayerController extends ChangeNotifier {
         );
         final times = calculatePrayerDay(effectiveConfig, date);
         for (final m in times.moments.where(
-          (m) => config.enabledPrayers.contains(m.name.name),
+          (m) => date.weekday == DateTime.friday && m.name == PrayerName.dhuhr
+              ? config.fridayActive
+              : config.enabledPrayers.contains(m.name.name),
         )) {
           final actions = {
             0: messages.text(

@@ -53,6 +53,24 @@ object HaqNativeText {
 /** Persisted native plan survives the Flutter process and device reboot. No
  * optional prayer exact alarms require explicit special access. */
 object HaqReminders {
+    // Serialize changes from Flutter and service transitions without blocking UI.
+    val scheduler = java.util.concurrent.Executors.newSingleThreadExecutor()
+    fun syncOverlayAlarm(context: Context) {
+        val c = context.applicationContext
+        scheduler.execute {
+            try {
+                val job = smartOverlayJob(plan(c)) ?: return@execute
+                if (HaqOverlayService.current != null || floatingSnoozed(c, job)) {
+                    c.getSystemService(AlarmManager::class.java).cancel(pending(c, job.getString("id")))
+                } else {
+                    next(job, System.currentTimeMillis())?.let { schedule(c, job, it) }
+                }
+            } catch (failure: Exception) {
+                prefs(c).edit().putBoolean("scheduleError", true).apply()
+                android.util.Log.w("HaqOverlay", "Cannot update reminder alarm", failure)
+            }
+        }
+    }
     private const val PREF = "haq_reminders_v1"
     private const val ROOT = "haq-reminder"
     private const val FLOATING_SNOOZE = "floatingSnooze"
@@ -69,16 +87,17 @@ object HaqReminders {
         (Build.VERSION.SDK_INT < 24 || c.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
     fun channels(c: Context) {
         if (Build.VERSION.SDK_INT < 26) return
+        val snapshot = plan(c)
         val manager = c.getSystemService(NotificationManager::class.java)
         // High importance permits a heads-up banner. Existing channel choices
         // remain controlled by Android's notification settings after an update.
-        manager.createNotificationChannel(NotificationChannel("haq_reminders_sound", HaqReminders.ui(c, "native.channel.reminders", "تذكيرات حق"), NotificationManager.IMPORTANCE_HIGH))
-        manager.createNotificationChannel(NotificationChannel("haq_reminders_silent", HaqReminders.ui(c, "native.channel.silent", "تذكيرات حق الصامتة"), NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
-        manager.createNotificationChannel(NotificationChannel("haq_overlay", HaqReminders.ui(c, "native.channel.overlay", "التنبيه العائم"), NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null) })
-        manager.createNotificationChannel(NotificationChannel("haq_prayer_vibration", HaqReminders.ui(c, "native.channel.vibration", "تنبيه الصلاة بالاهتزاز"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 350, 150, 350) })
-        manager.createNotificationChannel(NotificationChannel("haq_adhan_playback", HaqReminders.ui(c, "native.channel.adhan", "الأذان"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
-        manager.createNotificationChannel(NotificationChannel("haq_dhikr_alarm", HaqReminders.ui(c, "native.channel.dhikr", "منبّه أذكار الصباح والمساء والنوم"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
-        manager.createNotificationChannel(NotificationChannel("haq_community_push", HaqReminders.ui(c, "native.channel.community", "رسائل حق العامة"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
+        manager.createNotificationChannel(NotificationChannel("haq_reminders_sound", HaqNativeText.text(snapshot, "native.channel.reminders", "تذكيرات حق"), NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel("haq_reminders_silent", HaqNativeText.text(snapshot, "native.channel.silent", "تذكيرات حق الصامتة"), NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
+        manager.createNotificationChannel(NotificationChannel("haq_overlay", HaqNativeText.text(snapshot, "native.channel.overlay", "التنبيه العائم"), NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null) })
+        manager.createNotificationChannel(NotificationChannel("haq_prayer_vibration", HaqNativeText.text(snapshot, "native.channel.vibration", "تنبيه الصلاة بالاهتزاز"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 350, 150, 350) })
+        manager.createNotificationChannel(NotificationChannel("haq_adhan_playback", HaqNativeText.text(snapshot, "native.channel.adhan", "الأذان"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
+        manager.createNotificationChannel(NotificationChannel("haq_dhikr_alarm", HaqNativeText.text(snapshot, "native.channel.dhikr", "منبّه أذكار الصباح والمساء والنوم"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
+        manager.createNotificationChannel(NotificationChannel("haq_community_push", HaqNativeText.text(snapshot, "native.channel.community", "رسائل حق العامة"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
     }
     fun status(c: Context): Map<String, Any> {
         channels(c)
@@ -240,7 +259,7 @@ object HaqReminders {
         }
         check(changes.commit())
         if (!hasOverlay(next)) c.stopService(Intent(c, HaqOverlayService::class.java))
-        HaqOverlayService.current?.reload()
+        Handler(Looper.getMainLooper()).post { HaqOverlayService.current?.reload() }
         restore(c)
     }
     fun smartOverlayJob(p: JSONObject) = if (p.optString("type") == "overlay") jobs(p).find { it.has("interval") } else null
@@ -291,7 +310,7 @@ object HaqReminders {
         }
         return null
     }
-    private fun schedule(c: Context, job: JSONObject, at: Long, action: String = "fire") {
+    private fun schedule(c: Context, job: JSONObject, at: Long, action: String = "fire", scope: String? = null) {
         val alarms = c.getSystemService(AlarmManager::class.java)
         val exact = (action == FLOATING_SNOOZE || !job.has("interval")) &&
             (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
@@ -300,7 +319,7 @@ object HaqReminders {
         if (exact && HaqAdhanRules.prayerAlarmClock(job)) {
             // Prayer audio is an explicit user alarm. AlarmClock avoids Doze's
             // per-app idle quota when a pre-prayer reminder just fired.
-            alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at, open(c, "prayer", plan(c).optString("scope"))),
+            alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at, open(c, "prayer", scope ?: plan(c).optString("scope"))),
                 pending(c, job.getString("id"), action, at))
         }
         else if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(c, job.getString("id"), action, at))
@@ -315,7 +334,7 @@ object HaqReminders {
                 c.getSystemService(AlarmManager::class.java).cancel(pending(c, job.getString("id")))
                 continue
             }
-            next(job, System.currentTimeMillis())?.let { schedule(c, job, it) }
+            next(job, System.currentTimeMillis())?.let { schedule(c, job, it, scope = p.optString("scope")) }
         }
         floatingSnooze(c)?.let { deferred ->
             smartOverlayJob(p)?.takeIf { it.optString("id") == deferred.optString("id") }?.let {
@@ -355,7 +374,9 @@ object HaqReminders {
             .setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(open(c, job.getString("route"), p.optString("scope")))
-            .addAction(Notification.Action.Builder(null, ui(c, "native.snoozeMinutes", "تأجيل {count} د", "count" to p.optInt("snooze", 10)), pending(c, job.getString("id"), "snooze")).build())
+        if (!job.has("interval") || p.optBoolean("showSmartSnooze", true)) {
+            builder.addAction(Notification.Action.Builder(null, ui(c, "native.snoozeMinutes", "تأجيل {count} د", "count" to p.optInt("snooze", 10)), pending(c, job.getString("id"), "snooze")).build())
+        }
         if (Build.VERSION.SDK_INT < 26) {
             builder.setPriority(if (sound || mode == "vibration") Notification.PRIORITY_HIGH else Notification.PRIORITY_LOW)
             if (sound) builder.setDefaults(Notification.DEFAULT_SOUND)
@@ -406,7 +427,7 @@ object HaqReminders {
         if (job.has("end") && today > job.getString("end")) return
         if (event.action == "snooze") {
             HaqAdhanService.stopFor(c, job.getString("id"))
-            val at = System.currentTimeMillis() + p.optInt("snooze", 10).coerceIn(10, 60) * 60000L
+            val at = System.currentTimeMillis() + p.optInt("snooze", 10).coerceIn(1, 60) * 60000L
             val saved = JSONObject(prefs(c).getString("snoozes", "{}") ?: "{}").put(job.getString("id"), at)
             if (prefs(c).edit().putString("snoozes", saved.toString()).commit()) schedule(c, job, at, "snoozed")
             c.getSystemService(NotificationManager::class.java).cancel("$ROOT:${job.getString("id")}", 0)
@@ -606,11 +627,7 @@ class HaqAdhanService : Service(), SensorEventListener {
     private var stopOnFlip = true
     var stopOnKeys = true
         private set
-    private var registered = false
     private var wake: PowerManager.WakeLock? = null
-    private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, intent: Intent) { if (intent.action == Intent.ACTION_SCREEN_OFF && !dhikrPlayback && stopOnKeys) stopSelf() }
-    }
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "stop") { stopSelf(); return START_NOT_STICKY }
@@ -772,11 +789,7 @@ class HaqAdhanService : Service(), SensorEventListener {
                     if (now != playbackVolume) { traceStop("volume-change"); stopSelf() }
                 }
             }.also { contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, it) }
-            if (!registered) {
-                if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
-                else registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
-                registered = true
-            }
+
             val queue = HaqDhikrQueue(recordingFiles.map { it.path })
             val preparationTimeout = Runnable { traceStop("preparation-timeout"); stopSelf() }
             val trackTimeout = Runnable { traceStop("playback-limit"); stopSelf() }
@@ -842,7 +855,7 @@ class HaqAdhanService : Service(), SensorEventListener {
         if (originalVolume >= 0 && playbackVolume >= 0 && audioManager.getStreamVolume(AudioManager.STREAM_ALARM) == playbackVolume) {
             try { audioManager.setStreamVolume(AudioManager.STREAM_ALARM, originalVolume, 0) } catch (_: SecurityException) { }
         }
-        if (registered) unregisterReceiver(screenOff)
+
         prepared = false; player?.release(); player = null
         if (Build.VERSION.SDK_INT >= 26) focus?.let { getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
         else legacyFocus?.let { getSystemService(AudioManager::class.java).abandonAudioFocus(it) }
@@ -1014,7 +1027,7 @@ class HaqReminderReceiver : BroadcastReceiver() {
 /** Explicitly started while the activity is visible, with a persistent Stop
  * action. Never starts itself on boot or from an alarm/background receiver. */
 class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
-    companion object { var current: HaqOverlayService? = null; private set }
+    companion object { @Volatile var current: HaqOverlayService? = null; private set }
     private val handler = Handler(Looper.getMainLooper())
     private var view: View? = null
     private val hideCard = Runnable { removeCard() }
@@ -1027,6 +1040,10 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
     }
     private val tick = object : Runnable {
         override fun run() {
+            if (SystemClock.elapsedRealtime() < nextAt) {
+                handler.postDelayed(this, (nextAt - SystemClock.elapsedRealtime()).coerceIn(1L, 60000L))
+                return
+            }
             val p = HaqReminders.plan(this@HaqOverlayService)
             if (!HaqReminders.hasOverlay(p) || !Settings.canDrawOverlays(this@HaqOverlayService) || !HaqReminders.allowed(this@HaqOverlayService)) { stopSelf(); return }
             if (SystemClock.elapsedRealtime() >= nextAt) {
@@ -1037,7 +1054,10 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
                         showCard(HaqReminders.body(this@HaqOverlayService, job), p, job)
                     }
             }
-            handler.postDelayed(this, 1500)
+            // No polling of the entire alarm plan while the card is idle.
+            if (nextAt != Long.MAX_VALUE) {
+                handler.postDelayed(this, (nextAt - SystemClock.elapsedRealtime()).coerceIn(5000L, 60000L))
+            }
         }
     }
     override fun onBind(intent: Intent?) = null
@@ -1057,8 +1077,8 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
             .setContentIntent(HaqReminders.open(this, "settings", HaqReminders.plan(this).optString("scope")))
             .setSound(null).setDefaults(0)
             .apply { if (Build.VERSION.SDK_INT < 26) setPriority(Notification.PRIORITY_LOW) }.build())
-        reload(); HaqReminders.restore(this)
-        return START_NOT_STICKY
+        reload(); HaqReminders.syncOverlayAlarm(this)
+        return START_STICKY
     }
     fun reload() {
         handler.removeCallbacksAndMessages(null); removeCard()
@@ -1066,7 +1086,7 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
         val job = HaqReminders.smartOverlayJob(p)
         if (!HaqReminders.hasOverlay(p)) { stopSelf(); return }
         if (job == null) nextAt = Long.MAX_VALUE else scheduleNext(job)
-        handler.post(tick)
+        if (job != null) handler.post(tick)
     }
 
     private fun scheduleNext(job: JSONObject) {
@@ -1096,71 +1116,18 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
         if (text.isBlank() || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
         removeCard()
         return try {
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; layoutDirection = if(HaqNativeText.rtl(p)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR; setPadding(24, 16, 24, 12)
-                setOnClickListener { removeCard() }
-                background = GradientDrawable().apply {
-                    setColor(if (p.optBoolean("transparent")) Color.TRANSPARENT else p.optLong("background", 0xFF2A8C82).toInt())
-                    cornerRadius = 24f; setStroke(2, p.optLong("border", 0xFFC7A45A).toInt())
-                }
-            }
-            val message = TextView(this).apply {
-                this.text = text; textSize = p.optInt("fontSize", 20).coerceIn(12, 50).toFloat()
-                setOnClickListener { removeCard() }
-                setTextColor(p.optLong("textColor", 0xFFFFFCF7).toInt()); gravity = Gravity.CENTER
-                val asset = when (p.optString("font")) { "Tajawal" -> "Tajawal-Regular.ttf"; "Amiri" -> "AmiriQuran.ttf"; else -> "Cairo.ttf" }
-                try { typeface = Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/$asset") } catch (_: Exception) {}
-            }
-            // A plain wrapping label, with no scroll container. Expand first,
-            // then reduce oversized text to keep long remembrances on screen.
-            val availableHeight = (resources.displayMetrics.heightPixels * .75).toInt() - 100
-            val widthSpec = View.MeasureSpec.makeMeasureSpec((resources.displayMetrics.widthPixels * .92).toInt() - 48, View.MeasureSpec.EXACTLY)
-            val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            message.measure(widthSpec, heightSpec)
-            var fittingSize = p.optInt("fontSize", 20).coerceIn(12, 50).toFloat()
-            while (message.measuredHeight > availableHeight && fittingSize > 8f) {
-                fittingSize -= 1f
-                message.textSize = fittingSize
-                message.measure(widthSpec, heightSpec)
-            }
-            card.addView(message, LinearLayout.LayoutParams(-1, -2))
-            if (smartJob != null) {
-                val snooze = android.widget.Button(this).apply {
-                    isAllCaps = false
-                    this.text = HaqReminders.ui(this@HaqOverlayService, "native.snoozeMinutes",
-                        "تأجيل {count} د", "count" to HaqReminders.floatingSnoozeMinutes(p))
-                    setOnClickListener {
-                        if (HaqReminders.snoozeFloating(this@HaqOverlayService, smartJob, message.text.toString())) {
-                            removeCard()
-                        }
-                    }
-                }
-                card.addView(snooze, LinearLayout.LayoutParams(-2, -2).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                })
-            }
-            val params = WindowManager.LayoutParams((resources.displayMetrics.widthPixels * .92).toInt(), -2,
+            val card = HaqFloatingReminderCard.create(this, text, p, ::removeCard, smartJob?.let { job ->
+                { if (HaqReminders.snoozeFloating(this, job, text)) removeCard() }
+            })
+            val params = WindowManager.LayoutParams(HaqFloatingReminderCard.width(this), -2,
                 if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
-                gravity = Gravity.CENTER_HORIZONTAL or when (p.optString("position")) { "bottom" -> Gravity.BOTTOM; "center" -> Gravity.CENTER_VERTICAL; else -> Gravity.TOP }
-                y = if (p.optString("position") == "center") 0 else 72
+                gravity = HaqFloatingReminderCard.position(p)
+                y = HaqFloatingReminderCard.offset(p)
             }
             getSystemService(WindowManager::class.java).addView(card, params); view = card
-            if (p.optBoolean("effects", true)) {
-                val animation = p.optString("animation", "zoom")
-                when (animation) {
-                    "zoom", "bounce" -> { card.scaleX = .8f; card.scaleY = .8f }
-                    "height" -> card.scaleY = .1f
-                    "width" -> card.scaleX = .1f
-                    "horizontal" -> card.translationX = 80f
-                    "vertical" -> card.translationY = -80f
-                    else -> card.alpha = 0f
-                }
-                val animator = card.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(350)
-                if (animation == "bounce") animator.setInterpolator(android.view.animation.OvershootInterpolator())
-                animator.start()
-            }
-            val seconds = when (val hide = p.optInt("hide", -1)) { -1 -> (text.split(Regex("\\s+")).size * .6).toInt().coerceIn(5, 120); else -> hide }
+            HaqFloatingReminderCard.animate(card, p)
+            val seconds = when (val hide = p.optInt("hide", -1)) { -1 -> (text.split(Regex("\\s+")).size * .8).toInt().coerceIn(15, 120); else -> hide }
             if (seconds > 0) handler.postDelayed(hideCard, seconds * 1000L)
             if (p.optBoolean("speech")) {
                 queuedSpeech = text
@@ -1168,8 +1135,9 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
                 else speak()
             }
             true
-        } catch (_: Exception) {
-            stopSelf()
+        } catch (failure: Exception) {
+            android.util.Log.w("HaqOverlay", "Cannot show card", failure)
+            removeCard()
             false
         }
     }
@@ -1183,11 +1151,32 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
         handler.removeCallbacksAndMessages(null); removeCard(); speaker?.shutdown(); current = null
         stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy()
         // Fall back to notification center when Android/user stops the service.
-        try { HaqReminders.restore(this) } catch (_: Exception) {}
+        HaqReminders.syncOverlayAlarm(this)
     }
 }
 
 class HaqRemindersBridge(private val activity: MainActivity, private val channel: MethodChannel) {
+    private var floatingPreview: PopupWindow? = null
+
+    private fun previewFloating(text: String, config: JSONObject) {
+        floatingPreview?.dismiss()
+        val popup = PopupWindow(activity)
+        val card = HaqFloatingReminderCard.create(activity, text, config, popup::dismiss, popup::dismiss)
+        popup.contentView = card
+        popup.width = HaqFloatingReminderCard.width(activity)
+        popup.height = WindowManager.LayoutParams.WRAP_CONTENT
+        popup.isOutsideTouchable = true
+        popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        popup.setOnDismissListener {
+            if (floatingPreview === popup) floatingPreview = null
+        }
+        popup.showAtLocation(activity.window.decorView, HaqFloatingReminderCard.position(config),
+            0, HaqFloatingReminderCard.offset(config))
+        floatingPreview = popup
+        HaqFloatingReminderCard.animate(card, config)
+        card.postDelayed({ if (popup.isShowing) popup.dismiss() }, 6_000)
+    }
+
     companion object { const val ADHAN_PERMISSION_SETTINGS = 7353 }
     private var pendingAdhanSettings: MethodChannel.Result? = null
 
@@ -1211,8 +1200,18 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
-                    "scope" -> { HaqReminders.changeScope(activity, call.arguments as String); result.success(null) }
-                    "replace" -> { HaqReminders.replace(activity, JSONObject(call.arguments as Map<*, *>)); result.success(null) }
+                    "scope", "replace" -> {
+                        val app = activity.applicationContext
+                        HaqReminders.scheduler.execute {
+                            try {
+                                if (call.method == "scope") HaqReminders.changeScope(app, call.arguments as String)
+                                else HaqReminders.replace(app, JSONObject(call.arguments as Map<*, *>))
+                                result.success(null)
+                            } catch (failure: Exception) {
+                                result.error("reminders", failure.message, null)
+                            }
+                        }
+                    }
                     "status" -> result.success(HaqReminders.status(activity) +
                         ("nextPrayerAllowed" to NextPrayerNotification.allowed(activity)))
                     "dhikrSoundLibrary" -> result.success(HaqDhikrSounds.library(activity, call.argument<String>("scope") ?: error("scope"), call.argument<String>("purpose") ?: "cue", call.argument<String>("kind")))
@@ -1378,6 +1377,12 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                         result.success(null)
                     }
                     "stopOverlay" -> { activity.stopService(Intent(activity, HaqOverlayService::class.java)); result.success(null) }
+                    "previewFloating" -> {
+                        val config = JSONObject(call.arguments as Map<*, *>)
+                        val text = config.getString("text").trim()
+                        if (text.isNotEmpty()) previewFloating(text, config)
+                        result.success(null)
+                    }
                     "preview" -> {
                         val job = HaqReminders.jobs(HaqReminders.plan(activity)).firstOrNull()
                             ?: JSONObject().put("id", "preview").put("title", HaqReminders.ui(activity, "native.previewTitle", "معاينة تذكيرات حق")).put("body", HaqReminders.ui(activity, "native.previewBody", "هذه معاينة لمظهر التذكير")).put("route", "settings")
@@ -1397,6 +1402,7 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
         channel.invokeMethod("permissionChanged", HaqReminders.status(activity))
     }
     fun dispose() {
+        floatingPreview?.dismiss()
         pendingNotificationPermission?.success(null)
         pendingNotificationPermission = null
         adhanSettingsResult()

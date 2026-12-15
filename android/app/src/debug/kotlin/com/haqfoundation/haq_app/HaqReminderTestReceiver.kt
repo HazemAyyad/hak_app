@@ -19,6 +19,7 @@ class HaqReminderTestReceiver : BroadcastReceiver() {
             else if (kind == "playbackStatus") android.util.Log.i("HaqReminderTest",
                 "Playback=${HaqAdhanService.current?.playback()}")
             else if (kind == "audioNotification") checkAudioNotification(context)
+            else if (kind == "widgetResize") checkWidgetResize(context)
             else if (kind == "widgetPreviews") checkWidgetPreviews(context, intent.getBooleanExtra("catalog", false))
             else if (kind == "notification") checkNotification(context)
             else if (kind == "clearNotification") context.getSystemService(NotificationManager::class.java).cancel("haq-brand-test", 7247)
@@ -43,6 +44,40 @@ class HaqReminderTestReceiver : BroadcastReceiver() {
                 .setContentTitle("حق • اختبار إشعار أثناء الأذان")
                 .setContentText("اختبار محلي مؤقت لاستمرار الصوت")
                 .setTimeoutAfter(5_000).build())
+    }
+
+    private fun checkWidgetResize(context: Context) {
+        val data = WidgetData(JSONObject().put("language", "ar"), JSONArray(), 3 * 3_600_000L)
+        val renderer = HomeWidgetArtwork(context, data)
+        fun textBounds(style: WidgetStyle, width: Int, height: Int): android.graphics.Rect {
+            val view = renderer.render(style, width, height).apply(context, null)
+            val image = view.findViewById<android.widget.ImageView>(R.id.haq_widget_image)
+            val bitmap = (image.drawable as android.graphics.drawable.BitmapDrawable).bitmap
+            val bounds = android.graphics.Rect()
+            for (y in 0 until bitmap.height) {
+                for (x in 0 until bitmap.width) {
+                    if (android.graphics.Color.alpha(bitmap.getPixel(x, y)) > 100) {
+                        bounds.union(x, y, x + 1, y + 1)
+                    }
+                }
+            }
+            check(!bounds.isEmpty && bounds.left > 0 && bounds.right < bitmap.width)
+            check(bounds.top > 0 && bounds.bottom < bitmap.height)
+            return bounds
+        }
+
+        for (style in listOf(WidgetStyle.DHIKR, WidgetStyle.DHIKR_BOLD)) {
+            val small = textBounds(style, 175, 50)
+            val wide = textBounds(style, 245, 50)
+            val tall = textBounds(style, 175, 105)
+            textBounds(style, 105, 40)
+            check(wide.width() > small.width() && tall.height() > small.height()) {
+                "Resize failed for $style: small=$small wide=$wide tall=$tall"
+            }
+        }
+        renderer.render(WidgetStyle.TODAY_DHIKR, 105, 50).apply(context, null)
+        renderer.render(WidgetStyle.TODAY_DHIKR, 245, 105).apply(context, null)
+        android.util.Log.i("HaqWidgetTest", "Remembrance widget resize checks passed")
     }
 
     private fun checkWidgetPreviews(context: Context, catalog: Boolean) {

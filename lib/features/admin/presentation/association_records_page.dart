@@ -279,7 +279,13 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
                 ),
               ),
             ),
-          if (_loading || _exporting) const LinearProgressIndicator(),
+          if (_loading || _exporting)
+            const Center(
+              child: SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(12),
@@ -301,7 +307,18 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
                 final details = [
                   row['national_id'],
                   row['access_code'],
-                  row['status'],
+                  if (widget.module == 'submissions' &&
+                      !associationEnglishSelected(context))
+                    const {
+                          'submitted': 'قيد المراجعة',
+                          'approved': 'مقبول',
+                          'rejected': 'مرفوض',
+                          'correction_requested': 'بانتظار التصحيح',
+                          'archived': 'مؤرشف',
+                        }[row['status']] ??
+                        row['status']
+                  else
+                    row['status'],
                   row['event_date'],
                   row['created_at'],
                 ].where((value) => value != null).join(' · ');
@@ -394,8 +411,9 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
           !widget.record.containsKey(key) &&
           field['default'] != null) {
         value = field['default'];
-        if (field['type'] == 'bool')
+        if (field['type'] == 'bool') {
           value = value == true || value == 1 || value == '1';
+        }
         _changed.add(key);
       }
       _values[key] = value;
@@ -677,7 +695,13 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
                 icon: const Icon(Icons.attach_file),
                 label: const AssociationText('عرض المرفق المحفوظ'),
               ),
-            if (_uploading.contains(key)) const LinearProgressIndicator(),
+            if (_uploading.contains(key))
+              const Center(
+                child: SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
             if (_pendingFiles.containsKey(key))
               TextButton.icon(
                 onPressed: () => _checkFile(key),
@@ -1279,7 +1303,13 @@ class _AssociationLookupSheetState extends State<AssociationLookupSheet> {
               },
             ),
           ),
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading)
+            const Center(
+              child: SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
           if (_error != null) Text(_error!),
           Expanded(
             child: ListView(

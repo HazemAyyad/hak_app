@@ -248,7 +248,10 @@ void main() {
       expect(find.text('Search adhkar'), findsOneWidget);
       expect(find.text('Select all'), findsOneWidget);
       final text = c.content.values.first;
-      expect(find.text(text), findsOneWidget);
+      // The picker sorts short common adhkar ahead of catalog order.
+      await tester.enterText(find.byType(TextField).last, text);
+      await settle(tester);
+      expect(find.widgetWithText(CheckboxListTile, text), findsOneWidget);
       await tester.tap(find.text('Cancel').last);
       await settle(tester);
       expect(c.content.values.first, text);
@@ -460,7 +463,25 @@ void main() {
       expect(c.settings.number('hide', -1), 0);
       await tap(tester, 'مظهر الذكر العائم');
       await tap(tester, 'الصوت والتفاعل');
+      expect(find.text('التأجيل السريع'), findsOneWidget);
+      final toggle = find.descendant(
+        of: find
+            .ancestor(
+              of: find.text('إظهار زر التأجيل'),
+              matching: find.byType(InkWell),
+            )
+            .first,
+        matching: find.byType(Switch),
+      );
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(c.settings.flag('showSmartSnooze'), isFalse);
       expect(find.text('التأجيل السريع'), findsNothing);
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(find.text('التأجيل السريع'), findsOneWidget);
       await tap(tester, 'الصوت والتفاعل');
       await tap(tester, 'مظهر الذكر العائم');
       await capture(tester, 'p26-floating-appearance');

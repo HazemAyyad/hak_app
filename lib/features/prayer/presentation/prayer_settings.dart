@@ -223,7 +223,11 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
           old.label == place.label;
       final custom = _draft.method == PrayerMethod.custom;
       final saved = await widget.controller.save(
-        _draft.copyWith(
+        widget.controller.config.copyWith(
+          method: _draft.method,
+          hanafi: _draft.hanafi,
+          highLatitude: _draft.highLatitude,
+          adjustments: _draft.adjustments,
           location: keepGps ? old : place,
           clearLocation: !hasLocation,
           customFajrAngle: custom ? _angle(_fajrAngle.text) : null,
