@@ -269,6 +269,7 @@
 				97C146EA1CF9000F007C117D /* Sources */,
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
+				41A0F1002F00000100A00001 /* Copy Firebase configuration */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
@@ -381,6 +382,17 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		41A0F1002F00000100A00001 /* Copy Firebase configuration */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			name = "Copy Firebase configuration";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\nconfig=\"$PROJECT_DIR/Runner/GoogleService-Info.plist\"\ndestination=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/GoogleService-Info.plist\"\nif [ -n \"${HAK_IOS_FIREBASE_PLIST_B64:-}\" ]; then\n  config=$(mktemp)\n  trap 'rm -f \"$config\"' EXIT\n  printf '%s' \"$HAK_IOS_FIREBASE_PLIST_B64\" | /usr/bin/base64 -D > \"$config\"\nelif [ -n \"${CM_BUILD_ID:-}\" ]; then\n  echo 'error: HAK_IOS_FIREBASE_PLIST_B64 is required for the Codemagic build.' >&2\n  exit 1\nfi\nif [ -f \"$config\" ]; then\n  bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' \"$config\")\n  project_id=$(/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' \"$config\")\n  if [ \"$bundle_id\" != \"$PRODUCT_BUNDLE_IDENTIFIER\" ] || [ \"$project_id\" != hakapp-8c56d ]; then\n    echo 'error: The Firebase configuration does not match HAK.' >&2\n    exit 1\n  fi\n  cp \"$config\" \"$destination\"\nelse\n  rm -f \"$destination\"\nfi\n";
+		};
 		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
