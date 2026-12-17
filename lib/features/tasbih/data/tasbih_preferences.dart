@@ -5,6 +5,12 @@ class TasbihPreferences {
   final SharedPreferences preferences;
   final String scope;
   String key(String name) => 'tasbih.settings.v1.$scope.$name';
+  bool movingBeads(String id) =>
+      preferences.getBool(key('movingBeads.$id')) ?? false;
+
+  Future<void> setMovingBeads(String id, bool enabled) =>
+      set('movingBeads.$id', enabled);
+
   bool get haptic => preferences.getBool(key('haptic')) ?? true;
   bool get autoCount => haptic && (preferences.getBool(key('auto')) ?? false);
   bool get countSound => preferences.getBool(key('countSound')) ?? false;

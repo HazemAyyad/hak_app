@@ -113,12 +113,7 @@ class QuranHostState extends State<QuranHost> {
     ),
   );
 
-  void openSettings() => _push(
-    QuranReadingSettings(
-      controller: controller,
-      accountBuilder: widget.accountBuilder,
-    ),
-  );
+  void openSettings() => _push(QuranReadingSettings(controller: controller));
   void openAccount() => _push(
     widget.accountBuilder?.call() ?? QuranAccountPage(controller: controller),
   );

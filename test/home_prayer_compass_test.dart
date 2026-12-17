@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:haq_app/core/device/haq_vibration.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,6 +94,17 @@ void main() {
         autoTick: false,
       );
       await controller.save(PrayerConfig(location: place));
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final pulses = <MethodCall>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(HaqVibration.channel, (call) async {
+        pulses.add(call);
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(HaqVibration.channel, null);
+        debugDefaultTargetPlatformOverride = null;
+      });
       var listens = 0, cancels = 0, opened = 0;
       final readings = StreamController<dynamic>.broadcast(
         onListen: () => listens++,
@@ -162,6 +175,7 @@ void main() {
       await reading(2);
       await tester.pump();
       expect(indicator().aligned, isTrue);
+      expect(pulses.map((call) => call.method), ['pulse']);
       final collapsedHandle = tester
           .getTopLeft(find.byKey(const ValueKey('home-prayer-expand-handle')))
           .dy;
@@ -209,6 +223,7 @@ void main() {
       await reading(7);
       await tester.pump();
       expect(arc().aligned, isTrue);
+      expect(pulses, hasLength(1));
       await reading(9);
       await tester.pump();
       expect(arc().aligned, isFalse);
@@ -245,6 +260,7 @@ void main() {
       controller.dispose();
       active.dispose();
       await readings.close();
+      debugDefaultTargetPlatformOverride = null;
       expect(tester.takeException(), isNull);
     },
   );

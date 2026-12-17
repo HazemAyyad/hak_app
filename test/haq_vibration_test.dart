@@ -30,10 +30,12 @@ void main() {
       });
       await HaqVibration.light();
       await HaqVibration.medium();
-      expect(direct.map((call) => call.method), ['pulse', 'pulse']);
+      await HaqVibration.completion();
+      expect(direct.map((call) => call.method), ['pulse', 'pulse', 'pulse']);
       expect(direct.map((call) => call.arguments), [
         {'strong': false},
         {'strong': true},
+        {'strong': true, 'completion': true},
       ]);
       expect(touch, isEmpty);
     },
@@ -68,9 +70,11 @@ void main() {
     });
     await HaqVibration.light();
     await HaqVibration.medium();
+    await HaqVibration.completion();
     expect(touch, [
       'HapticFeedbackType.selectionClick',
       'HapticFeedbackType.mediumImpact',
+      'HapticFeedbackType.heavyImpact',
     ]);
   });
 }

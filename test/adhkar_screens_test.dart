@@ -347,7 +347,7 @@ void main() {
       initialCatalog: catalog,
       activityFactory: () async => activity,
     );
-    await religious.load();
+    await tester.runAsync(religious.load);
     ManagedAppContent snapshot() => ManagedAppContent.parse(
       jsonEncode({
         'schema_version': 1,
@@ -649,7 +649,7 @@ void main() {
       );
       expect(vibration, hasLength(1));
       expect(vibration.single.method, 'pulse');
-      expect(vibration.single.arguments, {'strong': true});
+      expect(vibration.single.arguments, {'strong': true, 'completion': true});
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;

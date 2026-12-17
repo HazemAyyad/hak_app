@@ -23,6 +23,7 @@ import 'package:haq_app/features/quran/presentation/quran_download_pages.dart';
 import 'package:haq_app/features/quran/presentation/quran_tafsir.dart';
 import 'package:haq_app/features/quran/presentation/quran_home_sections.dart';
 import 'package:haq_app/main.dart';
+import 'package:haq_app/settings_pages.dart';
 import 'package:haq_app/core/localization/content_presentation.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/core/localization/religious_translation_library.dart';
@@ -428,22 +429,35 @@ void main() {
       expect(find.text('الصفحة 2'), findsWidgets);
       expect(tester.takeException(), isNull);
       await capture(tester, 'fixed-page');
-      await tester.tap(find.byTooltip('تكبير السورة'));
+      expect(find.byIcon(Icons.fullscreen), findsNothing);
+      controller.setPageDirection(QuranPageDirection.vertical);
+      final bottom = find.byKey(const ValueKey('quran-reader-bottom-controls'));
+      final toolbar = find.byKey(const ValueKey('quran-reader-navigation'));
+      final surface = find.byKey(const ValueKey('quran-reading-surface'));
+      for (final surfaceSize in [const Size(390, 844), const Size(844, 390)]) {
+        tester.view.physicalSize = surfaceSize;
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 4));
+        expect(find.byType(NavigationBar), findsNothing);
+        expect(toolbar, findsNothing);
+        expect(bottom, findsNothing);
+        await tester.tapAt(tester.getBottomLeft(surface) + const Offset(4, -4));
+        await tester.pumpAndSettle();
+        expect(toolbar, findsOneWidget);
+        expect(bottom, findsOneWidget);
+        expect(controller.lastPage, 2);
+      }
+      tester.view.physicalSize = const Size(430, 932);
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsNothing);
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.byTooltip('إغلاق التكبير'), findsNothing);
-      expect(find.text('الصفحة 2'), findsOneWidget);
-      await capture(tester, 'fixed-page-fullscreen');
-      await tester.tap(find.text('الصفحة 2'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('إغلاق التكبير'));
-      await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsNothing);
       expect(controller.lastPage, 2);
       await tester.tap(find.byTooltip('رجوع'));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching:find.byType(FilledButton)));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(FilledButton),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -869,7 +883,7 @@ void main() {
     },
   );
   testWidgets(
-    'general settings opens the Quran account without changing navigation',
+    'returning from the account restores general settings and the More tab',
     (tester) async {
       await showApp(tester);
       await tester.tap(find.text('المزيد').last);
@@ -879,7 +893,11 @@ void main() {
       await tester.tap(find.text('حسابي'));
       await tester.pumpAndSettle();
       expect(find.text('حسابي'), findsOneWidget);
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(QuranHomePage), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+      expect(find.byType(QuranHomePage), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();

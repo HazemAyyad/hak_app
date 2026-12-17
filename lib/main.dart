@@ -1066,10 +1066,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       closeSettings?.call();
       _openQuranSettings();
     },
-    onQuranAccount: () {
-      closeSettings?.call();
-      _openQuranAccount();
-    },
+    onQuranAccount: _openAccount,
     onQuranDownloads: () {
       closeSettings?.call();
       _openQuranDownloads();
@@ -1192,12 +1189,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
   }
 
-  void _openQuranAccount() async {
-    await _openQuran();
-    if (!mounted || _section != AppSection.quran) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _quranKey.currentState?.openAccount();
-    });
+  void _openAccount() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(body: SafeArea(child: _accountHub())),
+      ),
+    );
   }
 
   Widget _accountHub() => AccountHubPage(
@@ -1387,7 +1384,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 : context.homeLabel('ضيف حق'),
             accountPhotoUrl: (_quran.account.profile?['photo_url'] as String?)
                 ?.trim(),
-            onAccount: _openQuranAccount,
+            onAccount: _openAccount,
             onLanguage: _openLanguageSettings,
             onSearch: _openHomeSearch,
             onNotifications: () => _openFeature(AppFeature.messages),

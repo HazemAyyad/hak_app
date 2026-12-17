@@ -81,7 +81,7 @@ class QuranController extends ChangeNotifier {
   double fontSize = 24;
   QuranScriptFont scriptFont = QuranScriptFont.amiri;
   QuranScriptFont? pageFont;
-  bool showTajweed = true;
+  bool showTajweed = false;
   String paper = 'light';
   final Map<String, String> favorites = {};
   final Map<String, String> bookmarks = {};
@@ -133,7 +133,7 @@ class QuranController extends ChangeNotifier {
     scriptFont = QuranScriptFont.amiri;
     pageFont = null;
     landscapeLayout = QuranLandscapeLayout.page;
-    showTajweed = true;
+    showTajweed = false;
     paper = 'light';
     final key = state['lastKey'] as String?;
     lastKey = repository!.byKey.containsKey(key) ? key : null;
@@ -160,7 +160,7 @@ class QuranController extends ChangeNotifier {
     pageFont = QuranScriptFont.values
         .where((font) => font.name == state['pageFont'])
         .firstOrNull;
-    showTajweed = state['tajweed'] is bool ? state['tajweed'] as bool : true;
+    showTajweed = state['tajweed'] == true;
     paper = ['light', 'ivory', 'green', 'dark', 'navy'].contains(state['paper'])
         ? state['paper'] as String
         : 'light';

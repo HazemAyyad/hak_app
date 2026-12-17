@@ -225,7 +225,7 @@ void main() {
   }
 
   test(
-    'page font persists independently and legacy or unknown choices retain the original colored face',
+    'page font persists independently and legacy or unknown choices retain the original font',
     () async {
       c.setPageFont(QuranScriptFont.lateef);
       await c.flushReading();
@@ -236,7 +236,7 @@ void main() {
       c.restoreState(saved);
       expect(c.pageFont, QuranScriptFont.lateef);
       expect(c.scriptFont, QuranScriptFont.amiri);
-      expect(c.showTajweed, true);
+      expect(c.showTajweed, false);
       c.restoreState({'pageFont': 'unknown'});
       expect(c.pageFont, isNull);
       c.restoreState({});
@@ -245,7 +245,7 @@ void main() {
   );
 
   testWidgets(
-    'page settings select five bundled faces and restore the original Tajweed choice',
+    'page settings select five bundled faces and retain the disabled Tajweed preference',
     (tester) async {
       c.setMode(QuranReadingMode.pages);
       await tester.pumpWidget(
@@ -266,8 +266,8 @@ void main() {
         expect(c.pageFont, font);
         expect(
           c.showTajweed,
-          true,
-          reason: 'Changing a face must retain the original Tajweed preference',
+          false,
+          reason: 'Changing a face must retain the saved Tajweed preference',
         );
         expect(
           tester
@@ -280,24 +280,26 @@ void main() {
       await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
       await tester.tap(find.byType(DropdownButtonFormField<String>));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('خط المصحف الأصلي — التجويد').last);
+      await tester.tap(find.text('خط المصحف الأصلي').last);
       await tester.pumpAndSettle();
       expect(c.pageFont, isNull);
-      expect(c.showTajweed, true);
+      expect(c.showTajweed, false);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );
 
   test(
-    'legacy preferences retain original face/color defaults and unknown fields do not select an invalid font',
+    'legacy preferences default to monochrome and unknown fields do not select an invalid font',
     () {
       c.restoreState({'mode': 'continuous', 'fontSize': 24, 'paper': 'light'});
       expect(c.scriptFont, QuranScriptFont.amiri);
+      expect(c.showTajweed, false);
+      c.restoreState({'tajweed': true});
       expect(c.showTajweed, true);
       c.restoreState({'font': 'unknown', 'tajweed': 'false'});
       expect(c.scriptFont, QuranScriptFont.amiri);
-      expect(c.showTajweed, true);
+      expect(c.showTajweed, false);
     },
   );
 
@@ -353,6 +355,7 @@ void main() {
     testWidgets(
       'five usable font choices, live preview and Tajweed toggle fit the settings ${dark ? 'dark' : 'light'}',
       (tester) async {
+        c.setMode(QuranReadingMode.continuous);
         tester.view.physicalSize = const Size(390, 1000);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
@@ -395,7 +398,7 @@ void main() {
         await tester.ensureVisible(toggle);
         await tester.tap(toggle);
         await tester.pumpAndSettle();
-        expect(c.showTajweed, false);
+        expect(c.showTajweed, true);
         await tester.runAsync(() async {
           final image =
               await (boundary.currentContext!.findRenderObject()

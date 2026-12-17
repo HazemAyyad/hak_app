@@ -3,6 +3,8 @@ part of 'tasbih_page.dart';
 class _CounterFace extends StatelessWidget {
   const _CounterFace({
     required this.counter,
+    this.movingBeads = false,
+    this.completed = false,
     required this.increment,
     required this.undo,
     required this.onHold,
@@ -10,10 +12,14 @@ class _CounterFace extends StatelessWidget {
     required this.onReset,
   });
   final TasbihController counter;
+  final bool movingBeads, completed;
   final VoidCallback increment, undo, onHold, onRelease, onReset;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context), style = counter.definition.style;
+    final visibleCount = movingBeads && completed
+        ? counter.definition.goal
+        : counter.current;
     final number = FittedBox(
       fit: BoxFit.scaleDown,
       child: Text(
@@ -59,6 +65,11 @@ class _CounterFace extends StatelessWidget {
       ),
     );
     Widget face = switch (style) {
+      _ when movingBeads => _BeadCounter(
+        total: counter.total,
+        count: visibleCount,
+        goal: counter.definition.goal,
+      ),
       TasbihStyle.classic => dial,
       TasbihStyle.fullscreen => Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -166,7 +177,7 @@ class _CounterFace extends StatelessWidget {
       label: context.tr(
         'tasbih.semantics',
         args: {
-          'count': _tasbihNumber(context, counter.current),
+          'count': _tasbihNumber(context, visibleCount),
           'goal': _tasbihNumber(context, counter.definition.goal),
         },
       ),
@@ -180,7 +191,9 @@ class _CounterFace extends StatelessWidget {
           onTap: increment,
           onLongPress: onHold,
           onHorizontalDragEnd:
-              style == TasbihStyle.circular || style == TasbihStyle.horizontal
+              !movingBeads &&
+                  (style == TasbihStyle.circular ||
+                      style == TasbihStyle.horizontal)
               ? (details) {
                   if (details.primaryVelocity! > 100) {
                     increment();
@@ -190,7 +203,7 @@ class _CounterFace extends StatelessWidget {
                 }
               : null,
           child: SizedBox(
-            height: style == TasbihStyle.fullscreen
+            height: !movingBeads && style == TasbihStyle.fullscreen
                 ? math.max(320, MediaQuery.sizeOf(context).height * .5)
                 : 270,
             width: double.infinity,
@@ -201,6 +214,19 @@ class _CounterFace extends StatelessWidget {
         ),
       ),
     );
+    if (movingBeads) {
+      return DecoratedBox(
+        decoration: const BoxDecoration(
+          borderRadius: BorderRadius.all(Radius.circular(24)),
+          gradient: RadialGradient(
+            center: Alignment(0, .4),
+            radius: 1,
+            colors: [Color(0xFF214941), Color(0xFF0C2224)],
+          ),
+        ),
+        child: face,
+      );
+    }
     return _card(context, face);
   }
 }
@@ -245,4 +271,183 @@ class _BeadsPainter extends CustomPainter {
       color != oldDelegate.color ||
       horizontal != oldDelegate.horizontal ||
       current != oldDelegate.current;
+}
+
+class _BeadCounter extends StatelessWidget {
+  const _BeadCounter({
+    required this.total,
+    required this.count,
+    required this.goal,
+  });
+
+  final int total, count, goal;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    const mint = Color(0xFF80DECA);
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        SizedBox(
+          height: 102,
+          width: double.infinity,
+          child: TweenAnimationBuilder<double>(
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            tween: Tween(begin: total.toDouble(), end: total.toDouble()),
+            builder: (context, position, _) => CustomPaint(
+              painter: _BeadArc(
+                position: position,
+                total: total,
+                count: count,
+                goal: goal,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox.square(
+          dimension: 86,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: CircularProgressIndicator(
+                  value: count / goal,
+                  strokeWidth: 3,
+                  color: mint,
+                  backgroundColor: const Color(0xFF395D58),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(9),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _tasbihNumber(context, count),
+                        key: const ValueKey('tasbih-current'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 29,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        context.tr(
+                          'tasbih.ofGoal',
+                          args: {'goal': _tasbihNumber(context, goal)},
+                        ),
+                        style: const TextStyle(color: mint, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BeadArc extends CustomPainter {
+  const _BeadArc({
+    required this.position,
+    required this.total,
+    required this.count,
+    required this.goal,
+  });
+
+  final double position;
+  final int total, count, goal;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final step = math.min(size.width / 10, 42.0);
+    final radius = step * .38;
+    final center = size.width / 2;
+    Offset onArc(double x) {
+      final normalized = (x - center) / center;
+      return Offset(
+        x,
+        size.height * .69 - normalized * normalized * size.height * .49,
+      );
+    }
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final path = Path()
+      ..moveTo(0, onArc(0).dy)
+      ..quadraticBezierTo(
+        center,
+        size.height * 1.18,
+        size.width,
+        onArc(size.width).dy,
+      );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFF65998C)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+
+    final first = (position - center / step).floor() - 1;
+    final last = (position + center / step).ceil() + 1;
+    for (var bead = first; bead <= last; bead++) {
+      final offset = bead - position;
+      final point = onArc(center + offset * step);
+      final focus = (1 - offset.abs()).clamp(0.0, 1.0);
+      final size = radius * (1 + .19 * focus);
+      final index = (count + bead - total - 1) % goal + 1;
+      final marker = index % 33 == 0;
+      final color = marker ? const Color(0xFFFFA260) : const Color(0xFF65CBB1);
+      if (focus > 0) {
+        canvas.drawCircle(
+          point,
+          size * (1.45 + focus * .24),
+          Paint()
+            ..color = color.withValues(alpha: .45 * focus)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        );
+        canvas.drawCircle(
+          point,
+          size * 1.65,
+          Paint()
+            ..color = color.withValues(alpha: .6 * focus)
+            ..style = PaintingStyle.stroke,
+        );
+      }
+      canvas.drawCircle(
+        point,
+        size,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-.36, -.44),
+            colors: [
+              marker ? const Color(0xFFFFE6B6) : const Color(0xFFE3FFF0),
+              color,
+              marker ? const Color(0xFFB6461D) : const Color(0xFF19635D),
+            ],
+            stops: const [0, .48, 1],
+          ).createShader(Rect.fromCircle(center: point, radius: size)),
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_BeadArc oldDelegate) =>
+      position != oldDelegate.position ||
+      total != oldDelegate.total ||
+      count != oldDelegate.count ||
+      goal != oldDelegate.goal;
 }

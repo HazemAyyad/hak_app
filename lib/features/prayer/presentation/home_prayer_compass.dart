@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../app_appearance.dart';
+import '../../../core/device/haq_vibration.dart';
 import '../../../core/localization/ui_text.dart';
 import '../../../core/localization/app_localization.dart';
 import '../data/heading_controller.dart';
@@ -79,7 +80,11 @@ class _HomePrayerCompassState extends State<HomePrayerCompass>
     final difference = _difference;
     final aligned =
         difference != null && difference.abs() <= (_aligned ? 8 : 5);
-    if (mounted && aligned != _aligned) setState(() => _aligned = aligned);
+    if (!mounted || aligned == _aligned) return;
+    setState(() => _aligned = aligned);
+    if (aligned && widget.active && _visible && _foreground) {
+      unawaited(HaqVibration.medium());
+    }
   }
 
   double? get _difference {

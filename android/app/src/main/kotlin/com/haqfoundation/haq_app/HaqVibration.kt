@@ -30,7 +30,10 @@ class HaqVibration(context: Context, private val channel: MethodChannel) {
             try {
                 when (call.method) {
                     "cancel" -> cancel()
-                    "pulse" -> if (foreground) pulse(call.argument<Boolean>("strong") == true)
+                    "pulse" -> if (foreground) pulse(
+                        call.argument<Boolean>("strong") == true,
+                        call.argument<Boolean>("completion") == true
+                    )
                     "breathing" -> if (foreground) {
                         val phase = call.argument<String>("phase")
                         val milliseconds = call.argument<Number>("milliseconds")?.toLong()
@@ -56,13 +59,13 @@ class HaqVibration(context: Context, private val channel: MethodChannel) {
         if (!value) cancel()
     }
 
-    private fun pulse(strong: Boolean) {
+    private fun pulse(strong: Boolean, completion: Boolean = false) {
         val motor = vibrator ?: return
         if (!motor.hasVibrator()) return
-        val duration = if (strong) 55L else 25L
+        val duration = if (completion) 120L else if (strong) 55L else 25L
         if (Build.VERSION.SDK_INT >= 26) {
             val amplitude = if (motor.hasAmplitudeControl()) {
-                if (strong) 190 else 110
+                if (completion) 255 else if (strong) 190 else 110
             } else VibrationEffect.DEFAULT_AMPLITUDE
             playEffect(motor, VibrationEffect.createOneShot(duration, amplitude))
         } else {

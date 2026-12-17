@@ -17,7 +17,6 @@ import '../data/quran_controller.dart';
 import '../data/quran_repository.dart';
 import 'quran_widgets.dart';
 import 'quran_script.dart';
-import 'quran_account.dart';
 import 'quran_mushaf.dart';
 import 'quran_ornaments.dart';
 import 'quran_reader_player.dart';
@@ -184,27 +183,31 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
 
   void _scheduleControlsHide() {
     _controlsTimer?.cancel();
-    if (controller.mode == QuranReadingMode.ayah) return;
     _controlsTimer = Timer(const Duration(seconds: 4), () {
       if (mounted && !MediaQuery.accessibleNavigationOf(context)) {
-        setState(() => controlsVisible = false);
+        _hideControls();
       }
     });
   }
 
   void _revealControls() {
-    if (!controlsVisible) setState(() => controlsVisible = true);
+    if (!controlsVisible) {
+      setState(() => controlsVisible = true);
+      _notifyReadingSpace();
+    }
     _scheduleControlsHide();
   }
 
+  void _hideControls() {
+    _controlsTimer?.cancel();
+    if (!controlsVisible) return;
+    setState(() => controlsVisible = false);
+    _notifyReadingSpace();
+  }
+
   void _toggleControls() {
-    if (controller.mode == QuranReadingMode.ayah) {
-      _revealControls();
-      return;
-    }
     if (controlsVisible) {
-      _controlsTimer?.cancel();
-      setState(() => controlsVisible = false);
+      _hideControls();
     } else {
       _revealControls();
     }
@@ -257,7 +260,9 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
   }
 
   bool get _usesFullReadingSpace =>
-      fullscreen || controller.mode == QuranReadingMode.pages;
+      fullscreen ||
+      !controlsVisible ||
+      controller.mode == QuranReadingMode.pages;
 
   void _notifyReadingSpace() {
     widget.onFullscreenChanged(_usesFullReadingSpace);
@@ -539,8 +544,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                           if (notification.direction ==
                                   ScrollDirection.reverse &&
                               controlsVisible) {
-                            _controlsTimer?.cancel();
-                            setState(() => controlsVisible = false);
+                            _hideControls();
                           } else if (notification.direction ==
                               ScrollDirection.forward) {
                             _revealControls();
@@ -595,53 +599,57 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (controlsVisible && !pageMode && selected != null)
-                          Material(
-                            color: _paper(context),
-                            elevation: 2,
-                            child: _selectionTools(context),
-                          ),
-                        if (!playerHidden)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                            child: QuranReaderPlayer(
-                              media: controller.audio,
-                              repository: repo,
-                              surah: surahId,
-                              selected: selected,
-                              readingStart: verse,
-                              expanded: playerExpanded,
-                              onToggleExpanded: () => setState(
-                                () => playerExpanded = !playerExpanded,
+                  if (controlsVisible)
+                    Align(
+                      key: const ValueKey('quran-reader-bottom-controls'),
+                      alignment: Alignment.bottomCenter,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (controlsVisible && !pageMode && selected != null)
+                            Material(
+                              color: _paper(context),
+                              elevation: 2,
+                              child: _selectionTools(context),
+                            ),
+                          if (!playerHidden)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                              child: QuranReaderPlayer(
+                                media: controller.audio,
+                                repository: repo,
+                                surah: surahId,
+                                selected: selected,
+                                readingStart: verse,
+                                expanded: playerExpanded,
+                                onToggleExpanded: () => setState(
+                                  () => playerExpanded = !playerExpanded,
+                                ),
+                                onReciter: () => _reciter(
+                                  verse:
+                                      selected != null ||
+                                      controller.audio.current?.ayah != null ||
+                                      controller.audio.current == null,
+                                ),
+                                onHide: (_) =>
+                                    setState(() => playerHidden = true),
                               ),
-                              onReciter: () => _reciter(
-                                verse:
-                                    selected != null ||
-                                    controller.audio.current?.ayah != null ||
-                                    controller.audio.current == null,
+                            ),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
                               ),
-                              onHide: (_) =>
-                                  setState(() => playerHidden = true),
+                              child: ReadingDurationBadge(
+                                stopwatch: _readingTime,
+                                active: TickerMode.valuesOf(context).enabled,
+                              ),
                             ),
                           ),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: ReadingDurationBadge(
-                              stopwatch: _readingTime,
-                              active: TickerMode.valuesOf(context).enabled,
-                            ),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -804,12 +812,6 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                 ),
               ),
             ],
-          )
-        else if (!fullscreen)
-          IconButton(
-            tooltip: context.quranLabel('تكبير السورة'),
-            onPressed: () => _setFullscreen(true),
-            icon: Icon(Icons.fullscreen, color: _ink(context)),
           ),
       ],
     ),
@@ -1656,10 +1658,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
           backgroundColor: AppPalette.of(context).background,
           body: SafeArea(
             bottom: false,
-            child: QuranReadingSettings(
-              controller: controller,
-              accountBuilder: widget.accountBuilder,
-            ),
+            child: QuranReadingSettings(controller: controller),
           ),
         ),
       ),
@@ -1669,12 +1668,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
 }
 
 class QuranReadingSettings extends StatelessWidget {
-  const QuranReadingSettings({
-    super.key,
-    required this.controller,
-    this.accountBuilder,
-  });
-  final Widget Function()? accountBuilder;
+  const QuranReadingSettings({super.key, required this.controller});
   final QuranController controller;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -1691,39 +1685,6 @@ class QuranReadingSettings extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 105),
           child: Column(
             children: [
-              QCard(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    Icons.account_circle_outlined,
-                    color: qAccent(context),
-                  ),
-                  title: Text(
-                    context.tr('account.simple.title', fallback: 'حسابي'),
-                    style: qText(context, size: 16, weight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    context.quranLabel(
-                      'حفظ المفضلة والعلامات والتقدم على حسابك',
-                    ),
-                    style: qText(context, size: 11),
-                  ),
-                  trailing: const Icon(Icons.chevron_left),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => Scaffold(
-                        body: SafeArea(
-                          child:
-                              accountBuilder?.call() ??
-                              QuranAccountPage(controller: controller),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
               QCard(
                 padding: const EdgeInsets.all(10),
                 child: Column(

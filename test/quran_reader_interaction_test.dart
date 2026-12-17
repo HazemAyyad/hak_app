@@ -303,45 +303,38 @@ void main() {
     },
   );
 
-  testWidgets(
-    'system and toolbar back confirm leaving the reading session after fullscreen',
-    (tester) async {
-      const display = MethodChannel('com.haqfoundation.haq_app/reading_screen');
-      final wakeRequests = <bool>[];
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(display, (call) async {
-        if (call.method == 'setKeepScreenOn') {
-          wakeRequests.add(call.arguments as bool);
-        }
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(display, null));
-      await open(tester, '1:1', QuranReadingMode.pages);
-      expect(wakeRequests.last, isTrue);
-      await tester.tap(find.byIcon(Icons.fullscreen));
-      await tester.pumpAndSettle();
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.byType(QuranReader), findsOneWidget);
-      expect(wakeRequests.last, isTrue);
-      expect(find.byIcon(Icons.fullscreen), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.textContaining('مدة الجلسة '), findsOneWidget);
-      await tester.tap(find.text('متابعة القراءة'));
-      await tester.pumpAndSettle();
-      expect(find.byType(QuranReader), findsOneWidget);
-      await tester.tap(find.byTooltip('رجوع'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'مغادرة'));
-      await tester.pumpAndSettle();
-      expect(find.byType(QuranReader), findsNothing);
-      expect(find.byType(QuranHomePage), findsOneWidget);
-      expect(wakeRequests.last, isFalse);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpAndSettle();
-    },
-  );
+  testWidgets('system and toolbar back confirm leaving the reading session', (
+    tester,
+  ) async {
+    const display = MethodChannel('com.haqfoundation.haq_app/reading_screen');
+    final wakeRequests = <bool>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(display, (call) async {
+      if (call.method == 'setKeepScreenOn') {
+        wakeRequests.add(call.arguments as bool);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(display, null));
+    await open(tester, '1:1', QuranReadingMode.pages);
+    expect(wakeRequests.last, isTrue);
+    expect(find.byIcon(Icons.fullscreen), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('مدة الجلسة '), findsOneWidget);
+    await tester.tap(find.text('متابعة القراءة'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuranReader), findsOneWidget);
+    await tester.tap(find.byTooltip('رجوع'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'مغادرة'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuranReader), findsNothing);
+    expect(find.byType(QuranHomePage), findsOneWidget);
+    expect(wakeRequests.last, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
 
   testWidgets(
     'reader search opens the result page and highlights the complete ayah',
@@ -533,7 +526,7 @@ void main() {
   });
 
   testWidgets(
-    'night theme darkens ivory paper and ayah controls stay visible after time, taps and mode changes',
+    'night theme darkens ivory paper and ayah controls hide and return together',
     (tester) async {
       controller.setPaper('ivory');
       await open(tester, '2:9', QuranReadingMode.ayah);
@@ -552,12 +545,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('quran-reader-navigation')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.byTooltip('مشاركة الآية'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('quran-reader-bottom-controls')),
+        findsNothing,
+      );
+      expect(find.byTooltip('مشاركة الآية'), findsNothing);
       await tester.tapAt(tester.getBottomLeft(surface) + const Offset(10, -10));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('quran-reader-search')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('quran-reader-bottom-controls')),
+        findsOneWidget,
+      );
       expect(find.byTooltip('مشاركة الآية'), findsOneWidget);
       controller.setMode(QuranReadingMode.continuous);
       await tester.pump(const Duration(seconds: 5));
@@ -776,7 +777,7 @@ void main() {
       expect(pages.requested, isEmpty);
       final back = find.byTooltip('رجوع').last;
       expect(tester.getCenter(back).dx, greaterThan(370));
-      expect(tester.getCenter(find.byIcon(Icons.fullscreen)).dx, lessThan(100));
+      expect(find.byIcon(Icons.fullscreen), findsNothing);
       final data = await controller.content.page(2, repository);
       final word = data.words.firstWhere((w) => w.key == '2:2');
       final wordTarget = find.byKey(

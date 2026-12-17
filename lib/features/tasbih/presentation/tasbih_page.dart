@@ -590,6 +590,7 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
     c.activity.quran.preferences!,
     c.scope,
   );
+  bool get _movingBeads => _settings.movingBeads(c.definition.id);
   late final _voice = TasbihVoice(widget.speech ?? DeviceTasbihSpeech.shared);
   Timer? _auto;
   Timer? _voiceFeedbackTimer;
@@ -690,7 +691,14 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
     });
     if (fromVoice) _showVoiceFeedback(true);
     if (_settings.haptic) {
-      unawaited(fromVoice ? HaqVibration.medium() : HaqVibration.light());
+      unawaited(
+        completed
+            ? HaqVibration.completion()
+            : fromVoice ||
+                  (_movingBeads && c.current > 0 && c.current % 33 == 0)
+            ? HaqVibration.medium()
+            : HaqVibration.light(),
+      );
     }
     if (_settings.countSound || _settings.goalSound && completed) {
       unawaited(SystemSound.play(SystemSoundType.click));
@@ -768,29 +776,41 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
     (context) => SimpleDialog(
       title: Text(context.tasbihLabel('شكل المسبحة')),
       children: [
-        RadioGroup<TasbihStyle>(
-          groupValue: c.definition.style,
+        RadioGroup<String>(
+          groupValue: _movingBeads ? 'movingBeads' : c.definition.style.name,
           onChanged: (style) {
             Navigator.pop(context);
-            if (style != null) unawaited(c.style(style));
+            if (style != null) unawaited(_selectStyle(style));
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final style in TasbihStyle.values)
-                RadioListTile<TasbihStyle>(
+                RadioListTile<String>(
                   key: ValueKey('style-${style.name}'),
-                  value: style,
+                  value: style.name,
                   title: Text(
                     context.tasbihLabel(tasbihStyleNames[style.index]),
                   ),
                 ),
+              RadioListTile<String>(
+                key: const ValueKey('style-movingBeads'),
+                value: 'movingBeads',
+                title: Text(context.tr('tasbih.movingBeads')),
+              ),
             ],
           ),
         ),
       ],
     ),
   );
+  Future<void> _selectStyle(String style) async {
+    final movingBeads = style == 'movingBeads';
+    if (!movingBeads) await c.style(TasbihStyle.values.byName(style));
+    await _settings.setMovingBeads(c.definition.id, movingBeads);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _settingsDialog() => _dialog<void>(
     (context) => StatefulBuilder(
       builder: (context, update) => AlertDialog(
@@ -1165,7 +1185,8 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
         ),
       );
     }
-    if (c.definition.style == TasbihStyle.fullscreen &&
+    if (!_movingBeads &&
+        c.definition.style == TasbihStyle.fullscreen &&
         MediaQuery.sizeOf(context).height >= 600) {
       return Scaffold(
         backgroundColor: p.background,
@@ -1262,6 +1283,8 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                 const SizedBox(height: 16),
                 _CounterFace(
                   counter: c,
+                  movingBeads: _movingBeads,
+                  completed: _completedRound != null && c.current == 0,
                   increment: _increment,
                   undo: () => c.undo(),
                   onHold: _hold,
@@ -1270,8 +1293,9 @@ class _TasbihReaderPageState extends State<TasbihReaderPage>
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  c.definition.style == TasbihStyle.circular ||
-                          c.definition.style == TasbihStyle.horizontal
+                  !_movingBeads &&
+                          (c.definition.style == TasbihStyle.circular ||
+                              c.definition.style == TasbihStyle.horizontal)
                       ? context.tasbihLabel(
                           'اسحب لليمين للزيادة ولليسار للنقصان',
                         )

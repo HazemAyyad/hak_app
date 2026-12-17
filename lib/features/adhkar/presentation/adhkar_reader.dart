@@ -341,7 +341,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
     }
     if (!mounted || c.remaining(item.id) >= before) return;
     if (c.settings.hapticZero && c.remaining(item.id) == 0) {
-      unawaited(HaqVibration.medium());
+      unawaited(HaqVibration.completion());
     } else if (c.settings.hapticEvery) {
       unawaited(HaqVibration.light());
     }

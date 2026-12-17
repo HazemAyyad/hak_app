@@ -11,6 +11,21 @@ abstract final class HaqVibration {
   static Future<void> light() => _pulse(false);
   static Future<void> medium() => _pulse(true);
 
+  static Future<void> completion() async {
+    if (kIsWeb) return;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _android('pulse', {'strong': true, 'completion': true});
+    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+      try {
+        await HapticFeedback.heavyImpact();
+      } on PlatformException {
+        // Unavailable hardware must not interrupt counting.
+      } on MissingPluginException {
+        // The feature can also run without a platform implementation.
+      }
+    }
+  }
+
   static Future<void> _pulse(bool strong) async {
     if (kIsWeb) return;
     if (defaultTargetPlatform == TargetPlatform.android) {

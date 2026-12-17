@@ -289,6 +289,46 @@ void main() {
     },
   );
 
+  testWidgets('the bead counter shows progress and fills at the goal', (
+    tester,
+  ) async {
+    for (var i = 0; i < 32; i++) {
+      await tester.runAsync(counter.increment);
+    }
+    await pump(tester, width: 320);
+    final face = find.byKey(const ValueKey('tasbih-face'));
+    final ring = find.descendant(
+      of: face,
+      matching: find.byType(CircularProgressIndicator),
+    );
+    double? progress() => tester.widget<CircularProgressIndicator>(ring).value;
+    expect(ring, findsNothing);
+    final shapePicker = find.byIcon(Icons.palette_outlined);
+    await tester.tap(shapePicker);
+    await settle(tester);
+    final moving = find.byKey(const ValueKey('style-movingBeads'));
+    await tester.ensureVisible(moving);
+    await tester.tap(moving);
+    await settle(tester);
+    expect(counter.definition.style, TasbihStyle.circular);
+    expect(progress(), closeTo(32 / 33, .0001));
+    await tester.tap(face);
+    await settle(tester);
+    expect(counter.rounds, 1);
+    expect(progress(), 1);
+    await tester.tap(face);
+    await settle(tester);
+    expect(progress(), closeTo(1 / 33, .0001));
+    await tester.tap(shapePicker);
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('style-circular')));
+    await settle(tester);
+    expect(ring, findsNothing);
+    expect(counter.current, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'touch, long press undo, swipes and buttons update exactly once at narrow width',
     (tester) async {
