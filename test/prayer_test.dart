@@ -358,12 +358,15 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       var measured = now;
+      var accuracy = 40.0;
+      var precise = true;
       messenger.setMockMethodCallHandler(
         channel,
         (call) async => {
           'lat': 31.53,
           'lng': 35.1,
-          'accuracy': 40.0,
+          'accuracy': accuracy,
+          'precise': precise,
           'zone': 'GMT+02:00',
           'altitude': 920.0,
           'measured': measured.millisecondsSinceEpoch,
@@ -375,6 +378,18 @@ void main() {
       expect(c.config.location!.altitude, 920);
       expect(c.config.location!.zone, 'Asia/Hebron');
       expect(c.today, isNotNull);
+
+      accuracy = 12000;
+      await c.locate();
+      expect(c.config.location!.accuracy, 40);
+      expect(c.error, isNotNull);
+
+      precise = false;
+      await c.locate();
+      expect(c.config.location!.accuracy, 12000);
+      expect(c.config.location!.approximateName, isTrue);
+      expect(c.locationNotice, contains('موقع تقريبي'));
+
       measured = now.subtract(const Duration(hours: 1));
       await c.locate();
       expect(c.config.location!.measuredAt, now);

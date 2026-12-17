@@ -496,7 +496,7 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
       guard let self = self else { result(nil); return }
       switch call.method {
       case "status":
-        let status = CLLocationManager.authorizationStatus()
+        let status = self.authorizationStatus
         result(["permission": status == .authorizedWhenInUse || status == .authorizedAlways,
                 "enabled": CLLocationManager.locationServicesEnabled(), "zone": TimeZone.current.identifier,
                 "heading": CLLocationManager.headingAvailable()])
@@ -504,7 +504,7 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
         guard self.pending == nil else { result(FlutterError(code: "busy", message: "Location request pending", details: nil)); return }
         self.pending = result; self.requested = false
         if !CLLocationManager.locationServicesEnabled() { self.fail("disabled", "Location services disabled") }
-        else if CLLocationManager.authorizationStatus() == .notDetermined { self.manager.requestWhenInUseAuthorization() }
+        else if self.authorizationStatus == .notDetermined { self.manager.requestWhenInUseAuthorization() }
         else { self.authorized() }
       case "settings":
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -515,7 +515,7 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
               (-90...90).contains(lat), (-180...180).contains(lng) else {
           result(FlutterError(code: "location", message: "Invalid coordinates", details: nil)); return
         }
-        let status = CLLocationManager.authorizationStatus()
+        let status = self.authorizationStatus
         guard status == .authorizedWhenInUse || status == .authorizedAlways else { result(nil); return }
         var finished = false
         let timeout = DispatchWorkItem { [weak self] in
@@ -549,9 +549,14 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
       }
     }
   }
+  private var authorizationStatus: CLAuthorizationStatus {
+    if #available(iOS 14.0, *) { return manager.authorizationStatus }
+    return CLLocationManager.authorizationStatus()
+  }
+
   private func authorized() {
     guard pending != nil else { return }
-    let status = CLLocationManager.authorizationStatus()
+    let status = authorizationStatus
     if status == .denied || status == .restricted { fail("denied", "Location permission denied") }
     else if (status == .authorizedWhenInUse || status == .authorizedAlways) && !requested {
       requested = true
@@ -565,8 +570,15 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
   func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) { authorized() }
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard let result = pending else { return }
+    let precise: Bool
+    if #available(iOS 14.0, *) {
+      precise = manager.accuracyAuthorization == .fullAccuracy
+    } else {
+      precise = true
+    }
+    let accuracyLimit: CLLocationAccuracy = precise ? 5_000 : 25_000
     guard let location = locations.last(where: {
-      $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 5000 &&
+      $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= accuracyLimit &&
         abs($0.timestamp.timeIntervalSinceNow) <= 300
     }) else { return }
     pending = nil; timeout?.cancel(); timeout = nil
@@ -577,7 +589,7 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
     if location.verticalAccuracy >= 0 && location.altitude.isFinite {
       response["altitude"] = location.altitude
     }
-    if #available(iOS 14.0, *) { response["precise"] = manager.accuracyAuthorization == .fullAccuracy }
+    response["precise"] = precise
     result(response)
   }
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -596,7 +608,7 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
     guard CLLocationManager.headingAvailable() else { events(FlutterError(code: "sensor", message: "Heading sensor unavailable", details: nil)); return nil }
     sink = events
     _ = updateHeadingOrientation()
-    let status = CLLocationManager.authorizationStatus()
+    let status = authorizationStatus
     if status == .authorizedWhenInUse || status == .authorizedAlways { manager.startUpdatingLocation() }
     manager.startUpdatingHeading()
     return nil

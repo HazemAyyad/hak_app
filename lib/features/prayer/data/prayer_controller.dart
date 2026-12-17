@@ -309,7 +309,9 @@ class PrayerController extends ChangeNotifier {
           isUtc: true,
         ),
       );
-      if (measured.accuracy! > 5000 ||
+      final reducedAccuracy = raw['precise'] == false;
+      final accuracyLimit = reducedAccuracy ? 25000 : 5000;
+      if (measured.accuracy! > accuracyLimit ||
           now.difference(measured.measuredAt!).abs() >
               const Duration(minutes: 5)) {
         throw StateError('Stale location');
@@ -352,7 +354,7 @@ class PrayerController extends ChangeNotifier {
       }
 
       var city = name('city'), country = name('country');
-      final precise = raw['precise'] != false && measured.accuracy! <= 200;
+      final precise = !reducedAccuracy && measured.accuracy! <= 200;
       var district = precise ? name('district') : null;
       final validNames = country != null && (city != null || district != null);
       final nearbyDistrict = precise && district == null
@@ -376,7 +378,8 @@ class PrayerController extends ChangeNotifier {
         }
       }
       final near = catalog?.nearby(measured.latitude, measured.longitude);
-      final approximateName = nearbyDistrict != null || !validNames;
+      final approximateName =
+          reducedAccuracy || nearbyDistrict != null || !validNames;
       final label = nearbyDistrict != null || validNames
           ? parts.join('، ')
           : near == null
@@ -405,7 +408,9 @@ class PrayerController extends ChangeNotifier {
           !_disposed &&
           scope == owner &&
           identical(config.location, place)) {
-        locationNotice = nearbyDistrict != null
+        locationNotice = reducedAccuracy
+            ? 'تم تحديد موقع تقريبي: ${place.label}. فعّل الموقع الدقيق إذا احتجت لدقة أعلى.'
+            : nearbyDistrict != null
             ? 'تم تحديث الإحداثيات؛ اسم أقرب حي تقريبي: ${place.label}.'
             : validNames
             ? 'تم تحديث الموقع: ${place.label}${precise ? '' : '؛ اسم الحي يحتاج موقعًا أدق. فعّل الموقع الدقيق وأعد التحديث.'}'
