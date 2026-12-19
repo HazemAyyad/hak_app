@@ -30,6 +30,7 @@ class _AssociationSystemPageState extends State<AssociationSystemPage> {
     'event_reminder_minutes': 'مدة تذكير الفعالية الافتراضية بالدقائق',
   };
   final _controllers = <String, TextEditingController>{};
+  List<String>? _countries;
   final _form = GlobalKey<FormState>();
   Map<String, dynamic>? _data;
   String? _error, _status;
@@ -87,6 +88,7 @@ class _AssociationSystemPageState extends State<AssociationSystemPage> {
       }
       setState(() {
         _data = data;
+        _countries = null;
         _loading = false;
         _dirty = false;
       });
@@ -120,6 +122,7 @@ class _AssociationSystemPageState extends State<AssociationSystemPage> {
     });
     try {
       final record = {
+        if (_countries != null) 'beneficiary_allowed_countries': _countries,
         for (final entry in _controllers.entries)
           if (entry.value.text.trim() !=
               '${(_data!['record'] as Map?)?[entry.key] ?? ''}')
@@ -166,6 +169,93 @@ class _AssociationSystemPageState extends State<AssociationSystemPage> {
     return '$value';
   }
 
+  Future<void> _editCountries() async {
+    final selected =
+        (_countries ??
+                List<String>.from(
+                  (_data!['record'] as Map?)?['beneficiary_allowed_countries']
+                          as List? ??
+                      [],
+                ))
+            .toSet();
+    final options = _data!['country_options'] as List;
+    final english = associationEnglishSelected(context);
+    String query = '';
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: Text(
+            english
+                ? 'Allowed beneficiary countries'
+                : 'الدول المسموحة للمستفيدين',
+          ),
+          content: SizedBox(
+            width: 440,
+            height: 440,
+            child: Column(
+              children: [
+                TextField(
+                  decoration: InputDecoration(
+                    labelText: english ? 'Search countries' : 'البحث عن دولة',
+                  ),
+                  onChanged: (value) =>
+                      update(() => query = value.trim().toLowerCase()),
+                ),
+                CheckboxListTile(
+                  title: Text(english ? 'All countries' : 'جميع الدول'),
+                  value: selected.isEmpty,
+                  onChanged: (checked) {
+                    if (checked == true) update(selected.clear);
+                  },
+                ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final country in options)
+                        if ('${country['name']} ${country['name_ar']} ${country['code']}'
+                            .toLowerCase()
+                            .contains(query))
+                          CheckboxListTile(
+                            title: Text(
+                              '${country[english ? 'name' : 'name_ar']}',
+                            ),
+                            subtitle: Text('${country['code']}'),
+                            value: selected.contains(country['code']),
+                            onChanged: (checked) => update(() {
+                              if (checked == true) {
+                                selected.add(country['code'] as String);
+                              } else {
+                                selected.remove(country['code']);
+                              }
+                            }),
+                          ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(english ? 'Cancel' : 'إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, selected.toList()..sort()),
+              child: Text(english ? 'Apply' : 'اعتماد'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result != null && mounted)
+      setState(() {
+        _countries = result;
+        _dirty = true;
+      });
+  }
+
   List<Widget> _settingsContent() => [
     Form(
       key: _form,
@@ -207,17 +297,50 @@ class _AssociationSystemPageState extends State<AssociationSystemPage> {
                     ? 'أدخل بريدًا صالحًا'
                     : null,
                 onChanged: (_) => setState(
-                  () => _dirty = _controllers.entries.any(
-                    (e) =>
-                        e.value.text.trim() !=
-                        '${(_data!['record'] as Map?)?[e.key] ?? ''}',
-                  ),
+                  () => _dirty =
+                      _countries != null ||
+                      _controllers.entries.any(
+                        (e) =>
+                            e.value.text.trim() !=
+                            '${(_data!['record'] as Map?)?[e.key] ?? ''}',
+                      ),
                 ),
               ),
             ),
         ],
       ),
     ),
+    if (_data!['country_options'] is List)
+      ListTile(
+        leading: const Icon(Icons.public),
+        title: Text(
+          associationEnglishSelected(context)
+              ? 'Allowed beneficiary countries'
+              : 'الدول المسموحة للمستفيدين',
+        ),
+        subtitle: Text(() {
+          final countries =
+              _countries ??
+              List<String>.from(
+                (_data!['record'] as Map?)?['beneficiary_allowed_countries']
+                        as List? ??
+                    [],
+              );
+          if (countries.isEmpty)
+            return associationEnglishSelected(context)
+                ? 'All countries'
+                : 'جميع الدول';
+          final key = associationEnglishSelected(context) ? 'name' : 'name_ar';
+          final names = {
+            for (final country in _data!['country_options'] as List)
+              country['code']: country[key],
+          };
+          return countries.map((code) => names[code] ?? code).join('، ');
+        }()),
+        onTap: _data!['can_edit'] == true && !_saving && !_queued
+            ? _editCountries
+            : null,
+      ),
     if (_data!['can_edit'] == true)
       FilledButton.icon(
         onPressed: !_dirty || _saving || _queued ? null : _save,

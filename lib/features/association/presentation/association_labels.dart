@@ -5,7 +5,8 @@ const associationEnglish = <String, String>{
   "فتح الخريطة": "Open map",
   "تعذر فتح الخريطة": "Unable to open map",
   "تأكيد الاعتذار": "Decline invitation",
-  "الرد نهائي ولا يمكنك تغييره بعد التأكيد.": "Your response is final and cannot be changed.",
+  "الرد نهائي ولا يمكنك تغييره بعد التأكيد.":
+      "Your response is final and cannot be changed.",
   "أفراد الأسرة": "Family members",
   'كل المستخدمين': 'All users',
   'مفعّل': 'Active',
@@ -214,6 +215,10 @@ const associationEnglish = <String, String>{
   'إتمام': 'Complete',
   'حذف': 'Delete',
   'استعادة': 'Restore',
+  'رفع منع الإرسال': 'Remove sending restriction',
+  'مسجّل في كشف الكراسي السابق': 'Listed in the previous wheelchair register',
+  'لا يوجد سجل في كشف الكراسي السابق':
+      'No entry in the previous wheelchair register',
   'تسجيل دعوة حضور': 'Record attendance invitation',
   'تأكيد الحضور': 'Confirm attendance',
   'تأكيد الاستفادة': 'Confirm assistance',

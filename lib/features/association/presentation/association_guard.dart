@@ -26,6 +26,7 @@ class AssociationGuard extends StatelessWidget {
           (admin
               ? session.admin && session.can('association.enter')
               : session.verified &&
+                    session.profile?['beneficiary_location_required'] != true &&
                     (!requireAssociation ||
                         session.areas.contains('association')));
       return allowed

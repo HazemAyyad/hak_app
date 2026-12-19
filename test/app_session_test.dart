@@ -10,7 +10,7 @@ import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/features/admin/presentation/admin_page.dart';
 import 'package:haq_app/features/admin/presentation/admin_translation_exchange_page.dart';
-import 'package:haq_app/features/association/presentation/association_portal_page.dart';
+import 'package:haq_app/features/association/presentation/association_home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:haq_app/features/account/data/app_session.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
@@ -376,12 +376,24 @@ void main() {
           () => session.login('test@example.test', 'password'),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(AssociationPortalPage), findsOneWidget);
+        expect(find.byType(AssociationHome), findsOneWidget);
       }
 
       Future<void> signOut() async {
         final button = find.widgetWithIcon(FilledButton, Icons.logout);
+        if (find.byType(AssociationHome).evaluate().isNotEmpty) {
+          await tester.scrollUntilVisible(
+            button,
+            250,
+            scrollable: find.descendant(
+              of: find.byType(AssociationHome),
+              matching: find.byType(Scrollable),
+            ).first,
+          );
+        }
         expect(button, findsOneWidget);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
         await tester.runAsync(() async {
           final complete = Completer<void>();
           void onSession() {
@@ -398,7 +410,7 @@ void main() {
         });
         await tester.pumpAndSettle();
         expect(session.profile, isNull);
-        expect(find.byType(AssociationPortalPage), findsNothing);
+        expect(find.byType(AssociationHome), findsNothing);
       }
 
       await signIn();
@@ -480,10 +492,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('ملفي لدى الجمعية ورمزي'), findsNothing);
       final openAdmin = find.widgetWithIcon(
-        FilledButton,
+        ListTile,
         Icons.admin_panel_settings_outlined,
       );
-      await tester.scrollUntilVisible(openAdmin, 250);
+      await tester.ensureVisible(openAdmin);
+      await tester.pumpAndSettle();
       await tester.tap(openAdmin);
       await tester.pumpAndSettle();
       expect(find.byType(AdminPage), findsOneWidget);

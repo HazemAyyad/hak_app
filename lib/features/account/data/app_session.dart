@@ -44,6 +44,23 @@ class AppSession extends ChangeNotifier {
       permissions.contains('admin.enter');
   List<String> get areas => List<String>.from(profile?['areas'] as List? ?? []);
   bool get beneficiary => verified && profile?['beneficiary_access'] == true;
+
+  Future<bool> verifyAssociationLocation(Map<String, dynamic> location) async {
+    final token = _token, generation = _generation;
+    if (!verified || token == null) return false;
+    final result = await _request(
+      'POST',
+      '/account/association-location',
+      token: token,
+      data: location,
+    );
+    if (_disposed || generation != _generation || token != _token) return false;
+    profile = result;
+    sessionRevision++;
+    _emit();
+    return beneficiary;
+  }
+
   bool can(String permission) => admin && permissions.contains(permission);
 
   Future<Map<String, dynamic>> deviceInfo() => _deviceInfo ??=
@@ -390,7 +407,17 @@ class AppSession extends ChangeNotifier {
         throw StateError('Session changed');
       return result;
     } on DioException catch (error) {
-      if ([401, 403].contains(error.response?.statusCode) &&
+      final response = error.response?.data;
+      if (generation == _generation &&
+          response is Map &&
+          response['message'] == 'association_location_required') {
+        profile = {
+          ...?profile,
+          'beneficiary_access': false,
+          'beneficiary_location_required': true,
+        };
+        _emit();
+      } else if ([401, 403].contains(error.response?.statusCode) &&
           generation == _generation) {
         _adminToken = null;
         verified = false;

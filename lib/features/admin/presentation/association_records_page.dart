@@ -1258,6 +1258,16 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
+            if (widget.record['_previous_wheelchair_benefit']
+                case final bool benefited)
+              ListTile(
+                leading: Icon(benefited ? Icons.history : Icons.info_outline),
+                title: AssociationText(
+                  benefited
+                      ? 'مسجّل في كشف الكراسي السابق'
+                      : 'لا يوجد سجل في كشف الكراسي السابق',
+                ),
+              ),
             for (final field in fields)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
@@ -1320,6 +1330,10 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
                       'confirm',
                     'delete',
                     'restore',
+                    if (widget.module == 'beneficiaries' &&
+                        [true, 1].contains(widget.record['is_blocked']) &&
+                        widget.record['_deleted'] != true)
+                      'unblock',
                   ])
                     if ((widget.metadata['actions'] as List? ?? []).contains(
                       action,

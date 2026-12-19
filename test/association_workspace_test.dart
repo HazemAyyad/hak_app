@@ -92,6 +92,40 @@ void main() {
     session.dispose();
   });
 
+  test(
+    'staff offline operation survives reconnect with the same operation ID',
+    () async {
+      var offline = true;
+      session.respond = (method, path, data) {
+        if (offline) {
+          throw DioException(
+            requestOptions: RequestOptions(path: path),
+            type: DioExceptionType.connectionError,
+          );
+        }
+        return {'saved': true};
+      };
+      const path = 'attendance/excuse';
+      final result = await repository.submit('POST', path, {
+        'invitation_id': 12,
+        'reason': 'Beneficiary called',
+      });
+      expect(result['queued'], isTrue);
+      await repository.sync();
+      expect(await store.queue(), hasLength(1));
+      offline = false;
+      await repository.sync();
+      expect(await store.queue(), isEmpty);
+      final attempts = session.calls.where(
+        (call) => call.$2 == 'association/$path',
+      );
+      expect(attempts, hasLength(3));
+      expect(attempts.map((call) => (call.$3 as Map)['operation_id']).toSet(), {
+        result['operation_id'],
+      });
+    },
+  );
+
   testWidgets(
     'beneficiary sees their family request status and loses access after account switch',
     (tester) async {

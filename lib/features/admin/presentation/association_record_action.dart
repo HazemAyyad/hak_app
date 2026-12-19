@@ -2,6 +2,7 @@ import '../../association/presentation/association_labels.dart';
 import 'package:flutter/material.dart';
 
 const associationActionLabels = {
+  'unblock': 'رفع منع الإرسال',
   'review': 'مراجعة',
   'reactivate': 'إعادة تفعيل',
   'complete': 'إتمام',
