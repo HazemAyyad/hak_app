@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../startup/offline_downloads_page.dart';
 import '../core/presentation/section_guide.dart';
 
 import '../app_appearance.dart';
@@ -174,6 +175,16 @@ class _MorePageState extends State<MorePage> {
                     ),
                   ),
                   const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: offlineLabel(
+                      context,
+                      'التنزيلات',
+                      'Offline downloads',
+                      'İndirmeler',
+                    ),
+                    onPressed: () => openOfflineDownloads(context),
+                    icon: const Icon(Icons.download_outlined),
+                  ),
                   Material(
                     color: palette.paleTeal,
                     shape: const CircleBorder(),
@@ -321,7 +332,7 @@ class DirectoryHeader extends StatelessWidget {
     this.compact = false,
     this.preferredHeight,
     this.onBack,
-    this.imageAsset = 'assets/navigation/more_header.png',
+    this.imageAsset = 'assets/navigation/more_header.webp',
   });
   final String title, subtitle;
   final String imageAsset;

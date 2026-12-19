@@ -91,6 +91,45 @@ void main() {
     );
   });
 
+  test(
+    'Friday reminders follow local prayer times independently of adhan',
+    () async {
+      now = DateTime.utc(2026, 12, 10, 8);
+      await c.save(
+        PrayerConfig(
+          location: hebron(),
+          notifications: false,
+          fridayEnabled: false,
+          adjustments: const {'dhuhr': 5, 'asr': 10},
+        ),
+      );
+      expect(c.reminderJobs(days: 3), isEmpty);
+      final jobs = c.reminderJobs(days: 3, includeFridayReminders: true);
+      final thursday = calculatePrayerDay(c.effectiveConfig, now);
+      final friday = calculatePrayerDay(
+        c.effectiveConfig,
+        now.add(const Duration(days: 1)),
+      );
+      int at(PrayerDay day, PrayerName prayer, int offset) => day.moments
+          .firstWhere((moment) => moment.name == prayer)
+          .time
+          .add(Duration(minutes: offset))
+          .millisecondsSinceEpoch;
+      expect(jobs.map((job) => job.at), [
+        at(thursday, PrayerName.maghrib, 0),
+        at(friday, PrayerName.dhuhr, -60),
+        at(friday, PrayerName.dhuhr, 30),
+        at(friday, PrayerName.dhuhr, 120),
+        at(friday, PrayerName.asr, 30),
+      ]);
+      expect(
+        jobs.where((job) => job.title == 'قراءة سورة الكهف'),
+        hasLength(2),
+      );
+      expect(jobs.every((job) => job.route == 'friday'), isTrue);
+    },
+  );
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();

@@ -242,6 +242,9 @@ class AppSession extends ChangeNotifier {
       if (emailErrors is List &&
           emailErrors.contains('ambiguous_credentials')) {
         error = 'account.ambiguousCredentials';
+      } else if (emailErrors is List &&
+          emailErrors.contains('beneficiary_enrollment_required')) {
+        error = 'account.beneficiaryEnrollmentRequired';
       } else if (e.response?.statusCode == 422 &&
           emailErrors is List &&
           emailErrors.contains('invalid_credentials')) {

@@ -70,6 +70,7 @@ class AppSettings extends ChangeNotifier {
       ? _data[key] as bool
       : {
           'sound',
+          'friday',
           'ordered',
           'effects',
           'showSmartSnooze',

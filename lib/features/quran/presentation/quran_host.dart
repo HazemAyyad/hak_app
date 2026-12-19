@@ -443,7 +443,7 @@ class QuranHomePage extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Image.asset(
-                        'assets/quran/quran_cover.png',
+                        'assets/quran/quran_cover.webp',
                         width: 60,
                         height: 92,
                         fit: BoxFit.contain,

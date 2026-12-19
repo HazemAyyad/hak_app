@@ -34,7 +34,7 @@ void main() {
   });
 
   test(
-    'three bundled pairs install offline and repair damaged cache',
+    'the default bundled pair installs offline and repairs damaged cache',
     () async {
       final dio = Dio();
       var requests = 0;
@@ -60,11 +60,11 @@ void main() {
       );
       await library.initialize();
       expect(library.error, isNull);
-      expect(library.downloaded, {'nusuk-1', 'nusuk-2', 'nusuk-7'});
+      expect(library.downloaded, {defaultAdhanVoiceId});
       expect(requests, 0);
-      expect(await library.download(adhanVoices.first), true);
-      expect(prepared.first, 'nusuk-1');
-      expect(prepared.last, endsWith('/nusuk-1-takbeer.mp3'));
+      expect(await library.download(adhanVoiceById(defaultAdhanVoiceId)!), true);
+      expect(prepared.first, defaultAdhanVoiceId);
+      expect(prepared.last, endsWith('/$defaultAdhanVoiceId-takbeer.mp3'));
       for (final voice in adhanVoices.where((v) => v.bundled)) {
         final full = File('${folder.path}/adhans/${voice.id}.mp3');
         final short = File('${folder.path}/adhans/${voice.id}-takbeer.mp3');
@@ -78,7 +78,7 @@ void main() {
         );
       }
       await File(
-        '${folder.path}/adhans/nusuk-1-takbeer.mp3',
+        '${folder.path}/adhans/$defaultAdhanVoiceId-takbeer.mp3',
       ).writeAsBytes([1, 2, 3]);
       library.dispose();
       final restored = AdhanLibrary(
@@ -87,7 +87,7 @@ void main() {
         audio: _Audio(),
       );
       await restored.initialize();
-      expect(restored.downloaded, {'nusuk-1', 'nusuk-2', 'nusuk-7'});
+      expect(restored.downloaded, {defaultAdhanVoiceId});
       expect(restored.error, isNull);
       expect(requests, 0);
       restored.dispose();

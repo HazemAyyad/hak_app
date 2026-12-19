@@ -14,6 +14,8 @@ import '../data/quran_repository.dart';
 import '../data/quran_divisions.dart';
 import '../data/quran_font_appearance.dart';
 import '../data/quran_page_downloads.dart';
+import '../../../startup/offline_content.dart';
+import '../../../startup/offline_downloads_page.dart';
 import 'quran_page_viewport.dart';
 import 'quran_prepared_surface.dart';
 import 'quran_mushaf_line.dart';
@@ -90,6 +92,9 @@ class _QuranMushafState extends State<QuranMushaf> {
   @override
   void initState() {
     super.initState();
+    if (widget.content.mushaf.assets == null) {
+      OfflineContent.instance.initialize().ignore();
+    }
     current = widget.page;
     pages = PageController(initialPage: current - widget.firstPage);
     rasterQueue = QuranSheetRasterQueue(pages, firstPage: widget.firstPage);
@@ -155,8 +160,15 @@ class _QuranMushafState extends State<QuranMushaf> {
   QuranPageFont get _appearance =>
       _pageFontAppearance(widget.paper, widget.showTajweed);
 
+  bool get _needsDownload =>
+      widget.content.mushaf.assets == null &&
+      !OfflineContent.instance.ready(OfflinePack.mushaf);
+
+  String? get _fontFamily =>
+      widget.fontFamily ?? (_needsDownload ? 'UthmanicHafs' : null);
+
   Future<MushafPageData> _page(int number) {
-    final originalFont = widget.fontFamily == null;
+    final originalFont = _fontFamily == null;
     final appearance = _appearance;
     final key = (number, originalFont, appearance);
     return views.putIfAbsent(key, () {
@@ -305,7 +317,29 @@ class _QuranMushafState extends State<QuranMushaf> {
   );
 
   @override
-  Widget build(BuildContext context) => PageView.builder(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: OfflineContent.instance,
+    builder: (context, _) => Column(
+      children: [
+        if (_needsDownload && widget.fontFamily == null)
+          TextButton.icon(
+            onPressed: () => openOfflineDownloads(context),
+            icon: const Icon(Icons.download_outlined),
+            label: Text(
+              offlineLabel(
+                context,
+                'تنزيل المصحف المصوّر',
+                'Download Mushaf pages',
+                'Mushaf sayfalarını indir',
+              ),
+            ),
+          ),
+        Expanded(child: _pages(context)),
+      ],
+    ),
+  );
+
+  Widget _pages(BuildContext context) => PageView.builder(
     controller: pages,
     key: const ValueKey('quran-mushaf-pages'),
     // Lay out adjacent sheets before the next drag, in addition to loading
@@ -343,7 +377,7 @@ class _QuranMushafState extends State<QuranMushaf> {
         prepared: preparedSheets,
         child: Builder(
           builder: (context) => FutureBuilder<MushafPageData>(
-            key: ValueKey((number, widget.fontFamily == null, _appearance)),
+            key: ValueKey((number, _fontFamily == null, _appearance)),
             future: _page(number),
             builder: (context, snapshot) {
               if (snapshot.hasError) {
@@ -360,7 +394,7 @@ class _QuranMushafState extends State<QuranMushaf> {
                         onTap: () => setState(() {
                           views.remove((
                             number,
-                            widget.fontFamily == null,
+                            _fontFamily == null,
                             _appearance,
                           ));
                         }),
@@ -381,12 +415,12 @@ class _QuranMushafState extends State<QuranMushaf> {
                   data: snapshot.data!,
                   repository: widget.repository,
                   fontFamily:
-                      widget.fontFamily ??
+                      _fontFamily ??
                       MushafPageData.fontFor(number, _appearance),
                   fontSize: widget.reflowFontSize,
                   paper: widget.paper,
                   ink: widget.ink,
-                  useUnicode: widget.fontFamily != null,
+                  useUnicode: _fontFamily != null,
                   selected: widget.selected,
                   playing: widget.playing,
                   bookmarks: widget.bookmarks,
@@ -421,7 +455,7 @@ class _QuranMushafState extends State<QuranMushaf> {
                       setEquals(cached.favorites, favorites) &&
                       cached.paper == widget.paper &&
                       cached.ink == widget.ink &&
-                      cached.fontFamily == widget.fontFamily &&
+                      cached.fontFamily == _fontFamily &&
                       cached.showTajweed == widget.showTajweed) {
                     return widget.landscape ? cached : _preparedSurface(cached);
                   }
@@ -435,7 +469,7 @@ class _QuranMushafState extends State<QuranMushaf> {
                     favorites: Set.unmodifiable(favorites),
                     paper: widget.paper,
                     ink: widget.ink,
-                    fontFamily: widget.fontFamily,
+                    fontFamily: _fontFamily,
                     showTajweed: widget.showTajweed,
                     onSelect: (verse) => widget.onSelect(verse),
                     onOptions: (verse) => widget.onOptions(verse),

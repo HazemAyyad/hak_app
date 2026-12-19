@@ -56,7 +56,7 @@ void main() {
     }
     final ready = Completer<void>();
     final stream = const AssetImage(
-      'assets/navigation/sakinah.png',
+      'assets/navigation/sakinah.webp',
     ).resolve(ImageConfiguration.empty);
     final listener = ImageStreamListener((_, _) {
       if (!ready.isCompleted) ready.complete();

@@ -160,6 +160,19 @@ def main():
     report.update(page_report)
     index['version'] = 2
     (OUTPUT / 'font-index.qgz').write_bytes(gzip.compress(json.dumps(index, separators=(',', ':')).encode(), mtime=0))
+    # Bundle the exact page layout and font checksums, with the font files
+    # supplied by their pinned upstream URLs when the user requests them.
+    index['rows'] = [
+        json.loads(gzip.decompress((OUTPUT / f'page-{page:03}.qgz').read_bytes()))
+        for page in range(1, 605)
+    ]
+    (OUTPUT.parent / 'mushaf-layout.qgz').write_bytes(
+        gzip.compress(
+            json.dumps(index, ensure_ascii=False, separators=(',', ':')).encode(),
+            compresslevel=9,
+            mtime=0,
+        )
+    )
     report['packed_index_bytes'] = (OUTPUT / 'font-index.qgz').stat().st_size
     (CACHE / 'size-report.json').write_text(json.dumps(report, indent=2))
     print(json.dumps(report), flush=True)

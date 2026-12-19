@@ -97,14 +97,7 @@ object HaqDhikrSounds {
             }
         return ids.map { recordingId ->
             val recording = File(c.filesDir, "adhan/dhikr-recordings-v1/$recordingId.mp3")
-            if (!recording.isFile) {
-                recording.parentFile!!.mkdirs()
-                val temp = File(recording.parentFile, "$recordingId.part")
-                try {
-                    c.assets.open("flutter_assets/assets/prayer/dhikr_recitations/$recordingId.mp3").use { input -> temp.outputStream().use { input.copyTo(it) } }
-                    check(temp.renameTo(recording))
-                } finally { temp.delete() }
-            }
+            check(recording.isFile)
             recording
         }
     }

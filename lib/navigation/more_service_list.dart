@@ -10,30 +10,30 @@ import 'feature_routes.dart';
 String moreServiceImage(AppFeature feature) =>
     feature.imageAsset ??
     switch (feature) {
-      AppFeature.dailyDuas => 'assets/religious/daily.png',
+      AppFeature.dailyDuas => 'assets/religious/daily.webp',
       AppFeature.savedContent ||
       AppFeature.hadith ||
-      AppFeature.assistant => 'assets/religious/books.png',
+      AppFeature.assistant => 'assets/religious/books.webp',
       AppFeature.duaTogether ||
       AppFeature.praise ||
-      AppFeature.prophets => 'assets/religious/prayer.png',
-      AppFeature.circles => 'assets/religious/hall.png',
+      AppFeature.prophets => 'assets/religious/prayer.webp',
+      AppFeature.circles => 'assets/religious/hall.webp',
       AppFeature.smartReminders ||
       AppFeature.settings ||
       AppFeature.appearance ||
       AppFeature.ourApps => haqLogoOnLight,
-      AppFeature.statistics => 'assets/religious/open_quran.png',
+      AppFeature.statistics => 'assets/religious/open_quran.webp',
       AppFeature.personalAdhkar ||
       AppFeature.istighfar ||
-      AppFeature.glorification => 'assets/religious/beads.png',
+      AppFeature.glorification => 'assets/religious/beads.webp',
       AppFeature.qibla ||
-      AppFeature.subscription => 'assets/religious/kaaba.png',
-      AppFeature.habits => 'assets/religious/prayer.png',
-      AppFeature.ramadan => 'assets/religious/lantern.png',
-      AppFeature.importantDays => 'assets/religious/madina.png',
-      AppFeature.mosques => 'assets/religious/mosque.png',
-      AppFeature.messages => 'assets/religious/hands.png',
-      AppFeature.stories => 'assets/religious/madina.png',
+      AppFeature.subscription => 'assets/religious/kaaba.webp',
+      AppFeature.habits => 'assets/religious/prayer.webp',
+      AppFeature.ramadan => 'assets/religious/lantern.webp',
+      AppFeature.importantDays => 'assets/religious/madina.webp',
+      AppFeature.mosques => 'assets/religious/mosque.webp',
+      AppFeature.messages => 'assets/religious/hands.webp',
+      AppFeature.stories => 'assets/religious/madina.webp',
       // These services already declare their artwork in AppFeature.
       AppFeature.tasbih ||
       AppFeature.names ||

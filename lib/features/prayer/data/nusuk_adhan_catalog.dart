@@ -15,8 +15,6 @@ const nusukAdhanVoices = [
     shortBytes: 479297,
     shortSha256:
         '4d27bc639a870aefb09807bfdcc917242d144ca5f9f462157195c5aedbcc174a',
-    asset: 'assets/prayer/adhans/nusuk-1/full.mp3',
-    shortAsset: 'assets/prayer/adhans/nusuk-1/takbeer.mp3',
   ),
   AdhanVoice(
     "nusuk-2",
@@ -31,8 +29,6 @@ const nusukAdhanVoices = [
     shortBytes: 480551,
     shortSha256:
         '7da5d065de96cd65fe0f422e619b4a771c76f09517c17793ac823246640966cb',
-    asset: 'assets/prayer/adhans/nusuk-2/full.mp3',
-    shortAsset: 'assets/prayer/adhans/nusuk-2/takbeer.mp3',
   ),
   AdhanVoice(
     "nusuk-3",

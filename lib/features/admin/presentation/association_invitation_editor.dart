@@ -1,6 +1,8 @@
 import '../../association/presentation/association_labels.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../data/association_repository.dart';
+import 'association_copy_preference.dart';
 import 'association_audience_editor.dart';
 import 'association_records_page.dart';
 import 'admin_workspace_page.dart' show workspaceError;
@@ -26,6 +28,8 @@ class _AssociationInvitationEditorState
   final _ack = <int>{};
   String? _error;
   bool _busy = false;
+  int? _nominationCount, _recentBenefitDays;
+  bool _excludeRecent = true;
   final _form = GlobalKey<FormState>();
   void _changed() => setState(() {
     _preview = null;
@@ -43,7 +47,14 @@ class _AssociationInvitationEditorState
       final data = await widget.repository.session.adminRequest(
         'POST',
         'association/events/${widget.event['id']}/invitation-preview',
-        data: {'audience': _audience, 'channel': _channel},
+        data: {
+          'audience': _audience,
+          'channel': _channel,
+          if (_nominationCount != null) 'nomination_count': _nominationCount,
+          if (_recentBenefitDays != null)
+            'recent_benefit_days': _recentBenefitDays,
+          'exclude_recent_beneficiaries': _excludeRecent,
+        },
       );
       if (mounted) setState(() => _preview = data);
     } catch (error) {
@@ -87,6 +98,14 @@ class _AssociationInvitationEditorState
           'flagged_ack_ids': _ack.toList(),
         },
       );
+      if (mounted &&
+          widget.repository.current &&
+          result['queued'] != true &&
+          result['copy_message'] is String) {
+        await Clipboard.setData(
+          ClipboardData(text: result['copy_message'] as String),
+        );
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -149,6 +168,64 @@ class _AssociationInvitationEditorState
                 _changed();
               },
             ),
+            TextFormField(
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: associationEnglishSelected(context)
+                    ? 'Random nomination count (optional)'
+                    : 'عدد المرشحين عشوائيًا (اختياري)',
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) return null;
+                final count = int.tryParse(value);
+                return count == null || count < 1 || count > 5000
+                    ? associationEnglishSelected(context)
+                          ? 'Enter 1–5000'
+                          : 'أدخل عددًا من 1 إلى 5000'
+                    : null;
+              },
+              onChanged: (value) {
+                _nominationCount = int.tryParse(value);
+                _changed();
+              },
+            ),
+            TextFormField(
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: associationEnglishSelected(context)
+                    ? 'Previous benefit period in days (optional)'
+                    : 'مدة الاستفادة السابقة بالأيام (اختياري)',
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) return null;
+                final days = int.tryParse(value);
+                return days == null || days < 1 || days > 3650
+                    ? associationEnglishSelected(context)
+                          ? 'Enter 1–3650'
+                          : 'أدخل عددًا من 1 إلى 3650'
+                    : null;
+              },
+              onChanged: (value) {
+                _recentBenefitDays = int.tryParse(value);
+                _changed();
+              },
+            ),
+            SwitchListTile(
+              title: Text(
+                associationEnglishSelected(context)
+                    ? 'Exclude recent beneficiaries'
+                    : 'استبعاد من استفاد خلال المدة المحددة',
+              ),
+              value: _excludeRecent,
+              onChanged: _busy || _recentBenefitDays == null
+                  ? null
+                  : (value) {
+                      _excludeRecent = value;
+                      _changed();
+                    },
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const AssociationText('مستفيدون مستثنون من منع الإرسال'),
@@ -181,6 +258,11 @@ class _AssociationInvitationEditorState
                     },
             ),
             const SizedBox(height: 20),
+            AssociationCopyPreference(
+              repository: widget.repository,
+              enabled: !_busy,
+              onChanged: (_) {},
+            ),
             OutlinedButton.icon(
               onPressed: _busy ? null : _previewRecipients,
               icon: const Icon(Icons.preview_outlined),
@@ -200,6 +282,21 @@ class _AssociationInvitationEditorState
               Text('الدعوات الجديدة: ${_preview!['recipient_count']}'),
               Text('المدعوون حاليًا: ${_preview!['occupied']}'),
               Text('السعة المتبقية: ${_preview!['remaining'] ?? 'دون حد'}'),
+              if (_preview!['eligible_count'] != null)
+                Text(
+                  '${associationEnglishSelected(context) ? 'Eligible candidates' : 'عدد المؤهلين للترشيح'}: ${_preview!['eligible_count']}',
+                ),
+              for (final person
+                  in _preview!['recent_beneficiaries'] as List? ?? [])
+                ListTile(
+                  leading: const Icon(Icons.warning_amber),
+                  title: Text('${person['full_name']}'),
+                  subtitle: Text(
+                    associationEnglishSelected(context)
+                        ? 'Received benefits during the selected period'
+                        : 'استفاد خلال المدة المحددة',
+                  ),
+                ),
               if (_preview!['not_linked_to_app'] != null)
                 Text(
                   'مستفيدون غير مرتبطين بحساب تطبيق ضمن الفلاتر: ${_preview!['not_linked_to_app']} — لن تصلهم دعوة عبر هذا المسار.',

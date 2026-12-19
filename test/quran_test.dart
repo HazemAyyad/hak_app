@@ -375,10 +375,10 @@ Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
   if (output == null) return;
   await tester.runAsync(() async {
     for (final asset in [
-      'assets/quran/header_light.png',
-      'assets/quran/header_dark.png',
-      'assets/quran/header_home.png',
-      'assets/quran/quran_cover.png',
+      'assets/quran/header_light.webp',
+      'assets/quran/header_dark.webp',
+      'assets/quran/header_home.webp',
+      'assets/quran/quran_cover.webp',
       'assets/images/home_header.png',
       'assets/images/mosque_sunrise.png',
     ]) {

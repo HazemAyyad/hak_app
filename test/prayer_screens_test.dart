@@ -45,7 +45,7 @@ void main() {
     }
     final ready = Completer<void>();
     final stream = const AssetImage(
-      'assets/navigation/more_header.png',
+      'assets/navigation/more_header.webp',
     ).resolve(ImageConfiguration.empty);
     final listener = ImageStreamListener((_, _) {
       if (!ready.isCompleted) ready.complete();
@@ -632,9 +632,9 @@ void main() {
         find.byKey(ValueKey('adhan-voice-${adhanVoices.last.id}')),
         findsNothing,
       );
-      await tester.enterText(find.byType(TextField).last, 'ملا');
+      await tester.enterText(find.byType(TextField).last, 'نحاس');
       await tester.pump();
-      final voice = adhanVoices.firstWhere((v) => v.name.contains('ملا'));
+      final voice = adhanVoices.firstWhere((v) => v.name.contains('نحاس'));
       await tester.tap(find.byKey(ValueKey('adhan-voice-${voice.id}')));
       await tester.pump();
       expect(list, findsNothing);
@@ -644,7 +644,7 @@ void main() {
       await tester.pumpAndSettle();
       await capture(tester, 'compact-voices-default');
       await tap(tester, 'احفظ التغييرات');
-      expect(c.config.alert(PrayerName.fajr).voice, 'nusuk-1');
+      expect(c.config.alert(PrayerName.fajr).voice, defaultAdhanVoiceId);
       expect(c.config.alert(PrayerName.fajr).mode, PrayerAlertMode.adhan);
       expect(c.config.notifications, true);
       expect(library.error, isNull);

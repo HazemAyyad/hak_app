@@ -46,7 +46,7 @@ void main() {
     );
     final ready = Completer<void>();
     final stream = const AssetImage(
-      'assets/navigation/more_header.png',
+      'assets/navigation/more_header.webp',
     ).resolve(ImageConfiguration.empty);
     final listener = ImageStreamListener((_, _) {
       if (!ready.isCompleted) ready.complete();

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:rive/rive.dart' as rive;
 import '../core/localization/ui_text.dart';
 
@@ -15,6 +16,7 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _taglineMotion;
+  late final Future<PackageInfo> _packageInfo;
   rive.File? _file;
   rive.RiveWidgetController? _controller;
   bool _loading = false;
@@ -26,6 +28,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
+    _packageInfo = PackageInfo.fromPlatform();
     _taglineMotion = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2400),
@@ -163,43 +166,74 @@ class _SplashScreenState extends State<SplashScreen>
     child: Scaffold(
       backgroundColor: const Color(0xFFFFFCF7),
       body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                label: 'شعار تطبيق حق',
-                image: true,
-                child: SizedBox.square(
-                  dimension: MediaQuery.sizeOf(
-                    context,
-                  ).width.clamp(220, 320).toDouble(),
-                  child:
-                      MediaQuery.disableAnimationsOf(context) ||
-                          _controller == null
-                      ? _logo()
-                      : rive.RiveWidget(
-                          controller: _controller!,
-                          fit: rive.Fit.contain,
-                        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    label: 'شعار تطبيق حق',
+                    image: true,
+                    child: SizedBox.square(
+                      dimension: MediaQuery.sizeOf(
+                        context,
+                      ).width.clamp(220, 320).toDouble(),
+                      child:
+                          MediaQuery.disableAnimationsOf(context) ||
+                              _controller == null
+                          ? _logo()
+                          : rive.RiveWidget(
+                              controller: _controller!,
+                              fit: rive.Fit.contain,
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: _tagline(context),
+                  ),
+                  const SizedBox(height: 18),
+                  Container(
+                    width: 42,
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCAA15D),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: FutureBuilder<PackageInfo>(
+                  future: _packageInfo,
+                  builder: (context, snapshot) {
+                    final info = snapshot.data;
+                    if (info == null || info.version.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return Text(
+                      info.buildNumber.isEmpty
+                          ? info.version
+                          : '${info.version} (${info.buildNumber})',
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF526579),
+                      ),
+                    );
+                  },
                 ),
               ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: _tagline(context),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                width: 42,
-                height: 3,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCAA15D),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ),

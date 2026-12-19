@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import '../../../startup/offline_downloads_page.dart';
 import '../../../app_appearance.dart';
 import '../../../core/localization/app_localization.dart';
 import '../../../navigation/settings_header.dart';
@@ -279,6 +280,19 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
                   subtitle: context.tr('reminder.${widget.kind}'),
                   icon: Icons.library_music_outlined,
                 ),
+                if (widget.reading)
+                  ListTile(
+                    leading: const Icon(Icons.download_outlined),
+                    title: Text(
+                      offlineLabel(
+                        context,
+                        'تنزيل تسجيلات الأذكار',
+                        'Download dhikr recordings',
+                        'Zikir kayıtlarını indir',
+                      ),
+                    ),
+                    onTap: () => openOfflineDownloads(context),
+                  ),
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(

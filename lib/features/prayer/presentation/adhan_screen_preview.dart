@@ -11,9 +11,9 @@ class AdhanScreenPreview extends StatefulWidget {
 class _AdhanScreenPreviewState extends State<AdhanScreenPreview>
     with SingleTickerProviderStateMixin {
   static const photos = [
-    'assets/home/dawn.png',
-    'assets/religious/hands.png',
-    'assets/religious/madina.png',
+    'assets/home/dawn.webp',
+    'assets/religious/hands.webp',
+    'assets/religious/madina.webp',
   ];
   int scene = 0;
   Timer? timer;

@@ -4,6 +4,42 @@ import 'locale_formats.dart';
 
 // Local additions can ship without invalidating previously signed language packs.
 const _localUi = <String, Map<String, String>>{
+  'reminder.friday.schedule': {
+    'ar': 'تذكيرات الكهف والصلاة على النبي ﷺ والدعاء حسب مواقيت الصلاة',
+    'en':
+        'Al-Kahf, blessings upon the Prophet, and supplication reminders based on prayer times',
+    'tr': 'Namaz vakitlerine göre Kehf suresi, salavat ve dua hatırlatmaları',
+  },
+  'reminder.friday.kahf.title': {
+    'ar': 'قراءة سورة الكهف',
+    'en': 'Read Surah Al-Kahf',
+    'tr': 'Kehf suresini oku',
+  },
+  'reminder.friday.kahf.body': {
+    'ar': 'تذكير بقراءة سورة الكهف اليوم',
+    'en': 'A reminder to read Surah Al-Kahf today.',
+    'tr': 'Bugün Kehf suresini okumayı hatırla.',
+  },
+  'reminder.friday.salawat.title': {
+    'ar': 'الصلاة على النبي ﷺ',
+    'en': 'Blessings upon the Prophet ﷺ',
+    'tr': 'Peygamberimize ﷺ salavat',
+  },
+  'reminder.friday.salawat.body': {
+    'ar': 'اللهم صلِّ وسلِّم على نبينا محمد',
+    'en': 'O Allah, send blessings and peace upon our Prophet Muhammad.',
+    'tr': 'Allah’ım, Peygamberimiz Muhammed’e salât ve selâm eyle.',
+  },
+  'reminder.friday.dua.title': {
+    'ar': 'الدعاء يوم الجمعة',
+    'en': 'Friday supplication',
+    'tr': 'Cuma günü duası',
+  },
+  'reminder.friday.dua.body': {
+    'ar': 'خُذ لحظة للدعاء واسأل الله من فضله',
+    'en': 'Take a moment to make dua and ask Allah for His bounty.',
+    'tr': 'Dua etmeye vakit ayır ve Allah’tan lütfunu iste.',
+  },
   'settings.showSmartSnooze': {
     'ar': 'إظهار زر التأجيل',
     'en': 'Show snooze button',

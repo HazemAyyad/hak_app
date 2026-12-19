@@ -195,12 +195,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await precacheImage(
-        const AssetImage('assets/quran/mushaf_frame.png'),
+        const AssetImage('assets/quran/mushaf_frame.webp'),
         tester.element(find.byType(Scaffold).first),
       );
       for (final header in ['home', 'light', 'dark']) {
         await precacheImage(
-          AssetImage('assets/quran/header_$header.png'),
+          AssetImage('assets/quran/header_$header.webp'),
           tester.element(find.byType(Scaffold).first),
         );
       }
@@ -360,7 +360,7 @@ void main() {
               widget is Image &&
               widget.image is AssetImage &&
               (widget.image as AssetImage).assetName ==
-                  'assets/quran/header_home.png',
+                  'assets/quran/header_home.webp',
         ),
         findsOneWidget,
       );
@@ -690,6 +690,12 @@ void main() {
       final host = tester.state<QuranHostState>(find.byType(QuranHost));
       host.openReader(controller.repository!.byKey['2:2']!);
       await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('quran-ayah-2:2'));
+      final toolbarPlay = find.byKey(const ValueKey('quran-reader-follow-play'));
+      expect(
+        tester.getTopLeft(card).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(toolbarPlay).dy),
+      );
       await tester.longPress(
         find.byKey(const ValueKey('quran-verse-text-2:2')),
       );

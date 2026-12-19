@@ -248,7 +248,7 @@ class QuranHeader extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         Image.asset(
-          'assets/quran/header_home.png',
+          'assets/quran/header_home.webp',
           fit: BoxFit.cover,
           excludeFromSemantics: true,
         ),

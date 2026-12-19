@@ -66,7 +66,7 @@ class _HeroHeader extends StatelessWidget {
               decoration: BoxDecoration(
                 image: DecorationImage(
                   image: AssetImage(
-                    'assets/home/header_${dark ? 'dark' : 'light'}.png',
+                    'assets/home/header_${dark ? 'dark' : 'light'}.webp',
                   ),
                   fit: BoxFit.cover,
                   alignment: Alignment.topCenter,
@@ -652,7 +652,7 @@ class DhikrCard extends StatelessWidget {
         ? context.homeLabel('ابدأ يومك بذكر الله')
         : context.homeLabel('اختم يومك بذكر الله');
     return _PhotoCard(
-      image: day ? 'assets/home/dawn.png' : 'assets/home/lantern.png',
+      image: day ? 'assets/home/dawn.webp' : 'assets/home/lantern.webp',
       height: 140,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -731,7 +731,7 @@ class ReadingCard extends StatelessWidget {
         ? null
         : controller!.repository!.surah(verse.surah);
     return _PhotoCard(
-      image: 'assets/home/reading.png',
+      image: 'assets/home/reading.webp',
       height: 130,
       child: Row(
         children: [
@@ -919,7 +919,7 @@ class DailyVerseCard extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 Image.asset(
-                  'assets/home/header_${palette.dark ? 'dark' : 'light'}.png',
+                  'assets/home/header_${palette.dark ? 'dark' : 'light'}.webp',
                   fit: BoxFit.cover,
                   alignment: const Alignment(-.65, 0),
                 ),
@@ -1073,7 +1073,7 @@ class FridayCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _PhotoCard(
     image:
-        'assets/home/header_${AppPalette.of(context).dark ? 'dark' : 'light'}.png',
+        'assets/home/header_${AppPalette.of(context).dark ? 'dark' : 'light'}.webp',
     height: 118,
     minimumHeight: 118,
     imageAlignment: Alignment.bottomLeft,

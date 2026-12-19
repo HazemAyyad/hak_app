@@ -314,7 +314,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.runAsync(
           () => precacheImage(
-            const AssetImage('assets/quran/mushaf_frame.png'),
+            const AssetImage('assets/quran/mushaf_frame.webp'),
             boundary.currentContext!,
           ),
         );

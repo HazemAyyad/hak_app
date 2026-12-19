@@ -59,7 +59,7 @@ void main() {
     // Exercise the actual bundled asset loader outside the widget fake clock.
     source = await AdhkarRepository.load(quranData);
     final imageStream = const AssetImage(
-      'assets/navigation/more_header.png',
+      'assets/navigation/more_header.webp',
     ).resolve(ImageConfiguration.empty);
     final ready = Completer<void>();
     final listener = ImageStreamListener((_, _) {

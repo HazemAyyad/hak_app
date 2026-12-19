@@ -152,20 +152,32 @@ object HaqReminders {
     fun scheduleReminderTest(c: Context, kind: String, recurring: Boolean = false): Long {
         require(c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         val labels = mapOf("morning" to "أذكار الصباح", "evening" to "أذكار المساء", "sleep" to "أذكار النوم",
-            "dailyWird" to "ورد القرآن", "friday" to "تذكير يوم الجمعة", "khatma" to "ورد الختمة")
+            "dailyWird" to "ورد القرآن", "friday" to "تذكير يوم الجمعة", "khatma" to "ورد الختمة",
+            "friday-kahf" to "قراءة سورة الكهف", "friday-salawat" to "الصلاة على النبي ﷺ", "friday-dua" to "الدعاء يوم الجمعة")
         require(kind in labels)
         check(allowed(c) && (Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()))
         val p = plan(c); val scope = p.optString("scope", "guest")
         if (!p.has("revision")) p.put("revision", UUID.randomUUID().toString())
         p.put("scope", scope)
         val at = if (recurring) (System.currentTimeMillis() / 60000 + 1) * 60000 else System.currentTimeMillis() + 10000
-        val source = jobs(p).find { if (kind == "khatma") it.optString("route") == "khatma" else it.optString("id") == "$scope:$kind" }
+        val fridayKind = kind.takeIf { it.startsWith("friday-") }?.removePrefix("friday-")
+        val source = jobs(p).find {
+            when {
+                fridayKind != null -> it.optString("id").startsWith("$scope:friday:$fridayKind:")
+                kind == "khatma" -> it.optString("route") == "khatma"
+                else -> it.optString("id") == "$scope:$kind"
+            }
+        }
+        if (fridayKind != null) check(source != null) { "Enable Friday reminders and set the prayer location first" }
         val job = if (source != null) JSONObject(source.toString()) else JSONObject()
         for (key in listOf("weekday", "start", "end", "interval", "at")) job.remove(key)
         job.put("id", "$scope:timed-test:$kind:$at").put("test", true).put("title", ui(c, "native.testTitle", "اختبار • {name}", "name" to jobs(p).firstOrNull { it.optString("id").endsWith(":$kind") }?.optString("title").orEmpty().ifBlank { labels.getValue(kind) }))
             .put("body", HaqReminders.ui(c, "native.testBody", "اختبار حق على الجهاز — ليس موعدك المحفوظ"))
             .put("minute", Calendar.getInstance().apply { timeInMillis = at }.let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) })
             .put("route", when (kind) { "dailyWird" -> "quran"; "friday" -> "friday"; "khatma" -> "khatma"; else -> "adhkar-$kind" })
+        if (fridayKind != null && source != null) {
+            job.put("title", source.getString("title")).put("body", source.getString("body")).put("route", "friday")
+        }
         if (!recurring) job.put("at", at)
         if (kind in listOf("morning", "evening", "sleep")) {
             job.put("alertMode", "dhikr").put("voice", "dhikr-$kind").put("volume", if (p.optBoolean("sound", true)) 100 else 0).put("showAdhanScreen", true)
@@ -288,7 +300,16 @@ object HaqReminders {
         }
     }
 
-    fun hasOverlay(p: JSONObject) = smartOverlayJob(p) != null || jobs(p).any { it.optBoolean("overlay") && it.optString("route") == "khatma" }
+    private fun fridayOverlay(p: JSONObject, job: JSONObject) =
+        p.optString("type") == "overlay" && job.optString("route") == "friday"
+
+    fun hasOverlay(p: JSONObject) = smartOverlayJob(p) != null || jobs(p).any {
+        fridayOverlay(p, it) || (it.optBoolean("overlay") && it.optString("route") == "khatma")
+    }
+
+    fun requestScheduledSnooze(c: Context, job: JSONObject) {
+        pending(c, job.getString("id"), "snooze").send()
+    }
     fun next(job: JSONObject, after: Long): Long? {
         if (job.has("at")) return job.getLong("at").takeIf { it > after }
         if (job.has("interval")) return after + job.getInt("interval").coerceIn(1, 300) * 60000L
@@ -366,6 +387,7 @@ object HaqReminders {
         if (!allowed(c)) return
         val p = plan(c); val body = deferredBody ?: body(c, job)
         if (body.isBlank()) return
+        if (fridayOverlay(p, job) && HaqOverlayService.current?.showScheduled(job, body, snoozable = true) == true) return
         val mode = job.optString("alertMode")
         val sound = (job.has("alertMode") || p.optBoolean("sound", true)) && mode !in listOf("vibration", "silent") && (mode != "dhikr" || job.optInt("volume", 100) > 0)
         val channelId = if (mode == "vibration") "haq_prayer_vibration" else if (sound) "haq_reminders_sound" else "haq_reminders_silent"
@@ -374,7 +396,7 @@ object HaqReminders {
             .setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(open(c, job.getString("route"), p.optString("scope")))
-        if (!job.has("interval") || p.optBoolean("showSmartSnooze", true)) {
+        if ((!job.has("interval") && job.optString("route") != "friday") || p.optBoolean("showSmartSnooze", true)) {
             builder.addAction(Notification.Action.Builder(null, ui(c, "native.snoozeMinutes", "تأجيل {count} د", "count" to p.optInt("snooze", 10)), pending(c, job.getString("id"), "snooze")).build())
         }
         if (Build.VERSION.SDK_INT < 26) {
@@ -652,6 +674,23 @@ class HaqAdhanService : Service(), SensorEventListener {
         val shortAudio = File(filesDir, "adhan/$voice-takbeer.mp3")
         val useShortRecording = job.optString("alertMode") == "adhan" && !job.optBoolean("fullAdhan") && shortAudio.isFile
         if (useShortRecording) audio = shortAudio
+        if (!audio.isFile && job.optString("alertMode") == "adhan") {
+            val variant = if (job.optBoolean("fullAdhan")) "full" else "takbeer"
+            try {
+                val bundled = File(filesDir, "adhan/bundled-nusuk-7-$variant.mp3")
+                if (!bundled.isFile) {
+                    bundled.parentFile!!.mkdirs()
+                    val temp = File.createTempFile("default-adhan-", ".part", bundled.parentFile)
+                    try {
+                        assets.open("flutter_assets/assets/prayer/adhans/nusuk-7/$variant.mp3").use { input ->
+                            temp.outputStream().use { input.copyTo(it) }
+                        }
+                        check(temp.renameTo(bundled))
+                    } finally { temp.delete() }
+                }
+                audio = bundled
+            } catch (_: Exception) { }
+        }
         if (!audio.isFile && job.optString("alertMode") == "reminderVoice" && HaqAdhanRules.reminderId(voice)) {
             val prayer = voice.substringAfterLast('-')
             val variant = job.optString("reminderVariant", "ar-ps")
@@ -680,9 +719,7 @@ class HaqAdhanService : Service(), SensorEventListener {
                 recordingFiles.addAll(HaqDhikrSounds.readingFiles(this, p.optString("scope"), dhikr,
                     job.optString("dhikrRecitation", "default"), p.optJSONObject("publishedDailyRecordings")?.optJSONArray(dhikr)))
             } catch (_: Exception) {
-                HaqReminders.prefs(this).edit().putBoolean("scheduleError", true).apply()
-                HaqReminders.show(this, JSONObject(job.toString()).put("body", HaqReminders.ui(this@HaqAdhanService, "native.recordingError", "تعذّر تشغيل تسجيلات الأذكار؛ افتح المجموعة للاستماع")))
-                stopSelf(); return START_NOT_STICKY
+                // The reminder cue is available even when recitations are omitted.
             }
         }
         val receipt = HaqAdhanRules.receipt(job, p.optString("revision"), at)
@@ -881,7 +918,7 @@ class HaqAdhanActivity : Activity() {
     private var pulse:android.animation.ValueAnimator?=null
     private var deadline=0L
     private var dhikr: String? = null
-    private val scenes=listOf("assets/home/dawn.png","assets/religious/hands.png","assets/religious/madina.png")
+    private val scenes=listOf("assets/home/dawn.webp","assets/religious/hands.webp","assets/religious/madina.webp")
     private val clock=object:Runnable {
         override fun run() {
             if(HaqAdhanService.current==null) { finish();return }
@@ -1101,22 +1138,30 @@ class HaqOverlayService : Service(), TextToSpeech.OnInitListener {
         return showCard(text, p, job)
     }
 
-    fun showScheduled(job: JSONObject, body: String) {
+    fun showScheduled(job: JSONObject, body: String, snoozable: Boolean = false): Boolean {
         val p = HaqReminders.plan(this)
         if (!Settings.canDrawOverlays(this) || !HaqReminders.allowed(this) ||
-            !HaqReminders.jobs(p).any { it.getString("id") == job.getString("id") && it.optBoolean("overlay") }) return
-        showCard(job.optString("title") + "\n" + body, p)
+            !HaqReminders.jobs(p).any { it.getString("id") == job.getString("id") }) return false
+        val snooze: (() -> Unit)? = if (snoozable) {
+            {
+                try {
+                    HaqReminders.requestScheduledSnooze(this, job)
+                    removeCard()
+                } catch (_: PendingIntent.CanceledException) { }
+            }
+        } else null
+        return showCard(job.optString("title") + "\n" + body, p, scheduledSnooze = snooze)
     }
     private fun removeCard() {
         handler.removeCallbacks(hideCard)
         view?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: Exception) {} }
         view = null; speaker?.stop(); queuedSpeech = null
     }
-    private fun showCard(text: String, p: JSONObject, smartJob: JSONObject? = null): Boolean {
+    private fun showCard(text: String, p: JSONObject, smartJob: JSONObject? = null, scheduledSnooze: (() -> Unit)? = null): Boolean {
         if (text.isBlank() || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
         removeCard()
         return try {
-            val card = HaqFloatingReminderCard.create(this, text, p, ::removeCard, smartJob?.let { job ->
+            val card = HaqFloatingReminderCard.create(this, text, p, ::removeCard, scheduledSnooze ?: smartJob?.let { job ->
                 { if (HaqReminders.snoozeFloating(this, job, text)) removeCard() }
             })
             val params = WindowManager.LayoutParams(HaqFloatingReminderCard.width(this), -2,
@@ -1247,6 +1292,14 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                         require(HaqAdhanRules.reminderId(id))
                         val file=File(activity.filesDir,"adhan/$id.mp3")
                         result.success(!file.exists() || file.delete())
+                    }
+                    "removeDownloadedAdhan" -> {
+                        val id = call.argument<String>("id") ?: error("voice")
+                        require(id != "nusuk-7" && Regex("nusuk-[1-9][0-9]*").matches(id))
+                        result.success(listOf("$id.mp3", "$id-takbeer.mp3").all { name ->
+                            val file = File(activity.filesDir, "adhan/$name")
+                            !file.exists() || file.delete()
+                        })
                     }
                     "prepareAdhan", "preparePrayerReminder" -> {
                         val id = call.argument<String>("id") ?: error("voice")

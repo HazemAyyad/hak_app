@@ -214,11 +214,16 @@ void main() {
       expect(find.text('3 من 3'), findsOneWidget);
       await _capture(tester, key, 'onboarding-3');
       await tester.tap(find.text('ابدأ الآن'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('شو بتحب تنزّل للاستخدام بدون إنترنت؟'), findsOneWidget);
+      await tester.tap(find.text('لاحقًا'));
       await tester.pumpAndSettle();
+      expect(appearance.preferences.getBool(StartupFlow.downloadsKey), isTrue);
       expect(find.byType(HomePage), findsOneWidget);
       expect(find.text('حدّد موقعك للصلاة والقبلة'), findsOneWidget);
       expect(find.text('استخدم موقع الجهاز'), findsOneWidget);
-      expect(find.text('اختر المدينة'), findsOneWidget);
+      expect(find.text('اختر المدينة').hitTestable(), findsOneWidget);
       expect(requestedLocation, isFalse);
       await tester.tap(find.text('لاحقًا'));
       await tester.pumpAndSettle();
@@ -263,6 +268,9 @@ void main() {
       await tester.tap(find.text('العربية'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('تخطي'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('لاحقًا'));
       await tester.pumpAndSettle();
       expect(find.byType(HomePage), findsOneWidget);
       expect(appearance.preferences.getBool(StartupFlow.onboardingKey), isTrue);
@@ -342,7 +350,7 @@ void main() {
       greaterThan(tester.getCenter(find.byTooltip('إعدادات')).dx),
     );
     expect(
-      Directionality.of(tester.element(find.byIcon(Icons.arrow_back_ios_new))),
+      Directionality.of(tester.element(find.byIcon(Icons.arrow_back))),
       TextDirection.rtl,
     );
     await tester.pumpWidget(
@@ -363,12 +371,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      tester.getCenter(find.byIcon(Icons.arrow_back_ios_new)).dx,
+      tester.getCenter(find.byTooltip('رجوع')).dx,
       greaterThan(
         tester.view.physicalSize.width / tester.view.devicePixelRatio / 2,
       ),
     );
-    await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
+    await tester.tap(find.byTooltip('رجوع'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsDetailPage), findsNothing);
   });
@@ -396,7 +404,7 @@ Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
   await tester.runAsync(() async {
     for (final asset in [
       'assets/branding/haq_splash_logo.png',
-      'assets/quran/quran_cover.png',
+      'assets/quran/quran_cover.webp',
     ]) {
       await precacheImage(AssetImage(asset), key.currentContext!);
     }

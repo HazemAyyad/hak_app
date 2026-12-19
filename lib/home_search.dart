@@ -354,6 +354,17 @@ class _AppSearchResultsState extends State<_AppSearchResults> {
         }
       }
     }
+    final fridayLabel = context.settingsLabel(fridayReminderLabel);
+    if (matches([fridayReminderLabel, fridayLabel, 'سورة الكهف'])) {
+      settings.add(
+        _SettingSearchResult(
+          'reminder-friday',
+          fridayLabel,
+          kind: SettingKind.notifications,
+          reminderGroup: 'friday',
+        ),
+      );
+    }
     for (final entry in {
       ...dailyReminderLabels,
       ...readingReminderLabels,

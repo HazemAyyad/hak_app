@@ -17,6 +17,7 @@ import 'package:haq_app/features/admin/presentation/association_report_page.dart
 import 'package:haq_app/features/admin/presentation/admin_quran_reference_page.dart';
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/association/presentation/association_guard.dart';
+import 'package:haq_app/features/association/presentation/association_family_requests_page.dart';
 import 'package:haq_app/features/association/data/association_portal_repository.dart';
 import 'package:haq_app/features/quran/data/quran_sync.dart' show operationId;
 import 'package:haq_app/features/association/presentation/association_labels.dart';
@@ -89,6 +90,21 @@ void main() {
     repository.dispose();
     await store.close();
     session.dispose();
+  });
+
+  testWidgets('beneficiary sees their family request status and loses access after account switch', (tester) async {
+    session.respond = (method, path, data) => {
+      'items': [{'record': {'full_name': 'Family request test', 'relation': 'child'}, 'status': 'rejected', 'reason': 'Review reason'}],
+    };
+    await tester.pumpWidget(MaterialApp(home: AssociationFamilyRequestsPage(repository: AssociationPortalRepository(session, store))));
+    await tester.runAsync(() async { await Future<void>.delayed(const Duration(milliseconds: 100)); });
+    await tester.pumpAndSettle();
+    expect(find.text('Family request test'), findsOneWidget);
+    expect(find.textContaining('Review reason'), findsOneWidget);
+    expect(session.calls.where((call) => call.$2 == 'profile/family-requests'), hasLength(1));
+    session.switchAccount();
+    await tester.pumpAndSettle();
+    expect(find.text('Family request test'), findsNothing);
   });
 
   testWidgets(

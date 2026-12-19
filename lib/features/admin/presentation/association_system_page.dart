@@ -27,6 +27,7 @@ class _AssociationSystemPageState extends State<AssociationSystemPage> {
     'contact_email': 'بريد التواصل',
     'support_instructions': 'تعليمات الدعم بالعربية',
     'support_instructions_en': 'تعليمات الدعم بالإنجليزية',
+    'event_reminder_minutes': 'مدة تذكير الفعالية الافتراضية بالدقائق',
   };
   final _controllers = <String, TextEditingController>{};
   final _form = GlobalKey<FormState>();
@@ -183,17 +184,26 @@ class _AssociationSystemPageState extends State<AssociationSystemPage> {
                     ? TextInputType.emailAddress
                     : entry.key == 'contact_phone'
                     ? TextInputType.phone
+                    : entry.key == 'event_reminder_minutes'
+                    ? TextInputType.number
                     : TextInputType.multiline,
                 decoration: InputDecoration(
                   labelText: associationText(context, entry.value),
                   border: const OutlineInputBorder(),
                 ),
                 validator: (value) =>
-                    entry.key == 'contact_email' &&
+                    entry.key == 'event_reminder_minutes' &&
                         value!.trim().isNotEmpty &&
-                        !RegExp(
-                          r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                        ).hasMatch(value.trim())
+                        ((int.tryParse(value.trim()) ?? 0) < 1 ||
+                            (int.tryParse(value.trim()) ?? 0) > 525600)
+                    ? (associationEnglishSelected(context)
+                          ? 'Enter a valid number of minutes'
+                          : 'أدخل مدة صحيحة بالدقائق')
+                    : entry.key == 'contact_email' &&
+                          value!.trim().isNotEmpty &&
+                          !RegExp(
+                            r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                          ).hasMatch(value.trim())
                     ? 'أدخل بريدًا صالحًا'
                     : null,
                 onChanged: (_) => setState(

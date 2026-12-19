@@ -59,7 +59,7 @@ internal class HomeWidgetArtwork(private val context: Context, private val data:
     }
     private val mosque by lazy {
         try {
-            context.assets.open("flutter_assets/assets/religious/header_medina.png").use(BitmapFactory::decodeStream)
+            context.assets.open("flutter_assets/assets/religious/header_medina.webp").use(BitmapFactory::decodeStream)
         } catch (_: Exception) {
             null
         }

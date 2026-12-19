@@ -239,11 +239,11 @@ void main() {
       final logo = haqLogoAsset(darkBackground: mode == ThemeMode.dark);
       await tester.runAsync(() async {
         for (final asset in [
-          'assets/home/header_light.png',
-          'assets/home/header_dark.png',
-          'assets/home/reading.png',
-          'assets/home/dawn.png',
-          'assets/home/lantern.png',
+          'assets/home/header_light.webp',
+          'assets/home/header_dark.webp',
+          'assets/home/reading.webp',
+          'assets/home/dawn.webp',
+          'assets/home/lantern.webp',
           logo,
         ]) {
           await precacheImage(

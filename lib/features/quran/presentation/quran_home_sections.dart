@@ -21,7 +21,7 @@ class QuranAudioBanner extends StatelessWidget {
           children: [
             Positioned.fill(
               child: Image.asset(
-                'assets/quran/header_dark.png',
+                'assets/quran/header_dark.webp',
                 fit: BoxFit.cover,
                 excludeFromSemantics: true,
               ),

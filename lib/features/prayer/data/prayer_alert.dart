@@ -16,10 +16,12 @@ enum PrayerAlertMode {
   final String label;
 }
 
+const defaultAdhanVoiceId = 'nusuk-7';
+
 class PrayerAlert {
   const PrayerAlert({
     this.mode = PrayerAlertMode.adhan,
-    this.voice = 'nusuk-7',
+    this.voice = defaultAdhanVoiceId,
     this.full = true,
   });
   final PrayerAlertMode mode;

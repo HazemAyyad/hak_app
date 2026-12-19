@@ -15,7 +15,7 @@ class HaqReminderTestReceiver : BroadcastReceiver() {
         try {
             val kind = intent.getStringExtra("kind") ?: "morning"
             if (kind == "nextPrayer") checkNextPrayer(context)
-            else if (kind == "adhan") HaqReminders.schedulePrayerTest(context, "adhan", "nusuk-1", "pn-current", false, false)
+            else if (kind == "adhan") HaqReminders.schedulePrayerTest(context, "adhan", "nusuk-7", "pn-current", false, false)
             else if (kind == "playbackStatus") android.util.Log.i("HaqReminderTest",
                 "Playback=${HaqAdhanService.current?.playback()}")
             else if (kind == "audioNotification") checkAudioNotification(context)

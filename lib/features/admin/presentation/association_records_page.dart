@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/localization/time_picker_12h.dart';
@@ -975,6 +976,192 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
     }
   }
 
+  Future<void> _issueCategoryCode() async {
+    final rows = await showModalBottomSheet<List<Map<String, dynamic>>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => AssociationLookupSheet(
+        repository: widget.repository,
+        module: 'categories',
+        forModule: 'beneficiaries',
+        multiple: false,
+        selected: const [],
+      ),
+    );
+    if (!mounted || rows == null || rows.isEmpty) return;
+    await _issueCode('category-code', {'category_id': rows.first['id']});
+  }
+
+  Future<void> _issueEnrollmentCode() async {
+    if (!await workspaceConfirm(
+      context,
+      'إصدار كود التسجيل',
+      'تحقق من هوية المستفيد وهاتفه قبل إصدار كود التسجيل الأول.',
+    ))
+      return;
+    if (mounted) await _issueCode('enrollment-code', {});
+  }
+
+  Future<void> _issueCode(String endpoint, Map<String, dynamic> data) async {
+    setState(() => _busy = true);
+    try {
+      final result = await widget.repository.session.adminRequest(
+        'POST',
+        'association/beneficiaries/$id/$endpoint',
+        data: data,
+      );
+      if (!mounted || !widget.repository.current) return;
+      final code = '${result['code']}';
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            associationEnglishSelected(context) ? 'Access code' : 'كود التفعيل',
+          ),
+          content: SelectableText('$code\n${result['expires_at']}'),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: code));
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: Text(associationEnglishSelected(context) ? 'Copy' : 'نسخ'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const AssociationText('إغلاق'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reviewFamilyRequests() async {
+    setState(() => _busy = true);
+    try {
+      final data = await widget.repository.session.adminRequest(
+        'GET',
+        'association/beneficiaries/$id/family-requests',
+      );
+      if (!mounted || !widget.repository.current) return;
+      final requests = data['items'] as List? ?? [];
+      final selection = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            associationEnglishSelected(context)
+                ? 'Family member requests'
+                : 'طلبات إضافة أفراد الأسرة',
+          ),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (requests.isEmpty)
+                    Text(
+                      associationEnglishSelected(context)
+                          ? 'No requests'
+                          : 'لا توجد طلبات',
+                    ),
+                  for (final request in requests)
+                    ListTile(
+                      title: Text('${request['record']['full_name']}'),
+                      subtitle: Text(
+                        '${request['record']['national_id']} · ${request['record']['relation']} · ${request['status']}',
+                      ),
+                      onTap:
+                          request['status'] == 'pending' &&
+                              data['can_review'] == true
+                          ? () => Navigator.pop(
+                              ctx,
+                              Map<String, dynamic>.from(request as Map),
+                            )
+                          : null,
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const AssociationText('إغلاق'),
+            ),
+          ],
+        ),
+      );
+      if (selection == null || !mounted) return;
+      final reason = TextEditingController();
+      final decision = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('${selection['record']['full_name']}'),
+          content: TextField(
+            controller: reason,
+            decoration: InputDecoration(
+              labelText: associationEnglishSelected(context)
+                  ? 'Review reason'
+                  : 'سبب القرار',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const AssociationText('إلغاء'),
+            ),
+            OutlinedButton(
+              onPressed: () {
+                if (reason.text.trim().length >= 3)
+                  Navigator.pop(ctx, 'rejected');
+              },
+              child: Text(
+                associationEnglishSelected(context) ? 'Reject' : 'رفض',
+              ),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (reason.text.trim().length >= 3)
+                  Navigator.pop(ctx, 'approved');
+              },
+              child: Text(
+                associationEnglishSelected(context) ? 'Approve' : 'اعتماد',
+              ),
+            ),
+          ],
+        ),
+      );
+      final explanation = reason.text.trim();
+      reason.dispose();
+      if (decision == null || !mounted) return;
+      final result = await widget.repository.submit(
+        'POST',
+        'beneficiaries/$id/family-requests/${selection['id']}',
+        {'decision': decision, 'reason': explanation},
+      );
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result['queued'] == true
+                  ? associationText(context, 'حُفظت العملية للمزامنة.')
+                  : associationText(context, 'تم تنفيذ الإجراء.'),
+            ),
+          ),
+        );
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _withdrawInvitation() async {
     final reason = TextEditingController();
     final accepted = await showDialog<bool>(
@@ -1156,6 +1343,40 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
                 icon: const Icon(Icons.edit_note),
                 label: const AssociationText(
                   'السماح للمستفيد بتصحيح حقول محددة',
+                ),
+              ),
+            if (id != null && widget.module == 'beneficiaries' && editable)
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _issueCategoryCode,
+                icon: const Icon(Icons.vpn_key_outlined),
+                label: Text(
+                  associationEnglishSelected(context)
+                      ? 'Issue category access code'
+                      : 'إصدار كود انضمام لفئة',
+                ),
+              ),
+            if (id != null && widget.module == 'beneficiaries' && editable)
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _issueEnrollmentCode,
+                icon: const Icon(Icons.person_add_alt),
+                label: Text(
+                  associationEnglishSelected(context)
+                      ? 'Issue first-time enrollment code'
+                      : 'إصدار كود التسجيل لأول مرة',
+                ),
+              ),
+            if (id != null &&
+                widget.module == 'beneficiaries' &&
+                widget.repository.session.can(
+                  'association.family-members.view',
+                ))
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _reviewFamilyRequests,
+                icon: const Icon(Icons.groups_outlined),
+                label: Text(
+                  associationEnglishSelected(context)
+                      ? 'Review family member requests'
+                      : 'مراجعة طلبات أفراد الأسرة',
                 ),
               ),
             if (widget.record['_profile_photo'] is String)

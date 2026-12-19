@@ -123,7 +123,7 @@ void main() {
           .widgetList<Image>(find.byType(Image))
           .any(
             (image) =>
-                image.image == const AssetImage('assets/home/lantern.png'),
+                image.image == const AssetImage('assets/home/lantern.webp'),
           );
       expect(eveningImage, true);
       now = DateTime(2026, 10, 30, 6);

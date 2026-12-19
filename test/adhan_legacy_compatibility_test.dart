@@ -108,7 +108,7 @@ void main() {
       );
       addTearDown(library.dispose);
       await library.initialize();
-      expect(library.downloaded, {legacy.id, 'nusuk-1', 'nusuk-2'});
+      expect(library.downloaded, {legacy.id, defaultAdhanVoiceId});
       expect(await library.prepareVoice(legacy.id), true);
       expect(await library.prepareVoice(another.id), false);
       expect(prepared, [legacy.id]);

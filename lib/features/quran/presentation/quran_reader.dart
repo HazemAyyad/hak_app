@@ -518,6 +518,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
       builder: (context, verse, _) {
         final chapter = repo.surah(surahId);
         final pageMode = controller.mode == QuranReadingMode.pages;
+        final ayahMode = controller.mode == QuranReadingMode.ayah;
         final insets = MediaQuery.paddingOf(context);
         final side = insets.left > insets.right ? insets.left : insets.right;
         return ColoredBox(
@@ -528,128 +529,154 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
             minimum: EdgeInsets.symmetric(horizontal: side),
             child: Padding(
               padding: EdgeInsets.only(bottom: _usesFullReadingSpace ? 0 : 78),
-              child: Stack(
-                fit: StackFit.expand,
+              child: Column(
                 children: [
-                  Positioned.fill(
-                    child: GestureDetector(
-                      key: const ValueKey('quran-reading-surface'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _toggleControls,
-                      child: NotificationListener<UserScrollNotification>(
-                        onNotification: (notification) {
-                          if (notification.metrics.axis != Axis.vertical ||
-                              controller.mode == QuranReadingMode.ayah)
-                            return false;
-                          if (notification.direction ==
-                                  ScrollDirection.reverse &&
-                              controlsVisible) {
-                            _hideControls();
-                          } else if (notification.direction ==
-                              ScrollDirection.forward) {
-                            _revealControls();
-                          }
-                          return false;
-                        },
-                        child: pageMode
-                            ? QuranMushaf(
-                                showTajweed: controller.showTajweed,
-                                content: controller.content,
-                                repository: repo,
-                                page: fixedPage,
-                                selected:
-                                    selected?.key ??
-                                    (widget.highlight != null &&
-                                            fixedPage == widget.verse.page
-                                        ? widget.verse.key
-                                        : null),
-                                playing: audioVerseKey,
-                                onPage: _turnPage,
-                                onSelect: _selectPageVerse,
-                                onOptions: _options,
-                                bookmarks: controller.bookmarks.keys.toSet(),
-                                favorites: controller.favorites.keys.toSet(),
-                                direction: controller.pageDirection,
-                                paper: _paper(context),
-                                ink: _ink(context),
-                                fontFamily: controller.pageFont?.family,
-                                landscape:
-                                    MediaQuery.orientationOf(context) ==
-                                    Orientation.landscape,
-                              )
-                            : controller.mode == QuranReadingMode.continuous
-                            ? _continuous(context, chapter)
-                            : _single(context, verse),
-                      ),
+                  if (controlsVisible && ayahMode)
+                    Material(
+                      color: _paper(context),
+                      elevation: 2,
+                      child: _toolbar(context, chapter),
                     ),
-                  ),
-                  if (controlsVisible)
-                    Align(
-                      alignment: Alignment.topCenter,
-                      child: Material(
-                        color: _paper(context),
-                        elevation: 2,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _toolbar(context, chapter),
-                            if (pageMode && selected != null)
-                              _selectionTools(context),
-                          ],
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned.fill(
+                          child: GestureDetector(
+                            key: const ValueKey('quran-reading-surface'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _toggleControls,
+                            child: NotificationListener<UserScrollNotification>(
+                              onNotification: (notification) {
+                                if (notification.metrics.axis !=
+                                        Axis.vertical ||
+                                    controller.mode == QuranReadingMode.ayah)
+                                  return false;
+                                if (notification.direction ==
+                                        ScrollDirection.reverse &&
+                                    controlsVisible) {
+                                  _hideControls();
+                                } else if (notification.direction ==
+                                    ScrollDirection.forward) {
+                                  _revealControls();
+                                }
+                                return false;
+                              },
+                              child: pageMode
+                                  ? QuranMushaf(
+                                      showTajweed: controller.showTajweed,
+                                      content: controller.content,
+                                      repository: repo,
+                                      page: fixedPage,
+                                      selected:
+                                          selected?.key ??
+                                          (widget.highlight != null &&
+                                                  fixedPage == widget.verse.page
+                                              ? widget.verse.key
+                                              : null),
+                                      playing: audioVerseKey,
+                                      onPage: _turnPage,
+                                      onSelect: _selectPageVerse,
+                                      onOptions: _options,
+                                      bookmarks: controller.bookmarks.keys
+                                          .toSet(),
+                                      favorites: controller.favorites.keys
+                                          .toSet(),
+                                      direction: controller.pageDirection,
+                                      paper: _paper(context),
+                                      ink: _ink(context),
+                                      fontFamily: controller.pageFont?.family,
+                                      landscape:
+                                          MediaQuery.orientationOf(context) ==
+                                          Orientation.landscape,
+                                    )
+                                  : controller.mode ==
+                                        QuranReadingMode.continuous
+                                  ? _continuous(context, chapter)
+                                  : _single(context, verse),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  if (controlsVisible)
-                    Align(
-                      key: const ValueKey('quran-reader-bottom-controls'),
-                      alignment: Alignment.bottomCenter,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (controlsVisible && !pageMode && selected != null)
-                            Material(
+                        if (controlsVisible && !ayahMode)
+                          Align(
+                            alignment: Alignment.topCenter,
+                            child: Material(
                               color: _paper(context),
                               elevation: 2,
-                              child: _selectionTools(context),
-                            ),
-                          if (!playerHidden)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                              child: QuranReaderPlayer(
-                                media: controller.audio,
-                                repository: repo,
-                                surah: surahId,
-                                selected: selected,
-                                readingStart: verse,
-                                expanded: playerExpanded,
-                                onToggleExpanded: () => setState(
-                                  () => playerExpanded = !playerExpanded,
-                                ),
-                                onReciter: () => _reciter(
-                                  verse:
-                                      selected != null ||
-                                      controller.audio.current?.ayah != null ||
-                                      controller.audio.current == null,
-                                ),
-                                onHide: (_) =>
-                                    setState(() => playerHidden = true),
-                              ),
-                            ),
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: ReadingDurationBadge(
-                                stopwatch: _readingTime,
-                                active: TickerMode.valuesOf(context).enabled,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _toolbar(context, chapter),
+                                  if (pageMode && selected != null)
+                                    _selectionTools(context),
+                                ],
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        if (controlsVisible)
+                          Align(
+                            key: const ValueKey('quran-reader-bottom-controls'),
+                            alignment: Alignment.bottomCenter,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (controlsVisible &&
+                                    !pageMode &&
+                                    selected != null)
+                                  Material(
+                                    color: _paper(context),
+                                    elevation: 2,
+                                    child: _selectionTools(context),
+                                  ),
+                                if (!playerHidden)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      0,
+                                      12,
+                                      6,
+                                    ),
+                                    child: QuranReaderPlayer(
+                                      media: controller.audio,
+                                      repository: repo,
+                                      surah: surahId,
+                                      selected: selected,
+                                      readingStart: verse,
+                                      expanded: playerExpanded,
+                                      onToggleExpanded: () => setState(
+                                        () => playerExpanded = !playerExpanded,
+                                      ),
+                                      onReciter: () => _reciter(
+                                        verse:
+                                            selected != null ||
+                                            controller.audio.current?.ayah !=
+                                                null ||
+                                            controller.audio.current == null,
+                                      ),
+                                      onHide: (_) =>
+                                          setState(() => playerHidden = true),
+                                    ),
+                                  ),
+                                Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: ReadingDurationBadge(
+                                      stopwatch: _readingTime,
+                                      active: TickerMode.valuesOf(
+                                        context,
+                                      ).enabled,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
+                  ),
                 ],
               ),
             ),

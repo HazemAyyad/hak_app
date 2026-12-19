@@ -196,8 +196,8 @@ enum AppFeature {
       : image == 'khatma'
       ? 'assets/religious/khatma.svg'
       : image == 'sakinah'
-      ? 'assets/navigation/sakinah.png'
-      : 'assets/religious/$image.png';
+      ? 'assets/navigation/sakinah.webp'
+      : 'assets/religious/$image.webp';
 
   static const featured = [quran, adhkar, khatma, tasbih, sakinah, feelings];
 }

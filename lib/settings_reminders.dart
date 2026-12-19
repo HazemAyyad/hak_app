@@ -78,9 +78,10 @@ const dailyReminderLabels = {
 
 const readingReminderLabels = {
   'dailyWird': 'الورد اليومي',
-  'friday': 'تذكير الجمعة',
   'messages': 'المحتوى الإيماني',
 };
+
+const fridayReminderLabel = 'تذكير الجمعة';
 
 class _EmptySettings extends Listenable {
   const _EmptySettings();
@@ -342,9 +343,7 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
         _switchTile(
           entry.key,
           entry.value,
-          entry.key == 'friday'
-              ? context.settingsLabel('يوم الجمعة فقط')
-              : context.settingsLabel('تذكير يومي بزيارة المحتوى المحفوظ'),
+          context.settingsLabel('تذكير يومي بزيارة المحتوى المحفوظ'),
           Icons.menu_book_outlined,
         ),
         _SettingsTile(
@@ -458,6 +457,8 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
     final c = widget.reminders;
     final overlay = _settings!.text('type', 'center') == 'overlay';
     final android = c?.device.platform == 'android';
+    final hasFridayReminders =
+        _settings!.flag('friday') && c?.prayer?.today != null;
     return _CompactSmartSettings(
       child: Material(
         color: Colors.transparent,
@@ -474,6 +475,14 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
               context.settingsLabel('تفعيل الأذكار المتكررة'),
               context.settingsLabel('أذكار تختارها وتتكرر خلال اليوم'),
               Icons.eco_outlined,
+            ),
+            if (widget.reminderGroup == 'friday')
+              SizedBox(key: _reminderAnchor),
+            _switchTile(
+              'friday',
+              fridayReminderLabel,
+              context.tr('reminder.friday.schedule'),
+              Icons.event_repeat_outlined,
             ),
             _SettingsTile(
               icon: Icons.menu_book_outlined,
@@ -546,8 +555,9 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
                           c.device.overlay &&
                               c.device.allowed &&
                               _settings!.flag('enabled') &&
-                              _settings!.flag('smart') &&
-                              c.smartIds.isNotEmpty
+                              (hasFridayReminders ||
+                                  (_settings!.flag('smart') &&
+                                      c.smartIds.isNotEmpty))
                           ? () => c.action('startOverlay')
                           : null,
                       icon: Icon(

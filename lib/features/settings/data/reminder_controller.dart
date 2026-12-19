@@ -249,7 +249,9 @@ class ReminderController extends ChangeNotifier {
             hasSmartContent: selected.isNotEmpty,
           ).where((job) => !hiddenDailyRoutes.contains(job.route)),
           if (config.flag('enabled') && prayer?.scope == scope)
-            ...prayer!.reminderJobs(),
+            ...prayer!.reminderJobs(
+              includeFridayReminders: config.flag('friday'),
+            ),
         ];
         final payload = <String, Object>{
           'scope': scope,

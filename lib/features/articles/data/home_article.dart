@@ -22,10 +22,10 @@ class HomeArticle {
   final bool isDemo;
 
   String get asset => switch (image) {
-    'lantern' => 'assets/home/lantern.png',
-    'reading' => 'assets/home/reading.png',
-    'dawn' => 'assets/home/dawn.png',
-    _ => 'assets/home/header_dark.png',
+    'lantern' => 'assets/home/lantern.webp',
+    'reading' => 'assets/home/reading.webp',
+    'dawn' => 'assets/home/dawn.webp',
+    _ => 'assets/home/header_dark.webp',
   };
 
   static List<HomeArticle> parse(Object? raw) {

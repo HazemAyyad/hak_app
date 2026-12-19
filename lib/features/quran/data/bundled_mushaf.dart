@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../../startup/offline_content.dart';
+
 Map<String, dynamic> _decodeMushafIndex(Uint8List bytes) =>
     jsonDecode(utf8.decode(gzip.decode(bytes))) as Map<String, dynamic>;
 
@@ -18,8 +20,8 @@ Uint8List _decodeMushafFont(Uint8List bytes) =>
 /// Lossless storage, independent of HTTP, device storage and downloaded SVGs.
 /// Only the requested page font is decoded, on a worker isolate.
 class BundledMushaf {
-  BundledMushaf({AssetBundle? assets}) : assets = assets ?? rootBundle;
-  final AssetBundle assets;
+  BundledMushaf({this.assets});
+  final AssetBundle? assets;
   static const base = 'assets/quran/mushaf';
   Future<Map<String, dynamic>>? _index;
 
@@ -30,7 +32,8 @@ class BundledMushaf {
       });
 
   Future<Map<String, dynamic>> _loadIndex() async {
-    final bytes = await assets.load('$base/font-index.qgz');
+    if (assets == null) return OfflineContent.instance.layout;
+    final bytes = await assets!.load('$base/font-index.qgz');
     final result = await compute(
       _decodeMushafIndex,
       bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
@@ -44,7 +47,7 @@ class BundledMushaf {
   }
 
   Future<Uint8List> _read(String name, List spec) async {
-    final bytes = await assets.load('$base/$name');
+    final bytes = await assets!.load('$base/$name');
     final decoded = await compute(
       name.endsWith('.qbr') ? _decodeMushafFont : _decodeMushafBlock,
       bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
@@ -58,6 +61,7 @@ class BundledMushaf {
 
   Future<Uint8List> font(int page) async {
     RangeError.checkValueInInterval(page, 1, 604, 'page');
+    if (assets == null) return OfflineContent.instance.font(page);
     final data = await index;
     return _read(
       'font-${page.toString().padLeft(3, '0')}.qbr',
@@ -68,6 +72,9 @@ class BundledMushaf {
   Future<List<List<dynamic>>> page(int page) async {
     RangeError.checkValueInInterval(page, 1, 604, 'page');
     final data = await index;
+    if (assets == null) {
+      return ((data['rows'] as List)[page - 1] as List).cast<List<dynamic>>();
+    }
     final bytes = await _read(
       'page-${page.toString().padLeft(3, '0')}.qgz',
       (data['pages'] as List)[page - 1] as List,

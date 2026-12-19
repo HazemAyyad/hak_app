@@ -11,6 +11,7 @@ import '../data/association_portal_repository.dart';
 import 'association_attachment_page.dart';
 import 'association_guard.dart';
 import 'association_questions.dart';
+import 'association_family_requests_page.dart';
 
 class AssociationProfilePage extends StatefulWidget {
   const AssociationProfilePage({super.key, required this.session});
@@ -79,6 +80,66 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
     final file = await openFile();
     if (file == null) return null;
     return _repository!.upload(0, key, file, startPath: 'profile/transfers');
+  }
+
+  Future<void> _redeemCategoryCode() async {
+    final controller = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          associationEnglishSelected(context)
+              ? 'Category access code'
+              : 'كود الانضمام لفئة',
+        ),
+        content: TextField(
+          controller: controller,
+          autocorrect: false,
+          textCapitalization: TextCapitalization.characters,
+          maxLength: 16,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const AssociationText('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (controller.text.trim().length == 16)
+                Navigator.pop(ctx, controller.text.trim());
+            },
+            child: Text(
+              associationEnglishSelected(context) ? 'Join' : 'انضمام',
+            ),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (code == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final result = await _repository!.command(
+        'POST',
+        'profile/category-code',
+        {'code': code},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result['queued'] == true
+                ? associationText(context, 'حُفظ التعديل للمزامنة عند الاتصال.')
+                : '${result['category']}',
+          ),
+        ),
+      );
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _save() async {
@@ -280,6 +341,37 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
                     leading: const Icon(Icons.folder_outlined),
                     title: Text(category),
                   ),
+                OutlinedButton.icon(
+                  onPressed: _busy || _uploading || _changed.isNotEmpty
+                      ? null
+                      : _redeemCategoryCode,
+                  icon: const Icon(Icons.vpn_key_outlined),
+                  label: Text(
+                    associationEnglishSelected(context)
+                        ? 'Enter category code'
+                        : 'إدخال كود فئة',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy || _uploading || _changed.isNotEmpty
+                      ? null
+                      : () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => AssociationFamilyRequestsPage(
+                                repository: _repository!,
+                              ),
+                            ),
+                          );
+                          if (mounted) await _load();
+                        },
+                  icon: const Icon(Icons.person_add_outlined),
+                  label: Text(
+                    associationEnglishSelected(context)
+                        ? 'Family member requests'
+                        : 'طلبات إضافة أفراد الأسرة',
+                  ),
+                ),
                 if (_data!['family'] is List)
                   Card(
                     child: ExpansionTile(

@@ -9,6 +9,8 @@ import 'quran_widgets.dart';
 import '../../account/data/google_account.dart';
 import '../../account/data/facebook_account.dart';
 import '../../account/presentation/profile_photo_editor.dart';
+import '../../account/presentation/beneficiary_enrollment_page.dart';
+import '../../account/presentation/beneficiary_recovery_page.dart';
 
 class QuranAccountPage extends StatefulWidget {
   const QuranAccountPage({
@@ -535,6 +537,48 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                                     : context.accountLabel('إنشاء حساب جديد'),
                               ),
                             ),
+                            if (unifiedLogin)
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              BeneficiaryEnrollmentPage(
+                                                session: appSession,
+                                              ),
+                                        ),
+                                      ),
+                                child: Text(
+                                  Localizations.localeOf(
+                                            context,
+                                          ).languageCode ==
+                                          'ar'
+                                      ? 'تسجيل مستفيد لأول مرة'
+                                      : 'First-time beneficiary registration',
+                                ),
+                              ),
+                            if (unifiedLogin)
+                              TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              BeneficiaryRecoveryPage(
+                                                session: appSession,
+                                              ),
+                                        ),
+                                      ),
+                                child: Text(
+                                  Localizations.localeOf(
+                                            context,
+                                          ).languageCode ==
+                                          'ar'
+                                      ? 'استعادة حساب المستفيد'
+                                      : 'Recover beneficiary account',
+                                ),
+                              ),
                             if (account.recoveryAvailable)
                               TextButton(
                                 onPressed: busy ? null : _recover,
@@ -633,6 +677,11 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                   appSession!.error!,
                   fallback: appSession.error == 'account.ambiguousCredentials'
                       ? 'تعذّر تحديد الحساب. غيّر كلمة المرور لأحد الحسابين أو تواصل مع الدعم.'
+                      : appSession.error ==
+                            'account.beneficiaryEnrollmentRequired'
+                      ? (Localizations.localeOf(context).languageCode == 'ar'
+                            ? 'فعّل حساب المستفيد باستخدام كود التسجيل من الجمعية.'
+                            : 'Activate your beneficiary account using the enrollment code from the association.')
                       : 'تعذّر تسجيل الدخول. تحقّق من البيانات وحاول مرة أخرى.',
                 ),
                 style: qText(context, size: 13, color: const Color(0xFFAB3838)),

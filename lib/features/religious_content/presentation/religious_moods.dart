@@ -35,7 +35,7 @@ class _ReligiousTopicsPage extends StatelessWidget {
                 title: context.religiousLabel('بماذا تشعر؟'),
                 subtitle: context.religiousLabel('اختر شعورك في هذه اللحظة'),
                 maxTitleLines: 2,
-                imageAsset: 'assets/navigation/header-moods.png',
+                imageAsset: 'assets/navigation/header-moods.webp',
               ),
               Positioned(
                 top: MediaQuery.paddingOf(context).top + 12,
@@ -134,7 +134,7 @@ class _ReligiousTopicsPage extends StatelessWidget {
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(15),
                                     child: Image.asset(
-                                      'assets/navigation/mood-${mood.image}.png',
+                                      'assets/navigation/mood-${mood.image}.webp',
                                       height: photoHeight,
                                       width: constraints.maxWidth,
                                       fit: BoxFit.cover,

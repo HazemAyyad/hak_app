@@ -500,9 +500,12 @@ class PrayerController extends ChangeNotifier {
     }
   }
 
-  List<ReminderJob> reminderJobs({int days = 14}) {
+  List<ReminderJob> reminderJobs({
+    int days = 14,
+    bool includeFridayReminders = false,
+  }) {
     if (config.location == null ||
-        !config.notifications ||
+        (!config.notifications && !includeFridayReminders) ||
         calculationError != null) {
       return [];
     }
@@ -519,6 +522,10 @@ class PrayerController extends ChangeNotifier {
           12,
         );
         final times = calculatePrayerDay(effectiveConfig, date);
+        if (includeFridayReminders) {
+          jobs.addAll(_fridayReminderJobs(date.weekday, times));
+        }
+        if (!config.notifications) continue;
         for (final m in times.moments.where(
           (m) => date.weekday == DateTime.friday && m.name == PrayerName.dhuhr
               ? config.fridayActive
@@ -602,6 +609,36 @@ class PrayerController extends ChangeNotifier {
       return [];
     }
     return jobs;
+  }
+
+  Iterable<ReminderJob> _fridayReminderJobs(
+    int weekday,
+    PrayerDay times,
+  ) sync* {
+    final slots = switch (weekday) {
+      DateTime.thursday => [(PrayerName.maghrib, 0, 'salawat')],
+      DateTime.friday => [
+        (PrayerName.dhuhr, -60, 'kahf'),
+        (PrayerName.dhuhr, 30, 'salawat'),
+        (PrayerName.dhuhr, 120, 'kahf'),
+        (PrayerName.asr, 30, 'dua'),
+      ],
+      _ => const <(PrayerName, int, String)>[],
+    };
+    for (final (prayer, offset, kind) in slots) {
+      final moment = times.moments.firstWhere((m) => m.name == prayer);
+      final at = moment.time
+          .add(Duration(minutes: offset))
+          .millisecondsSinceEpoch;
+      yield ReminderJob(
+        id: '$scope:friday:$kind:$at',
+        title: messages.text('reminder.friday.$kind.title'),
+        body: messages.text('reminder.friday.$kind.body'),
+        route: 'friday',
+        minute: 0,
+        at: at,
+      );
+    }
   }
 
   Future<void> flush() => _writes;

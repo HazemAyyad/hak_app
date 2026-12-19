@@ -24,6 +24,9 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
   Map<String, dynamic>? _preview;
   String _mode = 'create';
   List<Map<String, dynamic>> _categories = [];
+  Map<String, dynamic>? _event;
+  String _reason = '';
+  bool get _deliveries => widget.module == 'deliveries';
   bool _busy = false;
   String? _error, _progress;
 
@@ -117,6 +120,8 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
           'upload_id': (transfer['upload'] as Map)['id'],
           'mode': _mode,
           'category_ids': [for (final row in _categories) row['id']],
+          if (_deliveries) 'event_id': _event!['id'],
+          if (_deliveries) 'reason': _reason.trim(),
         },
       );
       if (mounted) setState(() => _preview = result);
@@ -200,28 +205,79 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
               icon: const Icon(Icons.upload_file),
               label: Text(_file?.name ?? 'اختيار الكشف'),
             ),
-            DropdownButtonFormField<String>(
-              initialValue: _mode,
-              decoration: const InputDecoration(
-                label: AssociationText("طريقة الاستيراد"),
+            if (_deliveries) ...[
+              ListTile(
+                title: Text(
+                  associationEnglishSelected(context)
+                      ? 'Select event'
+                      : 'اختيار الفعالية',
+                ),
+                subtitle: Text('${_event?['label'] ?? ''}'),
+                onTap: _busy
+                    ? null
+                    : () async {
+                        final rows =
+                            await showModalBottomSheet<
+                              List<Map<String, dynamic>>
+                            >(
+                              context: context,
+                              isScrollControlled: true,
+                              builder: (_) => AssociationLookupSheet(
+                                repository: widget.repository,
+                                module: 'events',
+                                forModule: 'deliveries',
+                                multiple: false,
+                                selected: const [],
+                              ),
+                            );
+                        if (mounted && rows != null && rows.isNotEmpty)
+                          setState(() {
+                            _event = rows.first;
+                            _preview = null;
+                          });
+                      },
               ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'create',
-                  child: AssociationText('إضافة سجلات جديدة'),
+              TextField(
+                enabled: !_busy,
+                decoration: InputDecoration(
+                  labelText: associationEnglishSelected(context)
+                      ? 'Reason for imported delivery'
+                      : 'سبب تسجيل الاستفادة من الكشف',
                 ),
-                DropdownMenuItem(
-                  value: 'upsert',
-                  child: AssociationText('تحديث حسب الهوية وإضافة الجديد'),
+                onChanged: (value) => setState(() {
+                  _reason = value;
+                  _preview = null;
+                }),
+              ),
+              Text(
+                associationEnglishSelected(context)
+                    ? 'The first column must contain national IDs.'
+                    : 'العمود الأول هو رقم الهوية. تُتجاوز الاستفادة المسجلة مسبقًا.',
+              ),
+            ],
+            if (!_deliveries)
+              DropdownButtonFormField<String>(
+                initialValue: _mode,
+                decoration: const InputDecoration(
+                  label: AssociationText("طريقة الاستيراد"),
                 ),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() {
-                      _mode = value!;
-                      _preview = null;
-                    }),
-            ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'create',
+                    child: AssociationText('إضافة سجلات جديدة'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'upsert',
+                    child: AssociationText('تحديث حسب الهوية وإضافة الجديد'),
+                  ),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() {
+                        _mode = value!;
+                        _preview = null;
+                      }),
+              ),
             if (widget.module == 'beneficiaries')
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -234,20 +290,27 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
                 trailing: const Icon(Icons.chevron_left),
                 onTap: _busy ? null : _pickCategories,
               ),
-            ExpansionTile(
-              title: const AssociationText('أسماء الأعمدة المقبولة'),
-              children: [
-                for (final field in fields)
-                  ListTile(
-                    dense: true,
-                    title: Text('${field['label']}'),
-                    subtitle: Text('${field['key']}'),
-                  ),
-              ],
-            ),
+            if (!_deliveries)
+              ExpansionTile(
+                title: const AssociationText('أسماء الأعمدة المقبولة'),
+                children: [
+                  for (final field in fields)
+                    ListTile(
+                      dense: true,
+                      title: Text('${field['label']}'),
+                      subtitle: Text('${field['key']}'),
+                    ),
+                ],
+              ),
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: _busy || _file == null ? null : _inspect,
+              onPressed:
+                  _busy ||
+                      _file == null ||
+                      (_deliveries &&
+                          (_event == null || _reason.trim().length < 3))
+                  ? null
+                  : _inspect,
               icon: const Icon(Icons.fact_check_outlined),
               label: const AssociationText('فحص ومعاينة'),
             ),

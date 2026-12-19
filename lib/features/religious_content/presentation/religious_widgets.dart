@@ -63,7 +63,7 @@ TextStyle rText(
   color: color ?? ReligiousColors(context).heading,
 );
 
-String rAsset(String name) => 'assets/religious/$name.png';
+String rAsset(String name) => 'assets/religious/$name.webp';
 
 class ReligiousCard extends StatelessWidget {
   const ReligiousCard({

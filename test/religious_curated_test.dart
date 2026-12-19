@@ -58,7 +58,7 @@ void main() {
     ]) {
       final ready = Completer<void>();
       final stream = AssetImage(
-        'assets/navigation/$image.png',
+        'assets/navigation/$image.webp',
       ).resolve(ImageConfiguration.empty);
       final listener = ImageStreamListener((_, _) {
         if (!ready.isCompleted) ready.complete();

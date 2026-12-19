@@ -381,18 +381,6 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                                 ),
                               ],
                             ),
-                          SwitchListTile(
-                            title: const Text('تنبيه صلاة الجمعة'),
-                            subtitle: const Text(
-                              'في موعد الظهر يوم الجمعة، بنفس المؤذن ونوع التنبيه',
-                            ),
-                            value: config.fridayActive,
-                            onChanged: busy
-                                ? null
-                                : (value) => _save(
-                                    config.copyWith(fridayEnabled: value),
-                                  ),
-                          ),
                           ListTile(
                             title: Text(context.tr('prayer.chooseAdhanForAll')),
                             subtitle: Text(
@@ -666,7 +654,7 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                           ),
                           for (final prayer in PrayerName.values.where(
                             (p) => p != PrayerName.sunrise,
-                          ))
+                          )) ...[
                             SwitchListTile(
                               key: ValueKey('adhan-enabled-${prayer.name}'),
                               contentPadding: EdgeInsets.zero,
@@ -702,6 +690,24 @@ class _PrayerAdhanSettingsPageState extends State<PrayerAdhanSettingsPage>
                                       );
                                     },
                             ),
+                            if (prayer == PrayerName.dhuhr)
+                              SwitchListTile(
+                                key: const ValueKey('adhan-enabled-friday'),
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(context.prayerLabel('الجمعة')),
+                                subtitle: Text(
+                                  context.prayerLabel(
+                                    'في موعد الظهر يوم الجمعة، بنفس المؤذن ونوع التنبيه',
+                                  ),
+                                ),
+                                value: config.fridayActive,
+                                onChanged: busy
+                                    ? null
+                                    : (value) => _save(
+                                        config.copyWith(fridayEnabled: value),
+                                      ),
+                              ),
+                          ],
                         ],
                       ),
                     ),

@@ -365,6 +365,37 @@ class AdhanLibrary extends ChangeNotifier {
     }
   }
 
+  Future<void> removeDownload(AdhanVoice voice) async {
+    if (voice.bundled || voice.custom || downloading != null) return;
+    downloading = voice.id;
+    error = null;
+    _emit();
+    try {
+      if (Platform.isAndroid &&
+          await bridge.invokeMethod<bool>('removeDownloadedAdhan', {
+                'id': voice.id,
+              }) !=
+              true) {
+        throw StateError('Unable to remove prepared recording');
+      }
+      final root = await _folder();
+      for (final short in [false, if (voice.hasShort) true]) {
+        for (final file in [
+          _audioFile(root, voice.id, short),
+          _receipt(root, voice.id, short),
+        ]) {
+          if (await file.exists()) await file.delete();
+        }
+      }
+      downloaded.remove(voice.id);
+    } catch (_) {
+      error = 'تعذّر حذف الصوت. أعد المحاولة.';
+    } finally {
+      downloading = null;
+      _emit();
+    }
+  }
+
   Future<void> stop() async {
     ++_session;
     playing = null;

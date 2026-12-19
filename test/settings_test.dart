@@ -37,6 +37,7 @@ void main() {
   test('fresh install never enables or requests notifications implicitly', () {
     expect(settings.flag('enabled'), false);
     expect(settings.flag('smart'), false);
+    expect(settings.flag('friday'), true);
     expect(reminderPlan(settings, [], []), isEmpty);
   });
   test(
@@ -153,7 +154,7 @@ void main() {
     },
   );
   test(
-    'daily weekly and smart jobs retain stable identities across edits and toggles',
+    'daily and smart jobs retain stable identities across edits and toggles',
     () async {
       await settings.set('enabled', true);
       await settings.set('morning', true);
@@ -161,14 +162,14 @@ void main() {
       await settings.set('smart', true);
       expect(
         reminderPlan(settings, [], []).length,
-        2,
+        1,
       ); // No selected smart text.
       final before = reminderPlan(settings, [], []).map((e) => e.id).toList();
       await settings.set('morning.time', 720);
       final plan = reminderPlan(settings, [], []);
       expect(plan.map((e) => e.id), before);
       expect(plan.firstWhere((e) => e.title == 'أذكار الصباح').minute, 720);
-      expect(plan.firstWhere((e) => e.weekday != null).weekday, 5);
+      expect(plan.any((job) => job.route == 'friday'), isFalse);
       await settings.set('content', ['dhikr:1']);
       expect(
         reminderPlan(settings, [], []).where((e) => e.interval != null).length,
@@ -202,7 +203,6 @@ void main() {
         expect(job.at, isNull); // Must remain a daily wall-clock job.
       }
       expect(plan.singleWhere((j) => j.route == 'quran').alertMode, isNull);
-      expect(plan.singleWhere((j) => j.route == 'friday').weekday, 5);
       await settings.set('sound', false);
       plan = reminderPlan(settings, [], []);
       expect(
@@ -696,7 +696,8 @@ void main() {
             (calls.lastWhere((e) => e.method == 'replace').arguments
                     as Map)['jobs']
                 as List;
-        expect(jobs.length, 210);
+        expect(jobs.where((e) => (e as Map)['route'] == 'friday'), hasLength(10));
+        expect(jobs.length, 220);
         expect(prayer.config.defaultAlert.mode, PrayerAlertMode.adhan);
         expect(prayer.config.defaultAlert.voice, 'nusuk-7');
         expect(prepared, contains('nusuk-7'));

@@ -75,14 +75,7 @@ List<ReminderJob> reminderPlan(
   if (!settings.flag('enabled')) return [];
   final labels = messages ?? InterfaceMessages.bundled('ar');
   final jobs = <ReminderJob>[];
-  const kinds = [
-    'morning',
-    'evening',
-    'sleep',
-    'dailyWird',
-    'friday',
-    'messages',
-  ];
+  const kinds = ['morning', 'evening', 'sleep', 'dailyWird', 'messages'];
   for (final kind in kinds) {
     if (!settings.flag(kind)) continue;
     final dhikr = const {'morning', 'evening', 'sleep'}.contains(kind);
@@ -100,11 +93,8 @@ List<ReminderJob> reminderPlan(
             ? 'quran'
             : kind == 'messages'
             ? 'library'
-            : kind == 'friday'
-            ? 'friday'
             : 'adhkar',
         minute: settings.time(kind),
-        weekday: kind == 'friday' ? 5 : null,
         alertMode: dhikr ? 'dhikr' : null,
         voice: dhikr ? 'dhikr-$kind' : null,
         dhikrSound: dhikr ? settings.text('$kind.sound', 'default') : null,

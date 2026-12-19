@@ -97,7 +97,7 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
     }
   }
 
-  Future<void> _export() async {
+  Future<void> _export(String format) async {
     setState(() {
       _exporting = true;
       _error = null;
@@ -110,15 +110,26 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
       );
       await folder.create(recursive: true);
       file = File(
-        '${folder.path}/${DateTime.now().microsecondsSinceEpoch}.csv',
+        '${folder.path}/${DateTime.now().microsecondsSinceEpoch}.$format',
       );
       final metadata = await widget.repository.session
-          .downloadAssociationExport(widget.module, file.path, filter: _filter);
+          .downloadAssociationExport(
+            widget.module,
+            file.path,
+            filter: {..._filter, 'format': format},
+          );
       if (!mounted || !widget.repository.current) return;
       final box = context.findRenderObject() as RenderBox?;
       await SharePlus.instance.share(
         ShareParams(
-          files: [XFile(file.path, mimeType: 'text/csv')],
+          files: [
+            XFile(
+              file.path,
+              mimeType: format == 'xlsx'
+                  ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                  : 'text/csv',
+            ),
+          ],
           fileNameOverrides: ['${metadata['name']}'],
           sharePositionOrigin: box == null
               ? null
@@ -209,7 +220,16 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: _exporting || _loading ? null : _export,
+            onPressed: _exporting || _loading ? null : () => _export('xlsx'),
+            icon: const Icon(Icons.download_outlined),
+            label: Text(
+              associationEnglishSelected(context)
+                  ? 'Download / share Excel'
+                  : 'تنزيل / مشاركة كشف Excel',
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: _exporting || _loading ? null : () => _export('csv'),
             icon: const Icon(Icons.download_outlined),
             label: const AssociationText('تنزيل / مشاركة كشف CSV'),
           ),

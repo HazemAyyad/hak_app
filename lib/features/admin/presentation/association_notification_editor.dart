@@ -2,12 +2,14 @@ import '../../association/presentation/association_labels.dart';
 import 'dart:async';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/localization/time_picker_12h.dart';
 import '../../association/presentation/association_attachment_page.dart';
 import '../data/association_repository.dart';
 import 'admin_workspace_page.dart' show workspaceError, workspaceConfirm;
 import 'association_audience_editor.dart';
 import 'association_records_page.dart';
+import 'association_copy_preference.dart';
 
 class AssociationNotificationEditor extends StatefulWidget {
   const AssociationNotificationEditor({
@@ -60,6 +62,7 @@ class _AssociationNotificationEditorState
   late int? _linkId = (_record['link'] as Map?)?['id'] as int?;
   String? _error;
   bool _busy = false, _dirty = false, _leaving = false;
+  bool _copySentText = false;
   int? get id => (_record['id'] as num?)?.toInt();
   bool get editable =>
       (_record['status'] ?? 'draft') == 'draft' &&
@@ -244,6 +247,16 @@ class _AssociationNotificationEditorState
             'preview_id': preview['preview_id'],
             'flagged_ack_ids': acknowledged.toList(),
           });
+      if (mounted &&
+          widget.repository.current &&
+          result['queued'] != true &&
+          _copySentText) {
+        await Clipboard.setData(
+          ClipboardData(
+            text: '${preview['record']['title']}\n${preview['record']['body']}',
+          ),
+        );
+      }
       if (mounted) {
         _leaving = true;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -668,6 +681,12 @@ class _AssociationNotificationEditorState
               OutlinedButton(
                 onPressed: _busy ? null : () => _save(),
                 child: const AssociationText('حفظ مسودة'),
+              ),
+            if (canSend && (_record['status'] ?? 'draft') == 'draft')
+              AssociationCopyPreference(
+                repository: widget.repository,
+                enabled: !_busy,
+                onChanged: (value) => _copySentText = value,
               ),
             if (canSend && (_record['status'] ?? 'draft') == 'draft')
               FilledButton.icon(

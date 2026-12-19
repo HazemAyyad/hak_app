@@ -41,6 +41,7 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.5.6
+  package_info_plus: ^9.0.1
   scrollable_positioned_list: ^0.3.8
   share_plus: ^12.0.1
   rive: ^0.14.11
@@ -105,10 +106,7 @@ flutter:
   assets:
     - assets/localization/
     - assets/localization/content/
-    - assets/prayer/dhikr_recitations/
     - assets/prayer/reminders/
-    - assets/prayer/adhans/nusuk-1/
-    - assets/prayer/adhans/nusuk-2/
     - assets/prayer/adhans/nusuk-7/
     - assets/prayer/reminders/ar-ps/
     - assets/prayer/reminders/ar-eg/
@@ -126,7 +124,6 @@ flutter:
     - assets/images/mosque_sunrise.png
     - assets/images/home_header.png
     - assets/quran/
-    - assets/quran/mushaf/
     - assets/home/
     - assets/navigation/
     - assets/religious/

@@ -55,7 +55,7 @@ def prepare(runtime):
             duration = sum(frame.samples / frame.sample_rate for frame in media.decode(media.streams.audio[0]))
         assert 1 < duration < 360
         print(f'{key}: {duration:.2f}s / {path.stat().st_size} bytes', flush=True)
-        return key, {'asset': path.relative_to(ROOT).as_posix(), 'source': url,
+        return key, {'asset': path.relative_to(ROOT).as_posix(), 'source': url, 'bytes': path.stat().st_size,
                      'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'duration_seconds': round(duration, 3),
                      'play_count': 1, 'reader_target': item['target']}
 

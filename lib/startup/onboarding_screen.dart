@@ -330,7 +330,7 @@ class _OnboardingIllustration extends StatelessWidget {
             ),
             if (index == 0)
               Image.asset(
-                'assets/quran/quran_cover.png',
+                'assets/quran/quran_cover.webp',
                 height: 240,
                 fit: BoxFit.contain,
               ),
