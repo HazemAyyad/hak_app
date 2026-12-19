@@ -75,26 +75,62 @@ class _AssociationScanPageState extends State<AssociationScanPage> {
 
   Future<void> _excuse(Map<String, dynamic> invitation) async {
     final reason = TextEditingController();
-    final explanation = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      title: Text(associationEnglishSelected(context) ? 'Record an excuse' : 'تسجيل اعتذار عن الحضور'),
-      content: TextField(controller: reason, decoration: InputDecoration(labelText: associationEnglishSelected(context) ? 'Reason' : 'سبب الاعتذار')),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const AssociationText('إلغاء')),
-        FilledButton(onPressed: () { if (reason.text.trim().length >= 3) { Navigator.pop(ctx, reason.text.trim()); } }, child: Text(associationEnglishSelected(context) ? 'Confirm' : 'تأكيد'))],
-    ));
+    final explanation = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          associationEnglishSelected(context)
+              ? 'Record an excuse'
+              : 'تسجيل اعتذار عن الحضور',
+        ),
+        content: TextField(
+          controller: reason,
+          decoration: InputDecoration(
+            labelText: associationEnglishSelected(context)
+                ? 'Reason'
+                : 'سبب الاعتذار',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const AssociationText('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (reason.text.trim().length >= 3) {
+                Navigator.pop(ctx, reason.text.trim());
+              }
+            },
+            child: Text(
+              associationEnglishSelected(context) ? 'Confirm' : 'تأكيد',
+            ),
+          ),
+        ],
+      ),
+    );
     reason.dispose();
     if (explanation == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final result = await widget.repository.submit('POST', 'attendance/excuse', {'invitation_id': invitation['id'], 'reason': explanation});
+      final result = await widget.repository.submit(
+        'POST',
+        'attendance/excuse',
+        {'invitation_id': invitation['id'], 'reason': explanation},
+      );
       if (mounted) {
         setState(() {
-          invitation['excused_at'] = result['excused_at'] ?? DateTime.now().toIso8601String();
+          invitation['excused_at'] =
+              result['excused_at'] ?? DateTime.now().toIso8601String();
           invitation['attended_at'] = null;
           if (result['queued'] == true) invitation['_pending'] = true;
         });
       }
-    } catch (error) { if (mounted) setState(() => _error = workspaceError(error)); }
-    finally { if (mounted) setState(() => _busy = false); }
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _camera() async {
@@ -392,7 +428,9 @@ class _AssociationScanPageState extends State<AssociationScanPage> {
                           delivered
                               ? 'تم التسليم'
                               : invitation['excused_at'] != null
-                              ? (associationEnglishSelected(context) ? 'Excused' : 'معتذر')
+                              ? (associationEnglishSelected(context)
+                                    ? 'Excused'
+                                    : 'معتذر')
                               : attended
                               ? 'مسجّل الحضور'
                               : 'لم يسجّل الحضور',
@@ -418,8 +456,19 @@ class _AssociationScanPageState extends State<AssociationScanPage> {
                                   : 'تسجيل الحضور',
                             ),
                           ),
-                        if (widget.mode == 'attendance' && canConfirm && active && !delivered && invitation['excused_at'] == null)
-                          OutlinedButton(onPressed: _busy ? null : () => _excuse(invitation), child: Text(associationEnglishSelected(context) ? 'Record excuse' : 'تسجيل اعتذار')),
+                        if (widget.mode == 'attendance' &&
+                            canConfirm &&
+                            active &&
+                            !delivered &&
+                            invitation['excused_at'] == null)
+                          OutlinedButton(
+                            onPressed: _busy ? null : () => _excuse(invitation),
+                            child: Text(
+                              associationEnglishSelected(context)
+                                  ? 'Record excuse'
+                                  : 'تسجيل اعتذار',
+                            ),
+                          ),
                         if (widget.mode == 'delivery' &&
                             !attended &&
                             !delivered &&
