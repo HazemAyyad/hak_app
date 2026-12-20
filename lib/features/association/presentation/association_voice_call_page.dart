@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
@@ -12,10 +13,16 @@ class AssociationVoiceCallPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.callId,
+    required this.peerName,
+    required this.peerOnline,
+    required this.initialState,
   });
 
   final AssociationConversationsRepository repository;
   final String callId;
+  final String peerName;
+  final bool peerOnline;
+  final Map<dynamic, dynamic> initialState;
 
   @override
   State<AssociationVoiceCallPage> createState() =>
@@ -24,7 +31,10 @@ class AssociationVoiceCallPage extends StatefulWidget {
 
 class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   RtcEngine? _engine;
-  Timer? _timer;
+  Timer? _timer, _clock;
+  DateTime? _answeredAt;
+  bool _ringAcknowledged = false, _confirmedRing = false;
+  int _duration = 0;
   String _status = '';
   String _participant = '';
   String? _error;
@@ -39,6 +49,11 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   @override
   void initState() {
     super.initState();
+    _status = widget.initialState['status'] as String? ?? '';
+    _participant = widget.initialState['participant_status'] as String? ?? '';
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _connected && !_terminal) setState(() {});
+    });
     unawaited(_refresh());
     _timer = Timer.periodic(
       const Duration(seconds: 3),
@@ -59,7 +74,14 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
       setState(() {
         _status = state['status'] as String;
         _participant = state['participant_status'] as String;
+        _confirmedRing = state['ringing_confirmed'] == true;
+        _answeredAt = DateTime.tryParse('${state['answered_at'] ?? ''}');
+        _duration = (state['duration_seconds'] as num?)?.toInt() ?? 0;
       });
+      if (_participant == 'invited' && !_ringAcknowledged) {
+        await widget.repository.transient(_path, {'action': 'ring'});
+        _ringAcknowledged = true;
+      }
       if (_terminal || _participant == 'left' || _participant == 'rejected') {
         await _release();
       } else if (_status == 'active' &&
@@ -172,100 +194,260 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _clock?.cancel();
     unawaited(_release().catchError((Object _) {}));
     super.dispose();
   }
 
+  String get _elapsed {
+    final seconds = _terminal
+        ? _duration
+        : (_answeredAt == null
+              ? 0
+              : DateTime.now()
+                    .difference(_answeredAt!)
+                    .inSeconds
+                    .clamp(0, 864000));
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final invited = !_terminal && _participant == 'invited';
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: const AssociationText('اتصال صوتي'),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.phone_in_talk, size: 52),
-              const SizedBox(height: 18),
-              AssociationText(switch (_status) {
-                'active' when invited => 'اتصال وارد',
-                'active' => !_connected ? 'جارٍ الاتصال…' : 'المكالمة جارية',
-                'ringing' => invited ? 'اتصال وارد' : 'جارٍ الرنين…',
-                'rejected' => 'رُفضت المكالمة',
-                'missed' => 'لم يتم الرد',
-                'ended' => 'انتهت المكالمة',
-                _ => 'جارٍ التحميل…',
-              }),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, textAlign: TextAlign.center),
-                TextButton(
-                  onPressed: () {
-                    setState(() => _error = null);
-                    unawaited(_refresh());
-                  },
-                  child: const AssociationText('إعادة المحاولة'),
-                ),
-              ],
-              const SizedBox(height: 20),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  if (invited) ...[
-                    FilledButton(
-                      onPressed: _busy ? null : () => _respond('accept'),
-                      child: const AssociationText('قبول'),
+    final invited = !_terminal && ['invited', 'ringing'].contains(_participant);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final label = switch (_status) {
+      'active' when invited => 'اتصال وارد',
+      'active' => !_connected ? 'جارٍ الاتصال…' : 'المكالمة جارية',
+      'ringing' when invited => 'اتصال وارد',
+      'ringing' => _confirmedRing ? 'جارٍ الرنين…' : 'جارٍ الاتصال…',
+      'rejected' => 'رُفضت المكالمة',
+      'missed' => 'لم يتم الرد',
+      'ended' => 'انتهت المكالمة',
+      _ => 'جارٍ الاتصال…',
+    };
+    return PopScope(
+      canPop: _terminal || _participant.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy)
+          unawaited(_respond(invited ? 'reject' : 'leave'));
+      },
+      child: Scaffold(
+        backgroundColor: colors.surface,
+        body: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [colors.primaryContainer, colors.surface, colors.surface],
+            ),
+          ),
+          child: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 24,
                     ),
-                    OutlinedButton(
-                      onPressed: _busy ? null : () => _respond('reject'),
-                      child: const AssociationText('رفض'),
-                    ),
-                  ] else if (!_terminal && _participant.isNotEmpty) ...[
-                    if (_engine != null) ...[
-                      IconButton.filledTonal(
-                        tooltip: associationText(
-                          context,
-                          _muted ? 'تشغيل الميكروفون' : 'كتم الميكروفون',
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          children: [
+                            Image.asset(
+                              'assets/branding/haq_logo_transparent.png',
+                              height: 54,
+                              width: 100,
+                              fit: BoxFit.contain,
+                            ),
+                            const SizedBox(height: 32),
+                            CircleAvatar(
+                              radius: 54,
+                              backgroundColor: colors.primary,
+                              foregroundColor: colors.onPrimary,
+                              child: const Icon(Icons.person_rounded, size: 56),
+                            ),
+                            const SizedBox(height: 22),
+                            Text(
+                              widget.peerName,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  invited
+                                      ? Icons.call_received_rounded
+                                      : Icons.call_made_rounded,
+                                  size: 18,
+                                  color: colors.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                AssociationText(label),
+                              ],
+                            ),
+                            if (!_terminal &&
+                                !invited &&
+                                _status == 'ringing') ...[
+                              const SizedBox(height: 8),
+                              AssociationText(
+                                widget.peerOnline
+                                    ? 'متصل مؤخراً'
+                                    : 'آخر ظهور غير متاح',
+                              ),
+                            ],
+                            if (_connected || (_terminal && _duration > 0)) ...[
+                              const SizedBox(height: 16),
+                              Text(
+                                _elapsed,
+                                style: theme.textTheme.headlineMedium?.copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (_error != null) ...[
+                              const SizedBox(height: 12),
+                              Text(_error!, textAlign: TextAlign.center),
+                              TextButton(
+                                onPressed: () {
+                                  setState(() => _error = null);
+                                  unawaited(_refresh());
+                                },
+                                child: const AssociationText('إعادة المحاولة'),
+                              ),
+                            ],
+                          ],
                         ),
-                        icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-                        onPressed: () async {
-                          final value = !_muted;
-                          await _engine?.muteLocalAudioStream(value);
-                          if (mounted) setState(() => _muted = value);
-                        },
-                      ),
-                      IconButton.filledTonal(
-                        tooltip: associationText(context, 'مكبر الصوت'),
-                        icon: Icon(_speaker ? Icons.volume_up : Icons.hearing),
-                        onPressed: () async {
-                          final value = !_speaker;
-                          await _engine?.setEnableSpeakerphone(value);
-                          if (mounted) setState(() => _speaker = value);
-                        },
-                      ),
-                    ],
-                    FilledButton(
-                      onPressed: _busy ? null : () => _respond('leave'),
-                      child: const AssociationText('إنهاء المكالمة'),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 28, bottom: 12),
+                          child: Column(
+                            children: [
+                              if (invited)
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceEvenly,
+                                  children: [
+                                    _control(
+                                      context,
+                                      icon: Icons.call_end_rounded,
+                                      label: 'رفض',
+                                      color: colors.error,
+                                      action: () => _respond('reject'),
+                                    ),
+                                    _control(
+                                      context,
+                                      icon: Icons.call_rounded,
+                                      label: 'قبول',
+                                      color: const Color(0xff21884e),
+                                      action: () => _respond('accept'),
+                                    ),
+                                  ],
+                                )
+                              else if (!_terminal &&
+                                  _participant.isNotEmpty) ...[
+                                if (_engine != null)
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceEvenly,
+                                    children: [
+                                      _control(
+                                        context,
+                                        icon: _muted
+                                            ? Icons.mic_off_rounded
+                                            : Icons.mic_rounded,
+                                        label: _muted
+                                            ? 'تشغيل الميكروفون'
+                                            : 'كتم الميكروفون',
+                                        color: colors.primary,
+                                        action: () async {
+                                          await _engine?.muteLocalAudioStream(
+                                            !_muted,
+                                          );
+                                          if (mounted)
+                                            setState(() => _muted = !_muted);
+                                        },
+                                      ),
+                                      _control(
+                                        context,
+                                        icon: _speaker
+                                            ? Icons.volume_up_rounded
+                                            : Icons.hearing_rounded,
+                                        label: 'مكبر الصوت',
+                                        color: colors.primary,
+                                        action: () async {
+                                          await _engine?.setEnableSpeakerphone(
+                                            !_speaker,
+                                          );
+                                          if (mounted)
+                                            setState(
+                                              () => _speaker = !_speaker,
+                                            );
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                const SizedBox(height: 28),
+                                _control(
+                                  context,
+                                  icon: Icons.call_end_rounded,
+                                  label: 'إنهاء المكالمة',
+                                  color: colors.error,
+                                  action: () => _respond('leave'),
+                                ),
+                              ] else if (_terminal)
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const AssociationText('إغلاق'),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ] else if (_terminal)
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const AssociationText('إغلاق'),
-                    ),
-                ],
+                  ),
+                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _control(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required Color color,
+    required Future<void> Function() action,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: 68,
+          child: IconButton.filled(
+            tooltip: associationText(context, label),
+            style: IconButton.styleFrom(
+              backgroundColor: color,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: _busy ? null : () => unawaited(action()),
+            icon: Icon(icon, size: 30),
+          ),
+        ),
+        const SizedBox(height: 8),
+        AssociationText(label),
+      ],
     );
   }
 }

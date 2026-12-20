@@ -662,7 +662,7 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
         _error = null;
       });
       final voice = _thread?['voice_call'] as Map?;
-      if (voice?['participant_status'] == 'invited' &&
+      if (['invited', 'ringing'].contains(voice?['participant_status']) &&
           _presentedVoice != voice?['id'] &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
           ModalRoute.of(context)?.isCurrent == true) {
@@ -897,6 +897,17 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
           builder: (_) => AssociationVoiceCallPage(
             repository: repo,
             callId: result['id'] as String,
+            initialState: result,
+            peerName: (_thread?['members'] as List? ?? [])
+                .where((peer) => '${peer['account_id']}' != repo.store.account)
+                .map((peer) => '${peer['name'] ?? ''}')
+                .where((name) => name.isNotEmpty)
+                .join('، '),
+            peerOnline: (_thread?['members'] as List? ?? []).any(
+              (peer) =>
+                  '${peer['account_id']}' != repo.store.account &&
+                  peer['online'] == true,
+            ),
           ),
         ),
       );
@@ -906,6 +917,82 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
     } finally {
       _voiceOpen = false;
     }
+  }
+
+  Future<void> _callHistory() async {
+    final calls = _thread?['voice_history'] as List? ?? [];
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'المكالمات الصوتية',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            Expanded(
+              child: calls.isEmpty
+                  ? const Center(child: AssociationText('لا توجد مكالمات'))
+                  : ListView.builder(
+                      itemCount: calls.length,
+                      itemBuilder: (context, index) {
+                        final call = calls[index] as Map;
+                        final outgoing =
+                            '${call['caller_id']}' == repo.store.account;
+                        final missed =
+                            call['status'] == 'missed' ||
+                            call['participant_status'] == 'rejected' ||
+                            call['status'] == 'rejected' ||
+                            (!outgoing &&
+                                call['status'] == 'ended' &&
+                                [
+                                  'invited',
+                                  'ringing',
+                                ].contains(call['participant_status']));
+                        final seconds =
+                            (call['duration_seconds'] as num?)?.toInt() ?? 0;
+                        final date = DateTime.tryParse(
+                          '${call['ringing_at']}',
+                        )?.toLocal();
+                        final time = date == null
+                            ? ''
+                            : '${date.day}/${date.month}/${date.year} · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+                        return ListTile(
+                          leading: Icon(
+                            missed
+                                ? Icons.call_missed_rounded
+                                : outgoing
+                                ? Icons.call_made_rounded
+                                : Icons.call_received_rounded,
+                            color: missed
+                                ? Theme.of(context).colorScheme.error
+                                : Theme.of(context).colorScheme.primary,
+                          ),
+                          title: AssociationText(
+                            missed
+                                ? 'مكالمة لم يتم الرد عليها'
+                                : outgoing
+                                ? 'مكالمة صادرة'
+                                : 'مكالمة واردة',
+                          ),
+                          subtitle: Text(time),
+                          trailing: seconds == 0
+                              ? null
+                              : Text(
+                                  '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}',
+                                ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _receipt(int message) {
@@ -970,6 +1057,12 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       appBar: AppBar(
         title: Text('${_thread?['subject'] ?? 'المحادثة'}'),
         actions: [
+          if (_thread?['voice_history'] != null)
+            IconButton(
+              tooltip: 'سجل المكالمات',
+              onPressed: _callHistory,
+              icon: const Icon(Icons.history_rounded),
+            ),
           if (_thread?['voice_enabled'] == true ||
               _thread?['voice_call'] != null)
             IconButton(
