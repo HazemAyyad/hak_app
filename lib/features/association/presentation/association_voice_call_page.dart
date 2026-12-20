@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'association_permissions.dart';
 
@@ -39,7 +41,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   String _participant = '';
   String? _error;
   bool _busy = false, _joining = false, _muted = false, _speaker = false;
-  bool _refreshing = false, _connected = false;
+  bool _refreshing = false, _connected = false, _lockScreenVisible = false;
 
   String get _path => 'voice-calls/${widget.callId}';
   bool get _terminal =>
@@ -61,9 +63,27 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
     );
   }
 
+  Future<void> _showOverLockScreen(bool show) async {
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        _lockScreenVisible == show)
+      return;
+    _lockScreenVisible = show;
+    try {
+      await const MethodChannel(
+        'com.haqfoundation.haq_app/association_permissions',
+      ).invokeMethod<void>('showActiveCallOnLockScreen', show);
+    } on PlatformException {
+      _lockScreenVisible = false;
+    } on MissingPluginException {
+      _lockScreenVisible = false;
+    }
+  }
+
   Future<void> _refresh() async {
     if (_refreshing || !mounted || _terminal) return;
     if (!widget.repository.current) {
+      await _showOverLockScreen(false);
       await _release();
       return;
     }
@@ -78,11 +98,23 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
         _answeredAt = DateTime.tryParse('${state['answered_at'] ?? ''}');
         _duration = (state['duration_seconds'] as num?)?.toInt() ?? 0;
       });
+      if (_status == 'active' &&
+          _participant == 'accepted' &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              !_terminal &&
+              ModalRoute.of(context)?.isCurrent == true) {
+            unawaited(_showOverLockScreen(true));
+          }
+        });
+      }
       if (_participant == 'invited' && !_ringAcknowledged) {
         await widget.repository.transient(_path, {'action': 'ring'});
         _ringAcknowledged = true;
       }
       if (_terminal || _participant == 'left' || _participant == 'rejected') {
+        await _showOverLockScreen(false);
         await _release();
       } else if (_status == 'active' &&
           ['caller', 'accepted'].contains(_participant) &&
@@ -188,6 +220,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
       await widget.repository.transient(_path, {'action': action});
       if (!mounted) return;
       if (action == 'leave' || action == 'reject') {
+        await _showOverLockScreen(false);
         unawaited(
           FlutterCallkitIncoming.endCall(
             widget.callId,
@@ -209,6 +242,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   void dispose() {
     _timer?.cancel();
     _clock?.cancel();
+    unawaited(_showOverLockScreen(false));
     unawaited(_release().catchError((Object _) {}));
     super.dispose();
   }
@@ -295,7 +329,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(
-                                  invited
+                                  _participant != 'caller'
                                       ? Icons.call_received_rounded
                                       : Icons.call_made_rounded,
                                   size: 18,

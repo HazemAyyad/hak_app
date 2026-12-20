@@ -39,10 +39,66 @@ class MainActivity : AudioServiceActivity() {
         val statusBarVisible: Boolean,
     )
 
+    private var callCover: android.widget.FrameLayout? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        prepareAcceptedCall(intent)
+    }
+
+    private fun prepareAcceptedCall(intent: Intent?) {
+        if (intent?.action != "com.hiennv.flutter_callkit_incoming.ACTION_CALL_ACCEPT" || callCover != null) return
+        if (!getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
+        val cover = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.rgb(16, 42, 67))
+            isClickable = true
+            addView(android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher) },
+                android.widget.FrameLayout.LayoutParams((resources.displayMetrics.density * 104).toInt(),
+                    (resources.displayMetrics.density * 104).toInt(), android.view.Gravity.CENTER))
+        }
+        callCover = cover
+        addContentView(cover, android.view.ViewGroup.LayoutParams(-1, -1))
+        setCallWindowVisible(true)
+        cover.postDelayed({
+            if (callCover === cover) {
+                setCallWindowVisible(false)
+                releaseCallCover()
+            }
+        }, 25000)
+    }
+
+    private fun setCallWindowVisible(show: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(show)
+            setTurnScreenOn(show)
+        } else {
+            val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (show) window.addFlags(flags) else window.clearFlags(flags)
+        }
+    }
+
+    private fun removeCallCover() {
+        val cover = callCover ?: return
+        (cover.parent as? android.view.ViewGroup)?.removeView(cover)
+        callCover = null
+    }
+
+    private fun releaseCallCover() {
+        val cover = callCover ?: return
+        cover.postDelayed({ if (callCover === cover) removeCallCover() }, 450)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/association_permissions")
             .setMethodCallHandler { call, result ->
+                if (call.method == "showActiveCallOnLockScreen") {
+                    val show = call.arguments == true
+                    setCallWindowVisible(show)
+                    if (show) removeCallCover() else releaseCallCover()
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (call.method != "callSettings") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -243,6 +299,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        prepareAcceptedCall(intent)
         reminders?.capture(intent)
         nextPrayer?.capture(intent)
         homeWidgets?.capture(intent)

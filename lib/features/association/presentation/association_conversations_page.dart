@@ -672,7 +672,9 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       if ((['invited', 'ringing'].contains(voice?['participant_status']) ||
               (voice != null && voice['id'] == widget.initialVoiceCall)) &&
           _presentedVoice != voice?['id'] &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          (voice?['id'] == widget.initialVoiceCall ||
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed) &&
           ModalRoute.of(context)?.isCurrent == true) {
         _presentedVoice = voice!['id'] as String;
         unawaited(_voiceCall());
@@ -1687,7 +1689,7 @@ class _ConversationDateHeader extends SliverPersistentHeaderDelegate {
     final theme = Theme.of(context);
     return Center(
       child: Material(
-        color: theme.colorScheme.surfaceContainerHighest,
+        color: theme.colorScheme.tertiaryContainer,
         elevation: overlapsContent ? 2 : 0,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
@@ -1695,7 +1697,13 @@ class _ConversationDateHeader extends SliverPersistentHeaderDelegate {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-            child: Text(label, style: theme.textTheme.labelMedium),
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onTertiaryContainer,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ),
       ),

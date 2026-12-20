@@ -557,6 +557,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
             );
           });
+          WidgetsBinding.instance.ensureVisualUpdate();
         },
         onForeground: (id, owner) {
           if (mounted && '${_appSession.profile?['id']}' == owner)
