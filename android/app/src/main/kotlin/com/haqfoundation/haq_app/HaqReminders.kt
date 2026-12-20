@@ -97,6 +97,12 @@ object HaqReminders {
         manager.createNotificationChannel(NotificationChannel("haq_prayer_vibration", HaqNativeText.text(snapshot, "native.channel.vibration", "تنبيه الصلاة بالاهتزاز"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 350, 150, 350) })
         manager.createNotificationChannel(NotificationChannel("haq_adhan_playback", HaqNativeText.text(snapshot, "native.channel.adhan", "الأذان"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
         manager.createNotificationChannel(NotificationChannel("haq_dhikr_alarm", HaqNativeText.text(snapshot, "native.channel.dhikr", "منبّه أذكار الصباح والمساء والنوم"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
+        manager.createNotificationChannel(NotificationChannel("haq_voice_calls", "مكالمات حق", NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
+            enableVibration(true)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        })
         manager.createNotificationChannel(NotificationChannel("haq_community_push", HaqNativeText.text(snapshot, "native.channel.community", "رسائل حق العامة"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
     }
     fun status(c: Context): Map<String, Any> {

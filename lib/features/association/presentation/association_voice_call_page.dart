@@ -29,11 +29,12 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   String _participant = '';
   String? _error;
   bool _busy = false, _joining = false, _muted = false, _speaker = false;
-  bool _refreshing = false;
+  bool _refreshing = false, _connected = false;
 
   String get _path => 'voice-calls/${widget.callId}';
   bool get _terminal =>
-      ['ended', 'rejected', 'missed', 'left'].contains(_status);
+      ['ended', 'rejected', 'missed', 'left'].contains(_status) ||
+      ['rejected', 'left'].contains(_participant);
 
   @override
   void initState() {
@@ -46,8 +47,11 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   }
 
   Future<void> _refresh() async {
-    if (_refreshing || !mounted || _terminal || !widget.repository.current)
+    if (_refreshing || !mounted || _terminal) return;
+    if (!widget.repository.current) {
+      await _release();
       return;
+    }
     _refreshing = true;
     try {
       final state = await widget.repository.read(_path, cache: false);
@@ -66,6 +70,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
         await _join();
       }
     } catch (_) {
+      if (!widget.repository.current) await _release();
       if (mounted) setState(() => _error = 'تعذّر تحديث حالة المكالمة.');
     } finally {
       _refreshing = false;
@@ -91,6 +96,10 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
       if (!mounted || !identical(_engine, engine)) return;
       engine.registerEventHandler(
         RtcEngineEventHandler(
+          onJoinChannelSuccess: (_, elapsed) {
+            if (mounted && identical(_engine, engine))
+              setState(() => _connected = true);
+          },
           onTokenPrivilegeWillExpire: (_, __) async {
             try {
               final update = await widget.repository.transient(
@@ -132,6 +141,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   Future<void> _release() async {
     final engine = _engine;
     _engine = null;
+    _connected = false;
     if (engine == null) return;
     try {
       await engine.leaveChannel();
@@ -170,7 +180,10 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   Widget build(BuildContext context) {
     final invited = !_terminal && _participant == 'invited';
     return Scaffold(
-      appBar: AppBar(title: const AssociationText('اتصال صوتي')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const AssociationText('اتصال صوتي'),
+      ),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -181,8 +194,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
               const SizedBox(height: 18),
               AssociationText(switch (_status) {
                 'active' when invited => 'اتصال وارد',
-                'active' =>
-                  _engine == null ? 'جارٍ الاتصال…' : 'المكالمة جارية',
+                'active' => !_connected ? 'جارٍ الاتصال…' : 'المكالمة جارية',
                 'ringing' => invited ? 'اتصال وارد' : 'جارٍ الرنين…',
                 'rejected' => 'رُفضت المكالمة',
                 'missed' => 'لم يتم الرد',

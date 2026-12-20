@@ -532,12 +532,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         onOpen: _openAccountNotification,
         onVoiceCall: (thread, call, owner, staff) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !_appSession.verified || '${_appSession.profile?['id']}' != owner) return;
-            Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => AssociationCommunicationPage(
-                session: _appSession, module: 'chat', threadId: thread, staff: staff,
+            if (!mounted ||
+                !_appSession.verified ||
+                '${_appSession.profile?['id']}' != owner)
+              return;
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => AssociationCommunicationPage(
+                  session: _appSession,
+                  module: 'chat',
+                  threadId: thread,
+                  staff: staff,
+                ),
               ),
-            ));
+            );
           });
         },
         onForeground: (id, owner) {

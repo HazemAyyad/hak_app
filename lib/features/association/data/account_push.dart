@@ -31,7 +31,8 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
   final SharedPreferences preferences;
   final void Function(int notification, String account) onOpen;
   final void Function(int notification, String account)? onForeground;
-  final void Function(int thread, String call, String account, bool staff)? onVoiceCall;
+  final void Function(int thread, String call, String account, bool staff)?
+  onVoiceCall;
   late bool wanted;
   bool active = false,
       busy = false,
@@ -182,8 +183,12 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
     final owner = '${data['account_id']}';
     final thread = int.tryParse('${data['thread_id']}');
     final call = '${data['call_id']}';
-    if (!_disposed && session.verified && owner == '${session.profile?['id']}' &&
-        thread != null && thread > 0 && RegExp(r'^[a-f0-9-]{36}$').hasMatch(call) &&
+    if (!_disposed &&
+        session.verified &&
+        owner == '${session.profile?['id']}' &&
+        thread != null &&
+        thread > 0 &&
+        RegExp(r'^[a-f0-9-]{36}$').hasMatch(call) &&
         _openedIds.add('voice:$call')) {
       if (_openedIds.length > 100) _openedIds.remove(_openedIds.first);
       onVoiceCall?.call(thread, call, owner, data['staff'] == '1');
@@ -223,7 +228,15 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> openData(Map<String, dynamic> data) async {
-    if (_voice(data)) return;
+    if (data['kind'] == 'haq.voice.v1' && !_disposed) {
+      if (!session.verified) {
+        _pendingOpen = data;
+        return;
+      }
+      _pendingOpen = null;
+      _voice(data);
+      return;
+    }
     if (_disposed || data['kind'] != 'haq.association.v1') return;
     _pendingOpen = data;
     final account = '${data['account_id']}';
