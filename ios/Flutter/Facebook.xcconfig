@@ -2,3 +2,6 @@
 // activating iOS login. The Meta App Secret belongs exclusively on the server.
 HAQ_FACEBOOK_APP_ID = 0
 HAQ_FACEBOOK_CLIENT_TOKEN = unconfigured
+
+HAQ_GOOGLE_IOS_CALLBACK_SCHEME = haq-google-unconfigured
+#include? "SocialAuth.local.xcconfig"

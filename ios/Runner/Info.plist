@@ -102,6 +102,12 @@
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>$(HAQ_GOOGLE_IOS_CALLBACK_SCHEME)</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
 				<string>fb$(HAQ_FACEBOOK_APP_ID)</string>
 			</array>
 		</dict>
