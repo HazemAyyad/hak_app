@@ -285,7 +285,7 @@ class _AssociationConversationsListState
           children: [
             for (final option in const {
               'staff': 'مع موظف',
-              'beneficiary': 'مع مستفيد مفوض',
+              'beneficiary': 'مع مستفيد',
               'group': 'مجموعة موظفين',
             }.entries)
               SimpleDialogOption(
@@ -1014,16 +1014,18 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
         : call['answered_at'] != null
         ? duration
         : 'انتهت';
+    final colors = Theme.of(context).colorScheme;
     return ListTile(
-      leading: Icon(
-        missed
-            ? Icons.call_missed_rounded
-            : outgoing
-            ? Icons.call_made_rounded
-            : Icons.call_received_rounded,
-        color: missed
-            ? Theme.of(context).colorScheme.error
-            : Theme.of(context).colorScheme.primary,
+      leading: CircleAvatar(
+        backgroundColor: missed ? colors.errorContainer : colors.surface,
+        child: Icon(
+          missed
+              ? Icons.call_missed_rounded
+              : outgoing
+              ? Icons.call_made_rounded
+              : Icons.call_received_rounded,
+          color: missed ? Theme.of(context).colorScheme.error : colors.primary,
+        ),
       ),
       title: AssociationText(outgoing ? 'مكالمة صادرة' : 'مكالمة واردة'),
       subtitle: Text('$status · $time'),
@@ -1248,7 +1250,41 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
                                     constraints: const BoxConstraints(
                                       maxWidth: 380,
                                     ),
-                                    child: Card(child: _callTile(context, row)),
+                                    child: Card(
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      elevation: 0,
+                                      color:
+                                          '${row['caller_id']}' ==
+                                              repo.store.account
+                                          ? Theme.of(
+                                              context,
+                                            ).colorScheme.primaryContainer
+                                          : Theme.of(context)
+                                                .colorScheme
+                                                .surfaceContainerHighest,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadiusDirectional.only(
+                                              topStart: const Radius.circular(
+                                                18,
+                                              ),
+                                              topEnd: const Radius.circular(18),
+                                              bottomStart: Radius.circular(
+                                                '${row['caller_id']}' ==
+                                                        repo.store.account
+                                                    ? 18
+                                                    : 5,
+                                              ),
+                                              bottomEnd: Radius.circular(
+                                                '${row['caller_id']}' ==
+                                                        repo.store.account
+                                                    ? 5
+                                                    : 18,
+                                              ),
+                                            ),
+                                      ),
+                                      child: _callTile(context, row),
+                                    ),
                                   ),
                                 )
                               else
@@ -1552,6 +1588,15 @@ class _AssociationConversationPickerState
                 for (final row in _rows)
                   CheckboxListTile(
                     title: Text('${row['label'] ?? row['name']}'),
+                    subtitle: row.containsKey('online')
+                        ? Text(
+                            row['online'] == true
+                                ? 'نشط مؤخرًا'
+                                : row['last_seen_at'] == null
+                                ? 'آخر ظهور غير متاح'
+                                : "آخر ظهور: ${row['last_seen_at']}",
+                          )
+                        : null,
                     value: _selected.containsKey(row['id']),
                     onChanged: (checked) {
                       if (!widget.multiple) {

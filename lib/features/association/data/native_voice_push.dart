@@ -52,7 +52,10 @@ Future<void> nativeVoiceFirebaseBackground(RemoteMessage message) async {
   final data = message.data;
   if ('${data['account_id']}' != preferences.getString(nativeVoiceAccount))
     return;
-  if (!await answerNativeInvitation(data, 'ring')) return;
+  final expiration = int.tryParse('${data['expires_at']}');
+  if (expiration != null &&
+      expiration * 1000 <= DateTime.now().millisecondsSinceEpoch)
+    return;
   await FlutterCallkitIncoming.showCallkitIncoming(
     CallKitParams(
       id: '${data['call_id']}',
@@ -68,7 +71,7 @@ Future<void> nativeVoiceFirebaseBackground(RemoteMessage message) async {
         subtitle: 'مكالمة لم يتم الرد عليها',
       ),
       android: const AndroidParams(
-        isCustomNotification: true,
+        isCustomNotification: false,
         isShowFullLockedScreen: true,
         isShowLogo: true,
         logoUrl: 'assets/branding/haq_logo_transparent.png',
@@ -84,6 +87,7 @@ Future<void> nativeVoiceFirebaseBackground(RemoteMessage message) async {
       ),
     ),
   );
+  await answerNativeInvitation(data, 'ring');
 }
 
 @pragma('vm:entry-point')

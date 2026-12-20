@@ -1,3 +1,4 @@
+import '../../association/presentation/association_permissions.dart';
 import '../../../app_loading.dart';
 import '../../../core/localization/ui_text.dart';
 import 'account_labels.dart';
@@ -174,10 +175,24 @@ class _AppAccessPanel extends StatelessWidget {
           if (_hasBeneficiaryProfile) ...[
             _AccountAccessTile(
               onPressed: session.verified
+                  ? () => showAssociationPermissions(
+                      context,
+                      session,
+                      accountPush,
+                    )
+                  : null,
+              icon: const Icon(Icons.security_outlined),
+              title: const Text('صلاحيات خدمات الجمعية'),
+            ),
+            _AccountAccessTile(
+              onPressed: session.verified
                   ? () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
-                        builder: (_) => AssociationHome(session: session),
+                        builder: (_) => AssociationHome(
+                          session: session,
+                          accountPush: accountPush,
+                        ),
                       ),
                     )
                   : null,

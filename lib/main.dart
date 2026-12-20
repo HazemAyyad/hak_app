@@ -1,3 +1,4 @@
+import 'features/association/presentation/association_permissions.dart';
 import 'features/association/presentation/association_conversations_page.dart';
 import 'features/prayer/presentation/home_prayer_icon.dart';
 import 'features/prayer/presentation/home_prayer_compass.dart';
@@ -409,7 +410,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         navigator.push(
           MaterialPageRoute<void>(
             settings: const RouteSettings(name: '/association/services'),
-            builder: (_) => AssociationHome(session: _appSession),
+            builder: (_) => AssociationHome(
+              session: _appSession,
+              accountPush: _accountPush,
+            ),
           ),
         );
       }

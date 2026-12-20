@@ -1,3 +1,5 @@
+import '../data/account_push.dart';
+import 'association_permissions.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../account/presentation/account_sign_out_button.dart';
 import 'dart:async';
@@ -16,8 +18,9 @@ import 'association_conversations_page.dart';
 import 'association_pending_page.dart';
 
 class AssociationHome extends StatefulWidget {
-  const AssociationHome({super.key, required this.session});
+  const AssociationHome({super.key, required this.session, this.accountPush});
   final AppSession session;
+  final AccountPushController? accountPush;
   @override
   State<AssociationHome> createState() => _HomeState();
 }
@@ -37,6 +40,17 @@ class _HomeState extends State<AssociationHome> {
   void initState() {
     super.initState();
     unawaited(refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted)
+        unawaited(
+          showAssociationPermissions(
+            context,
+            session,
+            widget.accountPush,
+            firstVisit: true,
+          ),
+        );
+    });
   }
 
   @override

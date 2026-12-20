@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'association_permissions.dart';
 
 import '../data/association_conversations_repository.dart';
 import 'association_labels.dart';
@@ -102,7 +102,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   Future<void> _join() async {
     _joining = true;
     try {
-      if (!(await Permission.microphone.request()).isGranted) {
+      if (!await requestAssociationMicrophone()) {
         if (mounted)
           setState(() => _error = 'اسمح باستخدام الميكروفون للانضمام.');
         return;
@@ -273,11 +273,11 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                           children: [
                             Image.asset(
                               'assets/branding/haq_logo_transparent.png',
-                              height: 54,
-                              width: 100,
+                              height: 144,
+                              width: 200,
                               fit: BoxFit.contain,
                             ),
-                            const SizedBox(height: 32),
+                            const SizedBox(height: 16),
                             CircleAvatar(
                               radius: 54,
                               backgroundColor: colors.primary,

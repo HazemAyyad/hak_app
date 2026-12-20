@@ -92,6 +92,15 @@ import flutter_callkit_incoming
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HaqAssociationPermissions") {
+      let permissions = FlutterMethodChannel(name: "com.haqfoundation.haq_app/association_permissions", binaryMessenger: registrar.messenger())
+      permissions.setMethodCallHandler { call, result in
+        guard call.method == "microphone" else { result(FlutterMethodNotImplemented); return }
+        AVAudioSession.sharedInstance().requestRecordPermission { allowed in
+          DispatchQueue.main.async { result(allowed) }
+        }
+      }
+    }
     if haqVoipRegistry == nil {
       let registry = PKPushRegistry(queue: .main)
       registry.delegate = self

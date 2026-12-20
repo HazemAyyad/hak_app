@@ -41,6 +41,20 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/association_permissions")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "callSettings") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val deviceSettings = Intent("miui.intent.action.APP_PERM_EDITOR")
+                    .setPackage("com.miui.securitycenter").putExtra("extra_pkgname", packageName)
+                val appSettings = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:$packageName"))
+                try { startActivity(deviceSettings) }
+                catch (_: android.content.ActivityNotFoundException) { startActivity(appSettings) }
+                result.success(null)
+            }
         vibration = HaqVibration(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
             "com.haqfoundation.haq_app/vibration"))
         continuousSpeech = HaqContinuousSpeech(this,
