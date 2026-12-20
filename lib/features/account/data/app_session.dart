@@ -85,6 +85,8 @@ class AppSession extends ChangeNotifier {
   Future<Map<String, dynamic>> registerDevice({
     String? fcmToken,
     bool clearPush = false,
+    bool? nativeVoice,
+    String? voipToken,
   }) async {
     if (!verified || _token == null) throw StateError('Session changed');
     return associationRequest(
@@ -93,6 +95,10 @@ class AppSession extends ChangeNotifier {
       data: {
         ...await deviceInfo(),
         if (clearPush || fcmToken != null) 'fcm_token': fcmToken,
+        if (nativeVoice != null || clearPush)
+          'native_voice': clearPush ? false : nativeVoice,
+        if (voipToken != null || clearPush)
+          'voip_token': clearPush ? null : voipToken,
       },
     );
   }

@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
+import 'package:flutter_callkit_incoming/entities/entities.dart';
+import 'native_voice_push.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -45,6 +48,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _timer;
   Future<void> _jobs = Future.value();
   StreamSubscription<String>? _tokens;
+  StreamSubscription<CallEvent?>? _nativeCalls;
   StreamSubscription<RemoteMessage>? _opened, _foreground;
   final _openedIds = <String>{};
   bool get supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -55,6 +59,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
   void _sessionChanged() {
     if (!session.verified || session.profile == null) {
       _registered = null;
+      unawaited(preferences.remove(nativeVoiceAccount));
       active = false;
       _emit();
       return;
@@ -76,6 +81,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
       } catch (_) {
         error = 'تعذّر حفظ اختيار إشعارات هذا الحساب. أعد المحاولة.';
       }
+      await preferences.remove(nativeVoiceAccount);
       active = false;
       _emit();
     } else {
@@ -129,6 +135,39 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
           _foreground = FirebaseMessaging.onMessage.listen(
             (message) => unawaited(_received(message)),
           );
+          if (Platform.isAndroid) {
+            await FlutterCallkitIncoming.onBackgroundMessage(
+              nativeVoiceBackgroundAction,
+            );
+          }
+          _nativeCalls = FlutterCallkitIncoming.onEvent.listen((event) async {
+            if (event == null || _disposed) return;
+            if (event is CallEventActionDidUpdateDevicePushTokenVoip) {
+              unawaited(reconcile(force: true));
+            } else if (event is CallEventActionCallAccept ||
+                event is CallEventActionCallDecline) {
+              await nativeVoiceBackgroundAction(event);
+              await _openNativeVoice();
+            } else if (event is CallEventActionCallEnded && session.verified) {
+              final extra = event.callKitParams.extra;
+              if (extra != null &&
+                  '${extra['account_id']}' == '${session.profile?['id']}') {
+                try {
+                  final path = 'voice-calls/${extra['call_id']}';
+                  if (extra['staff'] == '1') {
+                    // The call screen also closes the call using its scoped admin session.
+                    await answerNativeInvitation(extra, 'reject');
+                  } else {
+                    await session.associationRequest(
+                      'POST',
+                      path,
+                      data: {'action': 'leave'},
+                    );
+                  }
+                } catch (_) {}
+              }
+            }
+          });
           _initialized = true;
         }
         final permission = requestPermission
@@ -157,8 +196,22 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
             '${session.profile?['id']}' != account) {
           return;
         }
-        await session.registerDevice(fcmToken: token);
+        final voipToken = Platform.isIOS
+            ? await FlutterCallkitIncoming.getDevicePushTokenVoIP()
+            : null;
+        if (Platform.isAndroid &&
+            requestPermission &&
+            !await FlutterCallkitIncoming.canUseFullScreenIntent()) {
+          await FlutterCallkitIncoming.requestFullIntentPermission();
+        }
+        await preferences.setString(nativeVoiceAccount, account);
+        await session.registerDevice(
+          fcmToken: token,
+          nativeVoice: Platform.isAndroid || (voipToken?.isNotEmpty ?? false),
+          voipToken: voipToken?.isNotEmpty == true ? voipToken : null,
+        );
         active = true;
+        await _openNativeVoice();
         if (!_initialChecked) {
           _initialChecked = true;
           final initial = await FirebaseMessaging.instance.getInitialMessage();
@@ -176,6 +229,14 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
     });
     _jobs = job;
     return job;
+  }
+
+  Future<void> _openNativeVoice() async {
+    if (_disposed || !supported || !session.verified) return;
+    try {
+      final pending = await pendingNativeVoice();
+      if (pending != null) await openData(pending);
+    } catch (_) {}
   }
 
   bool _voice(Map<String, dynamic> data) {
@@ -274,6 +335,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       unawaited(reconcile(force: true));
       unawaited(_heartbeat());
+      unawaited(_openNativeVoice());
     }
   }
 
@@ -286,6 +348,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_tokens?.cancel());
     unawaited(_opened?.cancel());
     unawaited(_foreground?.cancel());
+    unawaited(_nativeCalls?.cancel());
     super.dispose();
   }
 }

@@ -5,8 +5,10 @@ import 'dart:math' as math;
 import 'dart:async';
 import 'core/presentation/section_guide.dart';
 import 'features/settings/presentation/smart_reminders_link.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'features/association/data/native_voice_push.dart';
 import 'core/presentation/faith_icon.dart';
 import 'core/presentation/khatma_icon.dart';
 import 'features/sharing/share_card.dart';
@@ -77,6 +79,9 @@ part 'home_search.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    FirebaseMessaging.onBackgroundMessage(nativeVoiceFirebaseBackground);
+  }
   final preferences = await SharedPreferences.getInstance();
   runApp(HaqApp(appearance: AppAppearance(preferences)));
 }
@@ -542,6 +547,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   session: _appSession,
                   module: 'chat',
                   threadId: thread,
+                  initialVoiceCall: call,
                   staff: staff,
                 ),
               ),

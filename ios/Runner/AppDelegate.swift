@@ -7,12 +7,16 @@ import AVFoundation
 import FirebaseCore
 import EventKit
 import EventKitUI
+import PushKit
+import CallKit
+import flutter_callkit_incoming
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, EKEventEditViewDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, EKEventEditViewDelegate, PKPushRegistryDelegate, CallkitIncomingAppDelegate {
   private var haqReminders: HaqReminderCenter?
   private var haqPrayer: HaqPrayerDevice?
   private var haqPendingResponse: UNNotificationResponse?
+  private var haqVoipRegistry: PKPushRegistry?
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -24,8 +28,76 @@ import EventKitUI
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  func pushRegistry(_ registry: PKPushRegistry, didUpdate credentials: PKPushCredentials, for type: PKPushType) {
+    guard type == .voIP else { return }
+    SwiftFlutterCallkitIncomingPlugin.sharedInstance?.setDevicePushTokenVoIP(credentials.token.map { String(format: "%02x", $0) }.joined())
+  }
+
+  func pushRegistry(_ registry: PKPushRegistry, didInvalidatePushTokenFor type: PKPushType) {
+    SwiftFlutterCallkitIncomingPlugin.sharedInstance?.setDevicePushTokenVoIP("")
+  }
+
+  func pushRegistry(_ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload, for type: PKPushType, completion: @escaping () -> Void) {
+    guard type == .voIP, let id = payload.dictionaryPayload["call_id"] as? String, UUID(uuidString: id) != nil else { completion(); return }
+    let caller = payload.dictionaryPayload["caller_name"] as? String ?? "حق"
+    let data = flutter_callkit_incoming.Data(id: id, nameCaller: caller, handle: "اتصال صوتي وارد", type: 0)
+    data.appName = "حق"
+    data.handleType = "generic"
+    data.supportsVideo = false
+    data.supportsDTMF = false
+    data.supportsHolding = false
+    data.supportsGrouping = false
+    data.supportsUngrouping = false
+    data.includesCallsInRecents = true
+    data.duration = 45000
+    data.extra = payload.dictionaryPayload as NSDictionary
+    data.configureAudioSession = false
+    if let plugin = SwiftFlutterCallkitIncomingPlugin.sharedInstance {
+      plugin.showCallkitIncoming(data, fromPushKit: true) { completion() }
+      sendCallAction(data.extra, action: "ring") { _ in }
+    } else { completion() }
+  }
+
+  private func sendCallAction(_ extra: NSDictionary, action: String, completion: @escaping (Bool) -> Void) {
+    guard let id = extra["call_id"] as? String, UUID(uuidString: id) != nil,
+          let invite = extra["invitation"] as? String,
+          let url = URL(string: "https://hak.dr-bike.shop/public/api/v2/association/voice-invitations/" + id) else { completion(false); return }
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.timeoutInterval = 5
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    request.httpBody = try? JSONSerialization.data(withJSONObject: ["action": action, "invitation": invite])
+    URLSession.shared.dataTask(with: request) { _, response, _ in
+      let success = (response as? HTTPURLResponse)?.statusCode == 200
+      DispatchQueue.main.async { completion(success) }
+    }.resume()
+  }
+
+  func onAccept(_ call: Call, _ action: CXAnswerCallAction) {
+    sendCallAction(call.data.extra, action: "accept") { success in
+      if success { action.fulfill() } else { action.fail() }
+    }
+  }
+  func onDecline(_ call: Call, _ action: CXEndCallAction) {
+    sendCallAction(call.data.extra, action: "reject") { _ in action.fulfill() }
+  }
+  func onEnd(_ call: Call, _ action: CXEndCallAction) {
+    sendCallAction(call.data.extra, action: "leave") { _ in action.fulfill() }
+  }
+  func onTimeOut(_ call: Call) {}
+  func didActivateAudioSession(_ audioSession: AVAudioSession) {}
+  func didDeactivateAudioSession(_ audioSession: AVAudioSession) {}
+  func providerDidReset() {}
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if haqVoipRegistry == nil {
+      let registry = PKPushRegistry(queue: .main)
+      registry.delegate = self
+      registry.desiredPushTypes = [.voIP]
+      haqVoipRegistry = registry
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HaqPrayer") {
       haqPrayer = HaqPrayerDevice(messenger: registrar.messenger())
     }

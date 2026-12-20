@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import '../../account/data/app_session.dart';
 import '../../admin/data/association_repository.dart';
 import '../../admin/data/association_store.dart';
@@ -21,12 +22,14 @@ class AssociationCommunicationPage extends StatefulWidget {
     required this.module,
     this.administration,
     this.threadId,
+    this.initialVoiceCall,
     this.staff = false,
   });
   final AppSession session;
   final String module;
   final AssociationRepository? administration;
   final int? threadId;
+  final String? initialVoiceCall;
   final bool staff;
   @override
   State<AssociationCommunicationPage> createState() =>
@@ -98,6 +101,7 @@ class _AssociationCommunicationPageState
         : AssociationThreadPage(
             repository: _repository!,
             threadId: widget.threadId!,
+            initialVoiceCall: widget.initialVoiceCall,
           ),
   );
 }
@@ -558,9 +562,11 @@ class AssociationThreadPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.threadId,
+    this.initialVoiceCall,
   });
   final AssociationConversationsRepository repository;
   final int threadId;
+  final String? initialVoiceCall;
   @override
   State<AssociationThreadPage> createState() => _AssociationThreadPageState();
 }
@@ -571,6 +577,7 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
   final _scroll = ScrollController();
   Map<String, dynamic>? _thread;
   final _messages = <int, Map<String, dynamic>>{};
+  final _dateGroups = <DateTime, GlobalKey>{};
   final _files = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _pending = [];
   String? _error;
@@ -662,7 +669,8 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
         _error = null;
       });
       final voice = _thread?['voice_call'] as Map?;
-      if (['invited', 'ringing'].contains(voice?['participant_status']) &&
+      if ((['invited', 'ringing'].contains(voice?['participant_status']) ||
+              (voice != null && voice['id'] == widget.initialVoiceCall)) &&
           _presentedVoice != voice?['id'] &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
           ModalRoute.of(context)?.isCurrent == true) {
@@ -684,7 +692,6 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
           if (!older && nearBottom && ModalRoute.of(context)?.isCurrent == true)
             'read_through': last,
           'delivered_through': last,
-          'typing': false,
         });
       }
     } catch (error) {
@@ -720,7 +727,8 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       const Duration(milliseconds: 300),
       () => unawaited(_saveDraft()),
     );
-    if (_typing?.isActive != true) {
+    if (_typing?.isActive != true || _text.text.isEmpty) {
+      _typing?.cancel();
       _typing = Timer(const Duration(seconds: 5), () {});
       unawaited(
         repo
@@ -939,58 +947,90 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
                   ? const Center(child: AssociationText('لا توجد مكالمات'))
                   : ListView.builder(
                       itemCount: calls.length,
-                      itemBuilder: (context, index) {
-                        final call = calls[index] as Map;
-                        final outgoing =
-                            '${call['caller_id']}' == repo.store.account;
-                        final missed =
-                            call['status'] == 'missed' ||
-                            call['participant_status'] == 'rejected' ||
-                            call['status'] == 'rejected' ||
-                            (!outgoing &&
-                                call['status'] == 'ended' &&
-                                [
-                                  'invited',
-                                  'ringing',
-                                ].contains(call['participant_status']));
-                        final seconds =
-                            (call['duration_seconds'] as num?)?.toInt() ?? 0;
-                        final date = DateTime.tryParse(
-                          '${call['ringing_at']}',
-                        )?.toLocal();
-                        final time = date == null
-                            ? ''
-                            : '${date.day}/${date.month}/${date.year} · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-                        return ListTile(
-                          leading: Icon(
-                            missed
-                                ? Icons.call_missed_rounded
-                                : outgoing
-                                ? Icons.call_made_rounded
-                                : Icons.call_received_rounded,
-                            color: missed
-                                ? Theme.of(context).colorScheme.error
-                                : Theme.of(context).colorScheme.primary,
-                          ),
-                          title: AssociationText(
-                            missed
-                                ? 'مكالمة لم يتم الرد عليها'
-                                : outgoing
-                                ? 'مكالمة صادرة'
-                                : 'مكالمة واردة',
-                          ),
-                          subtitle: Text(time),
-                          trailing: seconds == 0
-                              ? null
-                              : Text(
-                                  '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}',
-                                ),
-                        );
-                      },
+                      itemBuilder: (context, index) =>
+                          _callTile(context, calls[index] as Map),
                     ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  DateTime _messageTime(Object? value) {
+    final raw = '${value ?? ''}';
+    final time = DateTime.tryParse(
+      raw.contains('T') || raw.endsWith('Z')
+          ? raw
+          : '${raw.replaceFirst(' ', 'T')}Z',
+    );
+    return (time ?? DateTime.now()).toLocal();
+  }
+
+  void _goToDay(DateTime day) {
+    final render = _dateGroups[day]?.currentContext?.findRenderObject();
+    if (render == null || !_scroll.hasClients) return;
+    final viewport = RenderAbstractViewport.maybeOf(render);
+    if (viewport == null) return;
+    final offset = viewport
+        .getOffsetToReveal(render, 0)
+        .offset
+        .clamp(
+          _scroll.position.minScrollExtent,
+          _scroll.position.maxScrollExtent,
+        )
+        .toDouble();
+    unawaited(
+      _scroll.animateTo(
+        offset,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  Widget _callTile(BuildContext context, Map call) {
+    final outgoing = '${call['caller_id']}' == repo.store.account;
+    final missed =
+        call['status'] == 'missed' ||
+        call['participant_status'] == 'rejected' ||
+        call['status'] == 'rejected' ||
+        (!outgoing &&
+            call['status'] == 'ended' &&
+            ['invited', 'ringing'].contains(call['participant_status']));
+    final seconds = (call['duration_seconds'] as num?)?.toInt() ?? 0;
+    final date = DateTime.tryParse('${call['ringing_at']}')?.toLocal();
+    final time = date == null
+        ? ''
+        : '${date.day}/${date.month}/${date.year} · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    final duration =
+        '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+    final status = missed
+        ? 'لم يتم الرد'
+        : call['status'] == 'active'
+        ? 'مكالمة جارية'
+        : call['status'] == 'ringing'
+        ? 'جارٍ الاتصال'
+        : call['answered_at'] != null
+        ? duration
+        : 'انتهت';
+    return ListTile(
+      leading: Icon(
+        missed
+            ? Icons.call_missed_rounded
+            : outgoing
+            ? Icons.call_made_rounded
+            : Icons.call_received_rounded,
+        color: missed
+            ? Theme.of(context).colorScheme.error
+            : Theme.of(context).colorScheme.primary,
+      ),
+      title: AssociationText(outgoing ? 'مكالمة صادرة' : 'مكالمة واردة'),
+      subtitle: Text('$status · $time'),
+      trailing: IconButton(
+        icon: const Icon(Icons.call_outlined),
+        tooltip: 'اتصال صوتي',
+        onPressed: _thread?['voice_enabled'] == true ? _voiceCall : null,
       ),
     );
   }
@@ -1050,8 +1090,39 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
 
   @override
   Widget build(BuildContext context) {
-    final rows = _messages.values.toList()
-      ..sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
+    final calls = _thread?['voice_history'] as List? ?? [];
+    final rows = <Map<String, dynamic>>[
+      ..._messages.values,
+      for (final call in calls)
+        {
+          ...Map<String, dynamic>.from(call as Map),
+          '_voice': true,
+          'created_at': call['ringing_at'],
+        },
+    ];
+    rows.sort((a, b) {
+      final date = _messageTime(
+        a['created_at'],
+      ).compareTo(_messageTime(b['created_at']));
+      if (date != 0) return date;
+      if (a['id'] is int && b['id'] is int)
+        return (a['id'] as int).compareTo(b['id'] as int);
+      return 0;
+    });
+    final days = <DateTime, List<Map<String, dynamic>>>{};
+    for (final row in rows) {
+      final time = _messageTime(row['created_at']);
+      final day = DateTime(time.year, time.month, time.day);
+      days.putIfAbsent(day, () => []).add(row);
+    }
+    _dateGroups.removeWhere((day, _) => !days.containsKey(day));
+    final typingPeers = (_thread?['members'] as List? ?? [])
+        .where(
+          (peer) =>
+              '${peer['account_id']}' != repo.store.account &&
+              peer['typing'] == true,
+        )
+        .toList();
     final actions = List<String>.from(_thread?['actions'] as List? ?? []);
     return Scaffold(
       appBar: AppBar(
@@ -1140,102 +1211,185 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
               ),
             ),
           Expanded(
-            child: ListView(
+            child: CustomScrollView(
               controller: _scroll,
-              padding: const EdgeInsets.all(16),
-              children: [
+              slivers: [
                 if (_more)
-                  TextButton(
-                    onPressed: () => _load(older: true),
-                    child: const AssociationText('رسائل أقدم'),
+                  SliverToBoxAdapter(
+                    child: TextButton(
+                      onPressed: () => _load(older: true),
+                      child: const AssociationText('رسائل أقدم'),
+                    ),
                   ),
-                for (final row in rows)
-                  Align(
-                    alignment: '${row['account_id']}' == repo.store.account
-                        ? AlignmentDirectional.centerEnd
-                        : AlignmentDirectional.centerStart,
-                    child: GestureDetector(
-                      onLongPress:
-                          repo.admin &&
-                              actions.contains('delete') &&
-                              row['deleted'] != true
-                          ? () => _action('delete', messageId: row['id'] as int)
-                          : null,
-                      child: Container(
-                        constraints: const BoxConstraints(maxWidth: 420),
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(13),
-                        decoration: BoxDecoration(
-                          color: '${row['account_id']}' == repo.store.account
-                              ? Theme.of(context).colorScheme.primaryContainer
-                              : Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(16),
+                for (final entry in days.entries)
+                  SliverMainAxisGroup(
+                    key: _dateGroups.putIfAbsent(entry.key, GlobalKey.new),
+                    slivers: [
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _ConversationDateHeader(
+                          day: entry.key,
+                          onTap: () => _goToDay(entry.key),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        sliver: SliverList.list(
                           children: [
-                            if (_thread?['kind'] == 'group')
-                              Text(
-                                '${(_thread!['members'] as List).where((peer) => peer['account_id'] == row['account_id']).firstOrNull?['name'] ?? 'عضو سابق'}',
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            Text(
-                              row['deleted'] == true
-                                  ? 'حُذفت هذه الرسالة بواسطة الإدارة.'
-                                  : '${row['body'] ?? ''}',
-                            ),
-                            for (final file
-                                in row['attachments'] as List? ?? [])
-                              TextButton.icon(
-                                onPressed: () => openAssociationAttachment(
-                                  context,
-                                  repo.session,
-                                  '${file['url']}',
-                                  administration: repo.admin,
+                            for (final row in entry.value)
+                              if (row['_voice'] == true)
+                                Align(
+                                  alignment:
+                                      '${row['caller_id']}' ==
+                                          repo.store.account
+                                      ? AlignmentDirectional.centerEnd
+                                      : AlignmentDirectional.centerStart,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 380,
+                                    ),
+                                    child: Card(child: _callTile(context, row)),
+                                  ),
+                                )
+                              else
+                                Align(
+                                  alignment:
+                                      '${row['account_id']}' ==
+                                          repo.store.account
+                                      ? AlignmentDirectional.centerEnd
+                                      : AlignmentDirectional.centerStart,
+                                  child: GestureDetector(
+                                    onLongPress:
+                                        repo.admin &&
+                                            actions.contains('delete') &&
+                                            row['deleted'] != true
+                                        ? () => _action(
+                                            'delete',
+                                            messageId: row['id'] as int,
+                                          )
+                                        : null,
+                                    child: Container(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 420,
+                                      ),
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      padding: const EdgeInsets.all(13),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            '${row['account_id']}' ==
+                                                repo.store.account
+                                            ? Theme.of(
+                                                context,
+                                              ).colorScheme.primaryContainer
+                                            : Theme.of(context)
+                                                  .colorScheme
+                                                  .surfaceContainerHighest,
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (_thread?['kind'] == 'group')
+                                            Text(
+                                              '${(_thread!['members'] as List).where((peer) => peer['account_id'] == row['account_id']).firstOrNull?['name'] ?? 'عضو سابق'}',
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.labelSmall,
+                                            ),
+                                          Text(
+                                            row['deleted'] == true
+                                                ? 'حُذفت هذه الرسالة بواسطة الإدارة.'
+                                                : '${row['body'] ?? ''}',
+                                          ),
+                                          for (final file
+                                              in row['attachments'] as List? ??
+                                                  [])
+                                            TextButton.icon(
+                                              onPressed: () =>
+                                                  openAssociationAttachment(
+                                                    context,
+                                                    repo.session,
+                                                    '${file['url']}',
+                                                    administration: repo.admin,
+                                                  ),
+                                              icon: const Icon(
+                                                Icons.attach_file,
+                                              ),
+                                              label: Text('${file['name']}'),
+                                            ),
+                                          Wrap(
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            spacing: 6,
+                                            children: [
+                                              Text(
+                                                '${row['created_at']}',
+                                                style: Theme.of(
+                                                  context,
+                                                ).textTheme.labelSmall,
+                                              ),
+                                              if ('${row['account_id']}' ==
+                                                      repo.store.account &&
+                                                  row['deleted'] != true)
+                                                _receipt(row['id'] as int),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                icon: const Icon(Icons.attach_file),
-                                label: Text('${file['name']}'),
-                              ),
-                            Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 6,
-                              children: [
-                                Text(
-                                  '${row['created_at']}',
-                                  style: Theme.of(context).textTheme.labelSmall,
-                                ),
-                                if ('${row['account_id']}' ==
-                                        repo.store.account &&
-                                    row['deleted'] != true)
-                                  _receipt(row['id'] as int),
-                              ],
-                            ),
                           ],
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                for (final row in _pending)
-                  Card(
-                    child: ListTile(
-                      title: Text('${row['input']['body'] ?? 'مرفق'}'),
-                      subtitle: Text(
-                        row['state'] == 'conflict'
-                            ? 'تحتاج مراجعة — الرسالة محفوظة على الجهاز'
-                            : 'بانتظار المزامنة',
-                      ),
-                      leading: Icon(
-                        row['state'] == 'conflict'
-                            ? Icons.error_outline
-                            : Icons.schedule,
-                        color: row['state'] == 'conflict'
-                            ? Theme.of(context).colorScheme.error
-                            : null,
-                      ),
-                    ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  sliver: SliverList.list(
+                    children: [
+                      if (typingPeers.isNotEmpty)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                              horizontal: 6,
+                            ),
+                            child: AssociationText(
+                              'جاري الكتابة…',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      for (final row in _pending)
+                        Card(
+                          child: ListTile(
+                            title: Text('${row['input']['body'] ?? 'مرفق'}'),
+                            subtitle: Text(
+                              row['state'] == 'conflict'
+                                  ? 'تحتاج مراجعة — الرسالة محفوظة على الجهاز'
+                                  : 'بانتظار المزامنة',
+                            ),
+                            leading: Icon(
+                              row['state'] == 'conflict'
+                                  ? Icons.error_outline
+                                  : Icons.schedule,
+                              color: row['state'] == 'conflict'
+                                  ? Theme.of(context).colorScheme.error
+                                  : null,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
+                ),
               ],
             ),
           ),
@@ -1447,4 +1601,49 @@ class _AssociationConversationPickerState
       ),
     ),
   );
+}
+
+class _ConversationDateHeader extends SliverPersistentHeaderDelegate {
+  const _ConversationDateHeader({required this.day, required this.onTap});
+  final DateTime day;
+  final VoidCallback onTap;
+  @override
+  double get minExtent => 44;
+  @override
+  double get maxExtent => 44;
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    final label = day == today
+        ? 'اليوم'
+        : day == yesterday
+        ? 'أمس'
+        : MaterialLocalizations.of(context).formatFullDate(day);
+    final theme = Theme.of(context);
+    return Center(
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHighest,
+        elevation: overlapsContent ? 2 : 0,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+            child: Text(label, style: theme.textTheme.labelMedium),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _ConversationDateHeader oldDelegate) =>
+      oldDelegate.day != day || oldDelegate.onTap != onTap;
 }

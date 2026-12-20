@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:ui' show FontFeature;
 
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../data/association_conversations_repository.dart';
@@ -121,6 +121,11 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
           onJoinChannelSuccess: (_, elapsed) {
             if (mounted && identical(_engine, engine))
               setState(() => _connected = true);
+            unawaited(
+              FlutterCallkitIncoming.setCallConnected(
+                widget.callId,
+              ).catchError((Object _) {}),
+            );
           },
           onTokenPrivilegeWillExpire: (_, __) async {
             try {
@@ -162,6 +167,10 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
 
   Future<void> _release() async {
     final engine = _engine;
+    if (_terminal)
+      unawaited(
+        FlutterCallkitIncoming.endCall(widget.callId).catchError((Object _) {}),
+      );
     _engine = null;
     _connected = false;
     if (engine == null) return;
@@ -179,6 +188,11 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
       await widget.repository.transient(_path, {'action': action});
       if (!mounted) return;
       if (action == 'leave' || action == 'reject') {
+        unawaited(
+          FlutterCallkitIncoming.endCall(
+            widget.callId,
+          ).catchError((Object _) {}),
+        );
         await _release();
         if (mounted) Navigator.pop(context);
       } else {
@@ -332,25 +346,11 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                           child: Column(
                             children: [
                               if (invited)
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceEvenly,
-                                  children: [
-                                    _control(
-                                      context,
-                                      icon: Icons.call_end_rounded,
-                                      label: 'رفض',
-                                      color: colors.error,
-                                      action: () => _respond('reject'),
-                                    ),
-                                    _control(
-                                      context,
-                                      icon: Icons.call_rounded,
-                                      label: 'قبول',
-                                      color: const Color(0xff21884e),
-                                      action: () => _respond('accept'),
-                                    ),
-                                  ],
+                                _CallSwipeControl(
+                                  enabled: !_busy,
+                                  onAccept: () => _respond('accept'),
+                                  onEnd: () => _respond('reject'),
+                                  endLabel: 'اسحب للرفض',
                                 )
                               else if (!_terminal &&
                                   _participant.isNotEmpty) ...[
@@ -396,12 +396,10 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                                     ],
                                   ),
                                 const SizedBox(height: 28),
-                                _control(
-                                  context,
-                                  icon: Icons.call_end_rounded,
-                                  label: 'إنهاء المكالمة',
-                                  color: colors.error,
-                                  action: () => _respond('leave'),
+                                _CallSwipeControl(
+                                  enabled: !_busy,
+                                  onEnd: () => _respond('leave'),
+                                  endLabel: 'اسحب لإنهاء المكالمة',
                                 ),
                               ] else if (_terminal)
                                 FilledButton(
@@ -450,4 +448,225 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
       ],
     );
   }
+}
+
+class _CallSwipeControl extends StatefulWidget {
+  const _CallSwipeControl({
+    required this.enabled,
+    this.onAccept,
+    required this.onEnd,
+    required this.endLabel,
+  });
+  final bool enabled;
+  final Future<void> Function()? onAccept;
+  final Future<void> Function() onEnd;
+  final String endLabel;
+
+  @override
+  State<_CallSwipeControl> createState() => _CallSwipeControlState();
+}
+
+class _CallSwipeControlState extends State<_CallSwipeControl>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+  double _offset = 0;
+  bool _dragging = false;
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  void _finish(double distance) {
+    final progress = _offset / distance;
+    setState(() {
+      _offset = 0;
+      _dragging = false;
+    });
+    if (!widget.enabled) return;
+    if (progress >= .72) unawaited(widget.onEnd());
+    if (progress <= -.72 && widget.onAccept != null)
+      unawaited(widget.onAccept!());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    const green = Color(0xff21884e);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth.clamp(180.0, 420.0).toDouble();
+          final distance = (width / 2 - 41).clamp(48.0, 180.0);
+          return Center(
+            child: SizedBox(
+              width: width,
+              child: Column(
+                children: [
+                  Container(
+                    height: 86,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(48),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        if (widget.onAccept != null)
+                          Positioned(
+                            left: 12,
+                            child: _target(
+                              Icons.call_rounded,
+                              green,
+                              'رد',
+                              widget.onAccept!,
+                            ),
+                          ),
+                        Positioned(
+                          right: 12,
+                          child: _target(
+                            Icons.call_end_rounded,
+                            colors.error,
+                            'إنهاء أو رفض المكالمة',
+                            widget.onEnd,
+                          ),
+                        ),
+                        if (widget.onAccept != null)
+                          Positioned(
+                            left: 60,
+                            child: _arrow(
+                              Icons.keyboard_double_arrow_left_rounded,
+                              green,
+                              -1,
+                            ),
+                          ),
+                        Positioned(
+                          right: 60,
+                          child: _arrow(
+                            Icons.keyboard_double_arrow_right_rounded,
+                            colors.error,
+                            1,
+                          ),
+                        ),
+                        AnimatedPositioned(
+                          duration: _dragging
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          curve: Curves.easeOut,
+                          left: width / 2 - 33 + _offset,
+                          top: 10,
+                          child: GestureDetector(
+                            onHorizontalDragStart: widget.enabled
+                                ? (_) => setState(() => _dragging = true)
+                                : null,
+                            onHorizontalDragUpdate: widget.enabled
+                                ? (details) => setState(() {
+                                    _offset =
+                                        (_offset + (details.primaryDelta ?? 0))
+                                            .clamp(
+                                              widget.onAccept == null
+                                                  ? 0.0
+                                                  : -distance,
+                                              distance,
+                                            )
+                                            .toDouble();
+                                  })
+                                : null,
+                            onHorizontalDragEnd: (_) => _finish(distance),
+                            onHorizontalDragCancel: () => setState(() {
+                              _offset = 0;
+                              _dragging = false;
+                            }),
+                            child: Container(
+                              width: 66,
+                              height: 66,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: _offset > 12
+                                    ? colors.error
+                                    : _offset < -12
+                                    ? green
+                                    : colors.primary,
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black26,
+                                    blurRadius: 8,
+                                  ),
+                                ],
+                              ),
+                              child: Icon(
+                                _offset > 12
+                                    ? Icons.call_end_rounded
+                                    : Icons.phone_rounded,
+                                color: colors.onPrimary,
+                                size: 31,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 11),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (widget.onAccept != null)
+                        const Expanded(
+                          child: AssociationText(
+                            'اسحب للرد',
+                            textAlign: TextAlign.left,
+                          ),
+                        )
+                      else
+                        const Spacer(),
+                      Expanded(
+                        child: AssociationText(
+                          widget.endLabel,
+                          textAlign: TextAlign.right,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _arrow(IconData icon, Color color, double direction) =>
+      AnimatedBuilder(
+        animation: _pulse,
+        builder: (context, _) => Transform.translate(
+          offset: Offset(direction * _pulse.value * 8, 0),
+          child: Opacity(
+            opacity: .35 + _pulse.value * .65,
+            child: Icon(icon, color: color, size: 28),
+          ),
+        ),
+      );
+
+  Widget _target(
+    IconData icon,
+    Color color,
+    String label,
+    Future<void> Function() action,
+  ) => Semantics(
+    button: true,
+    label: label,
+    onTap: widget.enabled ? () => unawaited(action()) : null,
+    child: CircleAvatar(
+      radius: 22,
+      backgroundColor: color,
+      child: Icon(icon, color: Colors.white, size: 24),
+    ),
+  );
 }
