@@ -33,7 +33,7 @@ class AssociationVoiceCallPage extends StatefulWidget {
 
 class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   RtcEngine? _engine;
-  Timer? _timer, _clock;
+  Timer? _timer, _clock, _closeTimer;
   DateTime? _answeredAt;
   bool _ringAcknowledged = false, _confirmedRing = false;
   int _duration = 0;
@@ -113,8 +113,14 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
         await widget.repository.transient(_path, {'action': 'ring'});
         _ringAcknowledged = true;
       }
-      if (_terminal || _participant == 'left' || _participant == 'rejected') {
-        await _showOverLockScreen(false);
+      if (_terminal) {
+        if (_status == 'ended') {
+          _closeTimer ??= Timer(const Duration(milliseconds: 1800), () {
+            if (mounted) unawaited(_dismiss());
+          });
+        } else {
+          await _showOverLockScreen(false);
+        }
         await _release();
       } else if (_status == 'active' &&
           ['caller', 'accepted'].contains(_participant) &&
@@ -213,6 +219,14 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
     }
   }
 
+  Future<void> _dismiss() async {
+    _closeTimer?.cancel();
+    await _showOverLockScreen(false);
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context);
+    }
+  }
+
   Future<void> _respond(String action) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -242,6 +256,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   void dispose() {
     _timer?.cancel();
     _clock?.cancel();
+    _closeTimer?.cancel();
     unawaited(_showOverLockScreen(false));
     unawaited(_release().catchError((Object _) {}));
     super.dispose();
@@ -435,7 +450,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                                 ),
                               ] else if (_terminal)
                                 FilledButton(
-                                  onPressed: () => Navigator.pop(context),
+                                  onPressed: _dismiss,
                                   child: const AssociationText('إغلاق'),
                                 ),
                             ],
