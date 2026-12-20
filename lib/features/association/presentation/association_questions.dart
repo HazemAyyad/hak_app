@@ -258,7 +258,7 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
         return TextFormField(
           key: ValueKey('answer-$key'),
           initialValue: value == null ? '' : '$value',
-          enabled: enabled,
+          readOnly: !enabled,
           keyboardType: field['type'] == 'number'
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
@@ -270,7 +270,8 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
           ),
           validator: (value) =>
               required(value) ??
-              (field['type'] == 'number' &&
+              (enabled &&
+                      field['type'] == 'number' &&
                       value != null &&
                       value.isNotEmpty &&
                       num.tryParse(value) == null
