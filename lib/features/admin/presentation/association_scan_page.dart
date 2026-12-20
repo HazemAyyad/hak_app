@@ -236,7 +236,7 @@ class _AssociationScanPageState extends State<AssociationScanPage> {
           'override': override,
           if (override) 'reason': explanation,
           'send_notification': notify,
-          if (_scan!['_offline'] == true) ...{
+          if (invitation['offline_permit'] != null) ...{
             'occurred_at': DateTime.now().toUtc().toIso8601String(),
             'offline_permit': invitation['offline_permit'],
           },

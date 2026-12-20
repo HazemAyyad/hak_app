@@ -135,6 +135,25 @@ class AssociationRepository extends ChangeNotifier {
       final data = saved == null
           ? <String, dynamic>{'result': 'not_cached', 'events': []}
           : {...saved, 'scan_id': null};
+      if (saved != null && mode == 'delivery') {
+        final person = data['beneficiary'] as Map?;
+        final pending = {
+          for (final row in await store.queue())
+            if (row['path'] == 'confirm/attendance' &&
+                row['state'] != 'conflict' &&
+                (row['input'] as Map)['identity_hash'] ==
+                    person?['identity_hash'])
+              (row['input'] as Map)['invitation_id']:
+                  (row['input'] as Map)['occurred_at'],
+        };
+        for (final invitation in data['events'] as List? ?? []) {
+          final time = pending[invitation['id']];
+          if (invitation['attended_at'] == null && time != null) {
+            invitation['attended_at'] = time;
+            invitation['_pending'] = true;
+          }
+        }
+      }
       final result = saved == null
           ? 'not_cached'
           : (data['events'] as List? ?? []).isEmpty

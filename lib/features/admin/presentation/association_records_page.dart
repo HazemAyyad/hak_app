@@ -15,6 +15,7 @@ import 'association_notification_editor.dart';
 import 'association_invitation_editor.dart';
 import 'association_import_page.dart';
 import 'association_record_action.dart';
+import '../../quran/data/quran_sync.dart' show operationId;
 import '../../association/presentation/association_guard.dart';
 import '../../association/presentation/association_attachment_page.dart';
 
@@ -846,7 +847,12 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
       action: action,
       fields: fields,
       record: widget.record,
-      explanation: action == 'delete'
+      explanation: action == 'purge'
+          ? associationText(
+              context,
+              'سيُحذف ملف المستفيد وحسابه المرتبط نهائيًا. لا يمكن التراجع.',
+            )
+          : action == 'delete'
           ? 'سيُحذف السجل من القوائم النشطة مع حفظ أثر العملية.'
           : action == 'confirm' && widget.module == 'ramadan-beneficiaries'
           ? 'تسجيل استلام وجبات اليوم حسب العدد المخصص حاليًا للمستفيد.'
@@ -858,17 +864,24 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
       _error = null;
     });
     try {
-      final result = await widget.repository
-          .submit('POST', 'records/${widget.module}/$id/action', {
-            'action': action,
-            'expected_revision': widget.record['_revision'],
-            ...data,
-            if (action == 'reactivate')
-              'ends_at': DateTime.now()
-                  .add(const Duration(hours: 24))
-                  .toUtc()
-                  .toIso8601String(),
-          });
+      final path = 'records/${widget.module}/$id/action';
+      final payload = {
+        'action': action,
+        'expected_revision': widget.record['_revision'],
+        ...data,
+        if (action == 'reactivate')
+          'ends_at': DateTime.now()
+              .add(const Duration(hours: 24))
+              .toUtc()
+              .toIso8601String(),
+      };
+      final result = action == 'purge'
+          ? await widget.repository.session.adminRequest(
+              'POST',
+              'association/$path',
+              data: {...payload, 'operation_id': operationId()},
+            )
+          : await widget.repository.submit('POST', path, payload);
       if (mounted) {
         _saved = true;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1330,6 +1343,7 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
                       'confirm',
                     'delete',
                     'restore',
+                    if (widget.record['_deleted'] == true) 'purge',
                     if (widget.module == 'beneficiaries' &&
                         [true, 1].contains(widget.record['is_blocked']) &&
                         widget.record['_deleted'] != true)

@@ -215,6 +215,10 @@ const associationEnglish = <String, String>{
   'إتمام': 'Complete',
   'حذف': 'Delete',
   'استعادة': 'Restore',
+  'حذف نهائي': 'Permanently delete',
+  'سبب الحذف النهائي': 'Reason for permanent deletion',
+  'سيُحذف ملف المستفيد وحسابه المرتبط نهائيًا. لا يمكن التراجع.':
+      'The beneficiary record and its linked account will be permanently deleted. This cannot be undone.',
   'رفع منع الإرسال': 'Remove sending restriction',
   'مسجّل في كشف الكراسي السابق': 'Listed in the previous wheelchair register',
   'لا يوجد سجل في كشف الكراسي السابق':

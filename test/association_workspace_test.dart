@@ -93,6 +93,40 @@ void main() {
   });
 
   test(
+    'offline delivery can use pending attendance for the same invitation',
+    () async {
+      const identity = '123456789';
+      const time = '2026-12-20T10:00:00Z';
+      final person = {
+        'id': 1,
+        'national_id': identity,
+        'identity_hash': 'sample',
+      };
+      await store.cache(repository.scanKey('delivery', identity), {
+        'beneficiary': person,
+        'events': [
+          {'id': 12, 'attended_at': null},
+          {'id': 13, 'attended_at': null},
+        ],
+      });
+      await repository.queueOnly('POST', 'confirm/attendance', {
+        'invitation_id': 12,
+        'identity_hash': person['identity_hash'],
+        'occurred_at': time,
+      });
+      session.respond = (_, path, _) => throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+      final result = await repository.scan('delivery', identity);
+      final invitations = result['events'] as List;
+      expect(invitations.first['attended_at'], time);
+      expect(invitations.first['_pending'], isTrue);
+      expect(invitations.last['attended_at'], isNull);
+    },
+  );
+
+  test(
     'staff offline operation survives reconnect with the same operation ID',
     () async {
       var offline = true;
