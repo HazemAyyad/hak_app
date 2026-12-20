@@ -1,6 +1,9 @@
 import '../../association/presentation/association_labels.dart';
+import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../data/association_repository.dart';
 import 'admin_workspace_page.dart' show workspaceError, workspaceConfirm;
 import 'association_records_page.dart' show AssociationLookupSheet;
@@ -23,10 +26,12 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
   XFile? _file;
   Map<String, dynamic>? _preview;
   String _mode = 'create';
+  String? _identityUpload;
   List<Map<String, dynamic>> _categories = [];
   Map<String, dynamic>? _event;
   String _reason = '';
   bool get _deliveries => widget.module == 'deliveries';
+  bool get _checking => _mode == 'check';
   bool _busy = false;
   String? _error, _progress;
 
@@ -113,6 +118,26 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
       }
       if (!mounted || !widget.repository.current) return;
       setState(() => _progress = 'جارٍ فحص الصفوف والصلاحيات…');
+      if (_checking) {
+        final uploadId = '${(transfer['upload'] as Map)['id']}';
+        final query = Uri(
+          queryParameters: {
+            'identity_upload': uploadId,
+            'metadata': '1',
+            'format': 'xlsx',
+          },
+        ).query;
+        final result = await widget.repository.session.adminRequest(
+          'GET',
+          'association/exports/beneficiaries?$query',
+        );
+        if (mounted)
+          setState(() {
+            _identityUpload = uploadId;
+            _preview = result;
+          });
+        return;
+      }
       final result = await widget.repository.session.adminRequest(
         'POST',
         'association/imports/${widget.module}/preview',
@@ -134,6 +159,57 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
           _progress = null;
         });
       }
+    }
+  }
+
+  Future<void> _exportCheck() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _progress = 'جارٍ تجهيز الكشف…';
+    });
+    File? file;
+    try {
+      final directory = await getTemporaryDirectory();
+      final folder = Directory(
+        '${directory.path}/haq_exports/${widget.repository.store.account}',
+      );
+      await folder.create(recursive: true);
+      file = File(
+        '${folder.path}/${DateTime.now().microsecondsSinceEpoch}.xlsx',
+      );
+      final metadata = await widget.repository.session
+          .downloadAssociationExport(
+            'beneficiaries',
+            file.path,
+            filter: {'identity_upload': _identityUpload!, 'format': 'xlsx'},
+          );
+      if (!mounted || !widget.repository.current) return;
+      final box = context.findRenderObject() as RenderBox?;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile(
+              file.path,
+              mimeType:
+                  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ),
+          ],
+          fileNameOverrides: ['${metadata['name']}'],
+          sharePositionOrigin: box == null
+              ? null
+              : box.localToGlobal(Offset.zero) & box.size,
+        ),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      if (file != null && await file.exists()) await file.delete();
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _progress = null;
+        });
     }
   }
 
@@ -261,15 +337,21 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
                 decoration: const InputDecoration(
                   label: AssociationText("طريقة الاستيراد"),
                 ),
-                items: const [
-                  DropdownMenuItem(
+                items: [
+                  const DropdownMenuItem(
                     value: 'create',
                     child: AssociationText('إضافة سجلات جديدة'),
                   ),
-                  DropdownMenuItem(
+                  const DropdownMenuItem(
                     value: 'upsert',
                     child: AssociationText('تحديث حسب الهوية وإضافة الجديد'),
                   ),
+                  if (widget.module == 'beneficiaries' &&
+                      widget.metadata['can_export'] == true)
+                    const DropdownMenuItem(
+                      value: 'check',
+                      child: AssociationText('فحص الهويات والاستفادة'),
+                    ),
                 ],
                 onChanged: _busy
                     ? null
@@ -278,7 +360,11 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
                         _preview = null;
                       }),
               ),
-            if (widget.module == 'beneficiaries')
+            if (_checking)
+              const AssociationText(
+                'العمود الأول الاسم والثاني رقم الهوية. يتضمن الكشف عدد الاستفادات وآخر فعالية لأصحاب الطلبات والمرافقين.',
+              ),
+            if (widget.module == 'beneficiaries' && !_checking)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const AssociationText('فئات السجلات الجديدة'),
@@ -290,7 +376,7 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
                 trailing: const Icon(Icons.chevron_left),
                 onTap: _busy ? null : _pickCategories,
               ),
-            if (!_deliveries)
+            if (!_deliveries && !_checking)
               ExpansionTile(
                 title: const AssociationText('أسماء الأعمدة المقبولة'),
                 children: [
@@ -326,7 +412,31 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-            if (_preview != null) ...[
+            if (_preview != null && _checking) ...[
+              const SizedBox(height: 16),
+              Text('إجمالي الصفوف: ${_preview!['rows']}'),
+              for (final raw in _preview!['sample'] as List? ?? [])
+                Card(
+                  child: ListTile(
+                    title: Text(
+                      '${(raw as Map)['الاسم']} · ${raw['رقم الهوية']}',
+                    ),
+                    subtitle: Text(
+                      raw.entries
+                          .skip(2)
+                          .map((entry) => '${entry.key}: ${entry.value}')
+                          .join('\n'),
+                    ),
+                  ),
+                ),
+              FilledButton(
+                onPressed: _busy || _identityUpload == null
+                    ? null
+                    : _exportCheck,
+                child: const AssociationText('تصدير نتيجة الفحص Excel'),
+              ),
+            ],
+            if (_preview != null && !_checking) ...[
               const SizedBox(height: 16),
               Text(
                 'إجمالي الصفوف: ${_preview!['total_rows']} · صالح: ${_preview!['valid_rows']}',

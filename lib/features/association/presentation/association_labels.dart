@@ -23,6 +23,10 @@ const associationEnglish = <String, String>{
   'تطبيق الفلاتر': 'Apply filters',
   'مسح الفلاتر': 'Clear filters',
   'تصدير النتائج الحالية': 'Export current results',
+  'فحص الهويات والاستفادة': 'Check identities and benefits',
+  'العمود الأول الاسم والثاني رقم الهوية. يتضمن الكشف عدد الاستفادات وآخر فعالية لأصحاب الطلبات والمرافقين.':
+      'The first column contains names and the second contains national IDs. The report includes benefit counts and the latest event for applicants and family members.',
+  'تصدير نتيجة الفحص Excel': 'Export check results to Excel',
   "فتح الخريطة": "Open map",
   "تعذر فتح الخريطة": "Unable to open map",
   "تأكيد الاعتذار": "Decline invitation",
