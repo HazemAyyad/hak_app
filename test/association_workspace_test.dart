@@ -167,6 +167,58 @@ void main() {
   );
 
   testWidgets(
+    'legacy correction submits only the authorized field and revision',
+    (tester) async {
+      session.respond = (method, path, data) {
+        if (method == 'GET') {
+          return {
+            'form': {
+              'status': 'correction_requested',
+              'reason': 'حدّث العنوان',
+            },
+            'read_only': false,
+            'correction_revision': 'qa-correction-revision',
+            'initial': {'address': 'Old address'},
+            'family': [],
+            'groups': [],
+            'fields': [
+              {
+                'key': 'address',
+                'type': 'text',
+                'label': 'العنوان',
+                'required': true,
+              },
+            ],
+          };
+        }
+        expect(path, 'legacy-forms/wheelchair/submit');
+        expect(Map.fromEntries((data as FormData).fields), {
+          'address': 'New address',
+          'correction_revision': 'qa-correction-revision',
+        });
+        return {'submitted': true};
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AssociationLegacyFormPage(
+            repository: AssociationPortalRepository(session, store),
+            form: 'wheelchair',
+            title: 'طلب كرسي متحرك',
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('حدّث العنوان'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), 'New address');
+      await tester.tap(find.text('إعادة إرسال الطلب'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'legacy service renders native fields and submits using multipart API with a success alert',
     (tester) async {
       session.respond = (method, path, data) {

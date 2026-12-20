@@ -1070,6 +1070,8 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
   }
 
   bool _actionApplied(String action) => switch (action) {
+    'request_correction' ||
+    'review' => widget.record['_correction_pending'] == true,
     'invite' =>
       widget.record['is_sent_for_attendance'] == true ||
           widget.record['is_sent_for_attendance'] == 1,
@@ -1583,12 +1585,18 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text('${value.key}: ${value.value}'),
                 ),
+            if (widget.record['_correction_pending'] == true)
+              const ListTile(
+                leading: Icon(Icons.edit_note),
+                title: AssociationText('بانتظار تصحيح المستفيد'),
+              ),
             if (id != null)
               Wrap(
                 spacing: 8,
                 children: [
                   for (final action in [
                     'review',
+                    'request_correction',
                     'reactivate',
                     'complete',
                     if (widget.module.startsWith('cases-')) ...[

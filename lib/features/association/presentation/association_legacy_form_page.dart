@@ -13,6 +13,7 @@ import 'association_sweet_alert.dart';
 String associationLegacyStatus(dynamic status) => switch (status?.toString()) {
   'pending' => 'قيد المراجعة',
   'reviewed' => 'تمت المراجعة',
+  'correction_requested' => 'يلزم تصحيح بعض الحقول',
   'approved' ||
   'accepted' ||
   'approved_first' ||
@@ -43,6 +44,7 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
   final _form = GlobalKey<FormState>();
   final _values = <String, dynamic>{};
   final _rows = <String, List<Map<String, dynamic>>>{};
+  String? _correctionRevision;
   Map<String, dynamic> _submittedAnswers = {};
   final _locations = <String, List<Map<String, dynamic>>>{};
   List<Map<String, dynamic>> _fields = [], _groups = [], _family = [];
@@ -117,6 +119,7 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
         _readOnly = data['read_only'] == true;
         final form = data['form'] as Map;
         _status = form['status']?.toString();
+        _correctionRevision = data['correction_revision'] as String?;
         _reason = form['reason']?.toString();
         _loading = false;
       });
@@ -423,6 +426,11 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
     setState(() => _busy = true);
     try {
       final data = <String, dynamic>{};
+      if (_correctionRevision != null) {
+        final key = '${_fields.single['key']}';
+        data['correction_revision'] = _correctionRevision;
+        data[key] = '${_values[key] ?? ''}';
+      }
       Future<void> append(String key, dynamic value) async {
         if (value == null || value == '') return;
         data[_multipartKey(key)] = value is XFile
@@ -512,6 +520,14 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
+                  if (_status == 'correction_requested')
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.edit_note),
+                        title: const AssociationText('يلزم تصحيح بعض الحقول'),
+                        subtitle: _reason == null ? null : Text(_reason!),
+                      ),
+                    ),
                   for (final field in _fields)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
@@ -569,7 +585,11 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.send),
-                    label: const AssociationText('إرسال الطلب'),
+                    label: AssociationText(
+                      _status == 'correction_requested'
+                          ? 'إعادة إرسال الطلب'
+                          : 'إرسال الطلب',
+                    ),
                   ),
                 ],
               ),

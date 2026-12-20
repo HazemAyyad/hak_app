@@ -3,6 +3,7 @@ import '../../association/presentation/association_labels.dart';
 import 'package:flutter/material.dart';
 
 const associationActionLabels = {
+  'request_correction': 'طلب تصحيح',
   'purge': 'حذف نهائي',
   'unblock': 'رفع منع الإرسال',
   'review': 'مراجعة',
