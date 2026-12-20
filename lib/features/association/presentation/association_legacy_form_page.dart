@@ -43,6 +43,7 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
   final _form = GlobalKey<FormState>();
   final _values = <String, dynamic>{};
   final _rows = <String, List<Map<String, dynamic>>>{};
+  Map<String, dynamic> _submittedAnswers = {};
   final _locations = <String, List<Map<String, dynamic>>>{};
   List<Map<String, dynamic>> _fields = [], _groups = [], _family = [];
   bool _loading = true, _busy = false, _locating = false, _readOnly = false;
@@ -63,6 +64,14 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
   String _label(Map<String, dynamic> field) =>
       '${field[associationEnglishSelected(context) ? 'label_en' : 'label']}';
 
+  String _submittedLabel(Map<String, dynamic> field) {
+    final value = '${_submittedAnswers[field['key']]}';
+    final option = _maps(
+      field['options'],
+    ).where((item) => '${item['value']}' == value).firstOrNull;
+    return option == null ? value : _label(option);
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -79,6 +88,9 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
       final family = _maps(data['family']);
       setState(() {
         _fields = fields;
+        _submittedAnswers = Map<String, dynamic>.from(
+          data['answers'] as Map? ?? {},
+        );
         _groups = groups;
         _family = family;
         _values
@@ -475,23 +487,23 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
             ),
           )
         : _readOnly
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.fact_check_outlined, size: 56),
-                  const SizedBox(height: 12),
-                  AssociationText(associationLegacyStatus(_status)),
-                  if (_reason != null && _reason!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(_reason!, textAlign: TextAlign.center),
-                    ),
-                ],
+        ? ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.fact_check_outlined),
+                  title: AssociationText(associationLegacyStatus(_status)),
+                  subtitle: _reason?.isNotEmpty == true ? Text(_reason!) : null,
+                ),
               ),
-            ),
+              for (final field in _fields)
+                if (_submittedAnswers.containsKey(field['key']))
+                  ListTile(
+                    title: Text(_label(field)),
+                    subtitle: Text(_submittedLabel(field)),
+                  ),
+            ],
           )
         : AbsorbPointer(
             absorbing: _busy,
