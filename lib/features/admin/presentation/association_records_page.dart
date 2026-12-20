@@ -45,6 +45,7 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
   bool _loading = true, _opened = false, _exporting = false, _trashed = false;
   int _page = 1, _generation = 0;
   String _query = '';
+  Map<String, String> _beneficiaryFilters = {};
   Timer? _debounce;
   String get path => 'records/${widget.module}';
   @override
@@ -72,6 +73,7 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
           'page': '$_page',
           'q': _query,
           if (_trashed) 'trashed': '1',
+          ..._beneficiaryFilters,
           for (final item in widget.filter.entries) item.key: '${item.value}',
         },
       ).query;
@@ -164,7 +166,39 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
     if (saved == true && mounted) await _load();
   }
 
+  Future<void> _filterBeneficiaries() async {
+    final filters = await showModalBottomSheet<Map<String, String>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _BeneficiaryFiltersSheet(
+        repository: widget.repository,
+        filters: _beneficiaryFilters,
+      ),
+    );
+    if (filters == null || !mounted) return;
+    _beneficiaryFilters = filters;
+    _page = 1;
+    await _load();
+  }
+
   Future<void> _export() async {
+    final format = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const AssociationText('تصدير النتائج الحالية'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'xlsx'),
+            child: const Text('Excel (.xlsx)'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'csv'),
+            child: const Text('CSV (.csv)'),
+          ),
+        ],
+      ),
+    );
+    if (format == null || !mounted) return;
     setState(() {
       _exporting = true;
       _error = null;
@@ -177,7 +211,7 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
       );
       await folder.create(recursive: true);
       file = File(
-        '${folder.path}/${DateTime.now().microsecondsSinceEpoch}.csv',
+        '${folder.path}/${DateTime.now().microsecondsSinceEpoch}.$format',
       );
       final metadata = await widget.repository.session
           .downloadAssociationExport(
@@ -185,15 +219,24 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
             file.path,
             filter: {
               'q': _query,
+              ..._beneficiaryFilters,
               for (final entry in widget.filter.entries)
                 entry.key: '${entry.value}',
+              'format': format,
             },
           );
       if (!mounted || !widget.repository.current) return;
       final box = context.findRenderObject() as RenderBox?;
       await SharePlus.instance.share(
         ShareParams(
-          files: [XFile(file.path, mimeType: 'text/csv')],
+          files: [
+            XFile(
+              file.path,
+              mimeType: format == 'xlsx'
+                  ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                  : 'text/csv',
+            ),
+          ],
           fileNameOverrides: ['${metadata['name']}'],
           sharePositionOrigin: box == null
               ? null
@@ -270,6 +313,19 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
             },
           ),
           const SizedBox(height: 12),
+          if (widget.module == 'beneficiaries')
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                onPressed: _loading ? null : _filterBeneficiaries,
+                icon: const Icon(Icons.tune),
+                label: AssociationText(
+                  _beneficiaryFilters.isEmpty
+                      ? 'البحث المتقدم'
+                      : 'تعديل فلاتر البحث',
+                ),
+              ),
+            ),
           if (_trashed)
             const AssociationText('السجلات المحذوفة — الاستعادة حسب الصلاحية'),
           if (_data?['_cached_at'] != null)
@@ -364,6 +420,183 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
               ],
             ),
         ],
+      ),
+    ),
+  );
+}
+
+class _BeneficiaryFiltersSheet extends StatefulWidget {
+  const _BeneficiaryFiltersSheet({
+    required this.repository,
+    required this.filters,
+  });
+
+  final AssociationRepository repository;
+  final Map<String, String> filters;
+
+  @override
+  State<_BeneficiaryFiltersSheet> createState() =>
+      _BeneficiaryFiltersSheetState();
+}
+
+class _BeneficiaryFiltersSheetState extends State<_BeneficiaryFiltersSheet> {
+  final _form = GlobalKey<FormState>();
+  late final Map<String, String> _values = Map.of(widget.filters);
+  String? _categoryLabel;
+
+  void _set(String key, String? value) {
+    if (value == null || value.trim().isEmpty) {
+      _values.remove(key);
+    } else {
+      _values[key] = value.trim();
+    }
+  }
+
+  Future<void> _chooseCategory() async {
+    final selected = int.tryParse(_values['category_id'] ?? '');
+    final rows = await showModalBottomSheet<List<Map<String, dynamic>>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => AssociationLookupSheet(
+        repository: widget.repository,
+        module: 'categories',
+        forModule: 'beneficiaries',
+        multiple: false,
+        selected: selected == null ? [] : [selected],
+      ),
+    );
+    if (!mounted || rows == null || rows.isEmpty) return;
+    setState(() {
+      _values['category_id'] = '${rows.first['id']}';
+      _categoryLabel = '${rows.first['label']}';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const AssociationText(
+                'البحث المتقدم',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                initialValue: _values['location'],
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  label: AssociationText('المدينة أو العنوان'),
+                ),
+                onChanged: (value) => _set('location', value),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _values['target_case'] ?? '',
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  label: AssociationText('نوع الحالة'),
+                ),
+                items: [
+                  for (final value in [
+                    '',
+                    'الأيتام',
+                    'حالات البتر',
+                    'الحالات المرضية',
+                    'مساكن الجرحى والمرضى',
+                    'فئات أخرى',
+                  ])
+                    DropdownMenuItem(
+                      value: value,
+                      child: AssociationText(value.isEmpty ? 'الكل' : value),
+                    ),
+                ],
+                onChanged: (value) => _set('target_case', value),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const AssociationText('الفئة'),
+                subtitle: Text(
+                  _categoryLabel ?? _values['category_id'] ?? 'الكل',
+                ),
+                onTap: _chooseCategory,
+                trailing: _values.containsKey('category_id')
+                    ? IconButton(
+                        onPressed: () => setState(() {
+                          _values.remove('category_id');
+                          _categoryLabel = null;
+                        }),
+                        icon: const Icon(Icons.clear),
+                      )
+                    : const Icon(Icons.chevron_right),
+              ),
+              for (final entry in const {
+                'benefit_from': 'عدد الاستفادة من',
+                'benefit_to': 'عدد الاستفادة إلى',
+              }.entries)
+                TextFormField(
+                  initialValue: _values[entry.key],
+                  decoration: InputDecoration(
+                    label: AssociationText(entry.value),
+                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (value) => _set(entry.key, value),
+                  validator: (value) {
+                    if (value == null || value.isEmpty) return null;
+                    final number = int.tryParse(value);
+                    if (number == null) return 'أدخل عددًا صحيحًا';
+                    final minimum = int.tryParse(_values['benefit_from'] ?? '');
+                    if (entry.key == 'benefit_to' &&
+                        minimum != null &&
+                        number < minimum) {
+                      return 'الحد الأعلى أقل من الحد الأدنى';
+                    }
+                    return null;
+                  },
+                ),
+              DropdownButtonFormField<String>(
+                initialValue: _values['sort'] ?? '',
+                decoration: const InputDecoration(
+                  label: AssociationText('ترتيب النتائج'),
+                ),
+                items: [
+                  for (final entry in const {
+                    '': 'الأحدث',
+                    'benefit_asc': 'الأقل استفادة',
+                    'benefit_desc': 'الأكثر استفادة',
+                    'name_asc': 'الاسم تصاعديًا',
+                    'name_desc': 'الاسم تنازليًا',
+                  }.entries)
+                    DropdownMenuItem(
+                      value: entry.key,
+                      child: AssociationText(entry.value),
+                    ),
+                ],
+                onChanged: (value) => _set('sort', value),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: () {
+                  if (_form.currentState!.validate()) {
+                    Navigator.pop(context, _values);
+                  }
+                },
+                child: const AssociationText('تطبيق الفلاتر'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, <String, String>{}),
+                child: const AssociationText('مسح الفلاتر'),
+              ),
+            ],
+          ),
+        ),
       ),
     ),
   );
