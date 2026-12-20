@@ -75,6 +75,7 @@ dependencies:
   flutter_map: 8.3.2
   latlong2: 0.9.1
   timezone_finder: 1.0.0
+  web_socket_channel: 3.0.3
 
 dev_dependencies:
   flutter_test:

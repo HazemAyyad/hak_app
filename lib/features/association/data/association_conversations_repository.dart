@@ -5,6 +5,7 @@ import '../../account/data/app_session.dart';
 import '../../admin/data/association_store.dart';
 import '../../admin/data/association_repository.dart';
 import '../../quran/data/quran_sync.dart' show operationId;
+import 'association_chat_live.dart';
 import 'association_portal_repository.dart';
 
 class AssociationConversationsRepository {
@@ -21,6 +22,13 @@ class AssociationConversationsRepository {
       !store.closing &&
       '${session.profile?['id']}' == store.account &&
       (admin ? administration!.current : session.verified);
+  late final live = AssociationChatLive(
+    (method, data) => admin
+        ? session.adminRequest(method, 'association/threads/live', data: data)
+        : session.associationRequest(method, 'threads/live', data: data),
+    () => current,
+  );
+
   Future<Map<String, dynamic>> read(String path, {bool cache = true}) async {
     if (admin) return administration!.read(path, cache: cache);
     if (cache) return AssociationPortalRepository(session, store).read(path);

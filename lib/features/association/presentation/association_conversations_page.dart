@@ -121,11 +121,13 @@ class _AssociationConversationsListState
   bool _busy = false, _loading = true, _archived = false;
   int _page = 1;
   Timer? _timer;
+  StreamSubscription<void>? _live;
   AssociationConversationsRepository get repo => widget.repository;
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    _live = repo.live.changes.listen((_) => unawaited(_load(quiet: true)));
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         unawaited(_load(quiet: true));
@@ -135,6 +137,7 @@ class _AssociationConversationsListState
 
   @override
   void dispose() {
+    unawaited(_live?.cancel());
     _timer?.cancel();
     super.dispose();
   }
@@ -572,6 +575,8 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
   String? _error;
   bool _busy = false, _loading = true, _polling = false, _more = false;
   Timer? _timer, _draftTimer, _typing;
+  StreamSubscription<void>? _live;
+  bool _refreshAfterLoad = false;
   Future<void> _drafts = Future.value();
   String? _clientId;
   AssociationConversationsRepository get repo => widget.repository;
@@ -584,6 +589,13 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadDraft());
     unawaited(_load());
+    _live = repo.live.changes.listen((_) {
+      if (_polling) {
+        _refreshAfterLoad = true;
+      } else {
+        unawaited(_load(quiet: true));
+      }
+    });
     _timer = Timer.periodic(const Duration(seconds: 8), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         unawaited(_load(quiet: true));
@@ -681,6 +693,10 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       }
     } finally {
       _polling = false;
+      if (_refreshAfterLoad && mounted) {
+        _refreshAfterLoad = false;
+        unawaited(_load(quiet: true));
+      }
     }
   }
 
@@ -877,6 +893,7 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_live?.cancel());
     _timer?.cancel();
     _draftTimer?.cancel();
     _typing?.cancel();
@@ -1137,6 +1154,7 @@ class _AssociationConversationPickerState
   String? _error;
   bool _more = false;
   Timer? _timer;
+  StreamSubscription<void>? _live;
   @override
   void initState() {
     super.initState();
