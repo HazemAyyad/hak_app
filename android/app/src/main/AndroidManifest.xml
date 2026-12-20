@@ -24,7 +24,7 @@
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:label="حق"
-        android:name="${applicationName}"
+        android:name=".HaqApplication"
         android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true">
         <!-- QCF page-font glyphs repeatedly rebuild Impeller's GLES atlas on

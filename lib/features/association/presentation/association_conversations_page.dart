@@ -958,13 +958,7 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
   }
 
   DateTime _messageTime(Object? value) {
-    final raw = '${value ?? ''}';
-    final time = DateTime.tryParse(
-      raw.contains('T') || raw.endsWith('Z')
-          ? raw
-          : '${raw.replaceFirst(' ', 'T')}Z',
-    );
-    return (time ?? DateTime.now()).toLocal();
+    return (DateTime.tryParse('${value ?? ''}') ?? DateTime.now()).toLocal();
   }
 
   void _goToDay(DateTime day) {
@@ -1247,8 +1241,12 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
                                       ? AlignmentDirectional.centerEnd
                                       : AlignmentDirectional.centerStart,
                                   child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 380,
+                                    constraints: BoxConstraints(
+                                      maxWidth:
+                                          (MediaQuery.sizeOf(context).width *
+                                                  .78)
+                                              .clamp(0.0, 370.0)
+                                              .toDouble(),
                                     ),
                                     child: Card(
                                       margin: const EdgeInsets.only(bottom: 10),

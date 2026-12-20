@@ -74,7 +74,6 @@ Future<void> nativeVoiceFirebaseBackground(RemoteMessage message) async {
         isCustomNotification: false,
         isShowFullLockedScreen: true,
         isShowLogo: true,
-        logoUrl: 'assets/branding/haq_logo_transparent.png',
         isShowCallID: false,
         ringtonePath: 'system_ringtone_default',
         backgroundColor: '#102A43',
