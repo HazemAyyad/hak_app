@@ -21,9 +21,15 @@ class HaqApplication : Application(), Application.ActivityLifecycleCallbacks {
         if (activity !is CallkitIncomingActivity || configuredCalls.containsKey(activity)) return
         val logo = activity.findViewById<ImageView>(CallkitResources.id.ivLogo) ?: return
         configuredCalls[activity] = true
-        logo.layoutParams = logo.layoutParams.apply { height = activity.dp(112) }
-        logo.setImageResource(R.mipmap.ic_launcher)
-        logo.visibility = View.VISIBLE
+        logo.visibility = View.GONE
+        activity.findViewById<ImageView>(CallkitResources.id.ivAvatar)?.apply {
+            layoutParams = layoutParams.apply {
+                width = activity.dp(112)
+                height = activity.dp(112)
+            }
+            setImageResource(R.mipmap.ic_launcher)
+            visibility = View.VISIBLE
+        }
         configureSwipe(activity, CallkitResources.id.ivAcceptCall, CallkitResources.id.tvAccept, "اسحب للأعلى للرد")
         configureSwipe(activity, CallkitResources.id.ivDeclineCall, CallkitResources.id.tvDecline, "اسحب للأعلى للرفض")
     }

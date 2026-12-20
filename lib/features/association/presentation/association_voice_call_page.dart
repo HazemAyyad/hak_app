@@ -271,18 +271,16 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                       children: [
                         Column(
                           children: [
-                            Image.asset(
-                              'assets/branding/haq_logo_transparent.png',
-                              height: 144,
-                              width: 200,
-                              fit: BoxFit.contain,
-                            ),
-                            const SizedBox(height: 16),
                             CircleAvatar(
-                              radius: 54,
-                              backgroundColor: colors.primary,
-                              foregroundColor: colors.onPrimary,
-                              child: const Icon(Icons.person_rounded, size: 56),
+                              radius: 69,
+                              backgroundColor: colors.surface,
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Image.asset(
+                                  'assets/branding/haq_logo_transparent.png',
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
                             ),
                             const SizedBox(height: 22),
                             Text(
