@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_localization.dart';
 
 const associationEnglish = <String, String>{
+  'تمت المراجعة': 'Reviewed',
   'البحث المتقدم': 'Advanced search',
   'تعديل فلاتر البحث': 'Edit search filters',
   'المدينة أو العنوان': 'City or address',

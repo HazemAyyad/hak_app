@@ -12,6 +12,7 @@ import 'association_sweet_alert.dart';
 
 String associationLegacyStatus(dynamic status) => switch (status?.toString()) {
   'pending' => 'قيد المراجعة',
+  'reviewed' => 'تمت المراجعة',
   'approved' ||
   'accepted' ||
   'approved_first' ||
