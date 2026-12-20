@@ -1,3 +1,4 @@
+import 'smart_reminder_adhkar.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
@@ -87,6 +88,7 @@ class ReminderController extends ChangeNotifier {
   Timer? _debounce;
   bool _disposed = false;
   Map<String, String> content = {};
+  Map<String, String> selectableSmartContent = {};
   String? _fingerprint;
   InterfaceMessages messages = InterfaceMessages.bundled('ar');
   bool get usesPublishedSmartContent => _publishedSmartIds != null;
@@ -193,6 +195,7 @@ class ReminderController extends ChangeNotifier {
       settings = AppSettings(activity.quran.preferences!, activity.scope)
         ..addListener(_settingsChanged);
       content = {};
+      selectableSmartContent = {};
       device = const ReminderDeviceState();
       _fingerprint = null;
       // Cancel private notifications immediately, before reading another scope.
@@ -223,13 +226,18 @@ class ReminderController extends ChangeNotifier {
         final entities = await activity.store.entities(scope);
         final history = await activity.store.events(scope);
         if (_disposed || activity.scope != scope) return;
+        selectableSmartContent = {
+          ...smartReminderAdhkar,
+          for (final item in entities.whereType<PersonalDhikr>())
+            item.id: item.text,
+        };
         content = {
           for (final item in catalog.items.values) item.id: item.text,
-          if (!usesPublishedSmartContent)
-            for (final item in entities.whereType<PersonalDhikr>())
-              item.id: item.text,
+          if (!usesPublishedSmartContent) ...selectableSmartContent,
         };
-        final selected = smartIds.map((id) => content[id]!).toList();
+        final selected = config.flag('enabled') && config.flag('smart')
+            ? smartIds.map((id) => content[id]!).toList()
+            : <String>[];
         final dailyRecordings = <String, List<String>>{
           for (final kind in ['morning', 'evening', 'sleep'])
             if (_publishedDailyRecordings(kind) case final ids?) kind: ids,
@@ -269,8 +277,10 @@ class ReminderController extends ChangeNotifier {
           if (dailyRecordings.isNotEmpty)
             'publishedDailyRecordings': dailyRecordings,
           'snooze': config.number('snooze', 10),
-          'floatingSnoozeMinutes':
-              config.number('snooze', _floatingSnoozeMinutes ?? 10),
+          'floatingSnoozeMinutes': config.number(
+            'snooze',
+            _floatingSnoozeMinutes ?? 10,
+          ),
           'startup': config.flag('startup'),
           'type': config.text('type', 'center'),
           'smartItems': selected,
@@ -356,8 +366,10 @@ class ReminderController extends ChangeNotifier {
       await channel.invokeMethod<void>('previewFloating', {
         ..._floatingAppearance(settings),
         'ui': messages.nativePayload,
-        'floatingSnoozeMinutes':
-            settings.number('snooze', _floatingSnoozeMinutes ?? 10),
+        'floatingSnoozeMinutes': settings.number(
+          'snooze',
+          _floatingSnoozeMinutes ?? 10,
+        ),
         'text': text,
       });
       return true;

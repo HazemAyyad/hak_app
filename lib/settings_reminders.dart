@@ -847,8 +847,10 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
       builder: (dialogContext) {
         _activeDialog = dialogContext;
         return _DhikrContentPicker(
-          content: Map.of(c.content),
-          initial: owner.content,
+          content: Map.of(c.selectableSmartContent),
+          initial: c.smartIds
+              .where(c.selectableSmartContent.containsKey)
+              .toList(),
         );
       },
     );

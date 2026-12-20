@@ -160,10 +160,10 @@ void main() {
       await settings.set('morning', true);
       await settings.set('friday', true);
       await settings.set('smart', true);
-      expect(
-        reminderPlan(settings, [], []).length,
-        1,
-      ); // No selected smart text.
+      expect(settings.content.length, 59);
+      expect(reminderPlan(settings, [], []).length, 2);
+      await settings.set('content', <String>[]);
+      expect(reminderPlan(settings, [], []).length, 1);
       final before = reminderPlan(settings, [], []).map((e) => e.id).toList();
       await settings.set('morning.time', 720);
       final plan = reminderPlan(settings, [], []);
@@ -696,7 +696,10 @@ void main() {
             (calls.lastWhere((e) => e.method == 'replace').arguments
                     as Map)['jobs']
                 as List;
-        expect(jobs.where((e) => (e as Map)['route'] == 'friday'), hasLength(10));
+        expect(
+          jobs.where((e) => (e as Map)['route'] == 'friday'),
+          hasLength(10),
+        );
         expect(jobs.length, 220);
         expect(prayer.config.defaultAlert.mode, PrayerAlertMode.adhan);
         expect(prayer.config.defaultAlert.voice, 'nusuk-7');

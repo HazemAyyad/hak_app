@@ -246,15 +246,15 @@ void main() {
       await pump(tester, SettingKind.notifications, localization: localization);
       await tap(tester, 'Reminder content');
       expect(find.text('Search adhkar'), findsOneWidget);
-      expect(find.text('Select all'), findsOneWidget);
-      final text = c.content.values.first;
+      expect(find.byKey(const ValueKey('dhikr-select-all')), findsOneWidget);
+      final text = c.selectableSmartContent.values.first;
       // The picker sorts short common adhkar ahead of catalog order.
       await tester.enterText(find.byType(TextField).last, text);
       await settle(tester);
       expect(find.widgetWithText(CheckboxListTile, text), findsOneWidget);
       await tester.tap(find.text('Cancel').last);
       await settle(tester);
-      expect(c.content.values.first, text);
+      expect(c.selectableSmartContent.values.first, text);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await settle(tester);
@@ -402,6 +402,8 @@ void main() {
   testWidgets(
     'large content picker selects all, searches Arabic, cancels and commits explicitly',
     (tester) async {
+      expect(c.settings.content.length, 59);
+      await tester.runAsync(() => c.settings.set('content', <String>[]));
       await pump(tester, SettingKind.notifications, scale: 1);
       await tap(tester, 'محتوى التنبيهات');
       final dialog = find.byKey(const ValueKey('dhikr-content-dialog'));
@@ -411,7 +413,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.settings.content, isEmpty);
       expect(
-        find.text('${c.content.length} محدد من ${c.content.length}'),
+        find.text(
+          '${c.selectableSmartContent.length} محدد من ${c.selectableSmartContent.length}',
+        ),
         findsOneWidget,
       );
       await tester.tap(find.text('إلغاء'));
@@ -432,7 +436,7 @@ void main() {
       await capture(tester, 'p25-content-picker-all');
       await tester.tap(find.byKey(const ValueKey('save-dhikr-content')));
       await settle(tester);
-      expect(c.settings.content.toSet(), c.content.keys.toSet());
+      expect(c.settings.content.toSet(), c.selectableSmartContent.keys.toSet());
       expect(c.settings.content.length, greaterThan(50));
       await tester.pumpWidget(const SizedBox());
     },
@@ -545,7 +549,8 @@ void main() {
       await settle(tester);
       expect(find.byKey(const ValueKey('dhikr-content-dialog')), findsNothing);
       expect(c.settings.scope, 'account.42');
-      expect(c.settings.content, isEmpty);
+      expect(c.settings.content.length, 59);
+      expect(c.settings.content, isNot(contains(personal.id)));
       expect(c.content.containsKey(personal.id), false);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

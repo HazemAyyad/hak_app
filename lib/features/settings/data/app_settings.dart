@@ -1,3 +1,4 @@
+import 'smart_reminder_adhkar.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -83,7 +84,9 @@ class AppSettings extends ChangeNotifier {
   String text(String key, String fallback) =>
       _data[key] is String ? _data[key] as String : fallback;
   List<String> get content =>
-      (_data['content'] is List ? _data['content'] as List : const [])
+      (_data['content'] is List
+              ? _data['content'] as Iterable
+              : smartReminderAdhkar.keys)
           .whereType<String>()
           .take(maxContent)
           .toList();
