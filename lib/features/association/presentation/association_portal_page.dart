@@ -11,6 +11,7 @@ import '../data/association_portal_repository.dart';
 import 'association_questions.dart';
 import 'association_guard.dart';
 import 'association_attachment_page.dart';
+import 'association_legacy_form_page.dart';
 
 class AssociationPortalPage extends StatefulWidget {
   const AssociationPortalPage({super.key, required this.session});
@@ -22,6 +23,7 @@ class AssociationPortalPage extends StatefulWidget {
 class _AssociationPortalPageState extends State<AssociationPortalPage> {
   AssociationPortalRepository? _repository;
   Map<String, dynamic>? _data;
+  List<dynamic> _legacyForms = [];
   String? _error;
   bool _loading = true;
   @override
@@ -59,6 +61,9 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
     try {
       final data = await _repository!.read('forms');
       if (mounted) setState(() => _data = data);
+      final legacy = await _repository!.read('legacy-forms');
+      if (mounted)
+        setState(() => _legacyForms = legacy['items'] as List? ?? []);
     } catch (error) {
       if (mounted) setState(() => _error = workspaceError(error));
     } finally {
@@ -128,7 +133,9 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                   const AssociationText(
                     'آخر بيانات محفوظة — يمكنك إكمال المسودة محليًا، ويحتاج الإرسال النهائي اتصالًا.',
                   ),
-                if (!_loading && (_data?['items'] as List? ?? []).isEmpty)
+                if (!_loading &&
+                    (_data?['items'] as List? ?? []).isEmpty &&
+                    _legacyForms.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(24),
                     child: AssociationText(
@@ -176,6 +183,56 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                             );
                             if (mounted) await _load();
                           },
+                        ),
+                      );
+                    },
+                  ),
+                for (final raw in _legacyForms)
+                  Builder(
+                    builder: (context) {
+                      final form = Map<String, dynamic>.from(raw as Map);
+                      final title = associationEnglishSelected(context)
+                          ? '${form['title_en']}'
+                          : '${form['title']}';
+                      final status = form['status'];
+                      return Card(
+                        child: ListTile(
+                          title: Text(title),
+                          subtitle: AssociationText(
+                            status == null
+                                ? (form['accepting'] == true
+                                      ? 'متاح للتقديم'
+                                      : 'غير متاح للتقديم الآن')
+                                : const {
+                                        'submitted': 'تم تقديم الطلب',
+                                        'pending': 'قيد المراجعة',
+                                        'approved': 'مقبول',
+                                        'rejected': 'مرفوض',
+                                      }[status] ??
+                                      'تم تقديم الطلب',
+                          ),
+                          trailing: form['can_open'] == true
+                              ? const Icon(Icons.chevron_left)
+                              : null,
+                          onTap: form['can_open'] != true
+                              ? null
+                              : () async {
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => AssociationGuard(
+                                        session: widget.session,
+                                        account: _repository!.store.account,
+                                        child: AssociationLegacyFormPage(
+                                          repository: _repository!,
+                                          form: '${form['key']}',
+                                          title: title,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                  if (mounted) await _load();
+                                },
                         ),
                       );
                     },
