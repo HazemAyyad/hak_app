@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import '../../association/presentation/association_labels.dart';
 import 'dart:async';
 import 'package:file_selector/file_selector.dart';
@@ -507,7 +508,7 @@ class _AssociationNotificationEditorState
                 label: const AssociationText('إضافة أو تغيير الصورة'),
               ),
             const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
+            AssociationSearchableSelect<String>(
               initialValue: _kind,
               decoration: const InputDecoration(
                 label: AssociationText("المستلمون"),
@@ -562,7 +563,7 @@ class _AssociationNotificationEditorState
                 trailing: const Icon(Icons.people_outline),
                 onTap: editable ? () => _pick('accounts') : null,
               ),
-            DropdownButtonFormField<String>(
+            AssociationSearchableSelect<String>(
               initialValue: _linkType,
               decoration: const InputDecoration(
                 label: AssociationText("الصفحة التي يفتحها الإشعار"),

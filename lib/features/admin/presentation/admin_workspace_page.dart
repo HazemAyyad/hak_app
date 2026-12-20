@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
@@ -708,7 +709,7 @@ class _AdminWorkspaceSectionState extends State<AdminWorkspaceSection> {
           if (['messages', 'stories', 'entries', 'reports'].contains(section))
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: DropdownButtonFormField<String>(
+              child: AssociationSearchableSelect<String>(
                 initialValue: '',
                 decoration: const InputDecoration(labelText: 'حالة السجل'),
                 items: [
@@ -1323,7 +1324,7 @@ class _AdminWorkspaceEditorState extends State<AdminWorkspaceEditor> {
               )
               .toList();
       final current = values[key]?.toString();
-      return DropdownButtonFormField<String>(
+      return AssociationSearchableSelect<String>(
         key: ValueKey('$controllerKey-$current'),
         initialValue: options.any((o) => o['value'] == current)
             ? current

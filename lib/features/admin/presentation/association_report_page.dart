@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import '../../association/presentation/association_labels.dart';
 import 'dart:async';
 import 'dart:io';
@@ -217,7 +218,7 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
                       icon: const Icon(Icons.clear),
                     ),
             ),
-            DropdownButtonFormField<String>(
+            AssociationSearchableSelect<String>(
               initialValue: _eventStatus,
               isExpanded: true,
               decoration: const InputDecoration(
@@ -247,7 +248,7 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
             ),
           ],
           if (widget.module == 'embassy')
-            DropdownButtonFormField<String>(
+            AssociationSearchableSelect<String>(
               initialValue: _attendance,
               decoration: const InputDecoration(
                 label: AssociationText('حالة الحضور'),
@@ -277,7 +278,7 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
               label: Text('تاريخ التوزيع: ${_filter['distribution_date']}'),
             ),
             if (widget.module == 'ramadan-beneficiaries')
-              DropdownButtonFormField<String>(
+              AssociationSearchableSelect<String>(
                 initialValue: _distributionStatus,
                 decoration: const InputDecoration(
                   label: AssociationText('حالة الاستفادة'),

@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import '../../association/presentation/association_labels.dart';
 import 'dart:async';
 import 'dart:io';
@@ -531,7 +532,7 @@ class _BeneficiaryFiltersSheetState extends State<_BeneficiaryFiltersSheet> {
                 ),
                 onChanged: (value) => _set('location', value),
               ),
-              DropdownButtonFormField<String>(
+              AssociationSearchableSelect<String>(
                 initialValue: _values['target_case'] ?? '',
                 isExpanded: true,
                 decoration: const InputDecoration(
@@ -595,7 +596,7 @@ class _BeneficiaryFiltersSheetState extends State<_BeneficiaryFiltersSheet> {
                     return null;
                   },
                 ),
-              DropdownButtonFormField<String>(
+              AssociationSearchableSelect<String>(
                 initialValue: _values['sort'] ?? '',
                 decoration: const InputDecoration(
                   label: AssociationText('ترتيب النتائج'),
@@ -992,7 +993,7 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
                 ? Map<String, dynamic>.from(raw)
                 : {'value': raw, 'label': '$raw'},
         ];
-        return DropdownButtonFormField<dynamic>(
+        return AssociationSearchableSelect<dynamic>(
           initialValue: options.any((option) => option['value'] == value)
               ? value
               : null,
@@ -1016,18 +1017,11 @@ class _AssociationRecordEditorState extends State<AssociationRecordEditor> {
           title: Text(label),
           subtitle: Text('${selected.length} اختيار'),
           children: [
-            for (final option in field['options'] as List? ?? [])
-              CheckboxListTile(
-                title: Text('$option'),
-                value: selected.contains(option),
-                onChanged: enabled
-                    ? (checked) => _set(
-                        key,
-                        checked == true ? [...selected, option] : [...selected]
-                          ..remove(option),
-                      )
-                    : null,
-              ),
+            AssociationSearchableChecklist(
+              options: List<dynamic>.from(field['options'] as List? ?? []),
+              selected: List<dynamic>.from(selected),
+              onChanged: enabled ? (selection) => _set(key, selection) : null,
+            ),
           ],
         );
       case 'json':

@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import '../../association/presentation/association_labels.dart';
 import 'dart:io';
 import 'package:file_selector/file_selector.dart';
@@ -332,7 +333,7 @@ class _AssociationImportPageState extends State<AssociationImportPage> {
               ),
             ],
             if (!_deliveries)
-              DropdownButtonFormField<String>(
+              AssociationSearchableSelect<String>(
                 initialValue: _mode,
                 decoration: const InputDecoration(
                   label: AssociationText("طريقة الاستيراد"),

@@ -1,3 +1,4 @@
+import 'association_searchable_select.dart';
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
@@ -299,7 +300,7 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
       final selected = entries.any((entry) => entry.value == '$value')
           ? '$value'
           : null;
-      return DropdownButtonFormField<String>(
+      return AssociationSearchableSelect<String>(
         key: ValueKey(
           '${identityHashCode(values)}:$key:${entries.length}:$selected',
         ),

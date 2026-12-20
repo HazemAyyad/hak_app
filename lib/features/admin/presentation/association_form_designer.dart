@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import '../../association/presentation/association_labels.dart';
 import 'dart:async';
 import '../../../core/localization/time_picker_12h.dart';
@@ -99,7 +100,7 @@ class _AssociationFormDesignerState extends State<AssociationFormDesigner> {
                     label: AssociationText("اسم الحقل بالإنجليزية"),
                   ),
                 ),
-                DropdownButtonFormField<String>(
+                AssociationSearchableSelect<String>(
                   initialValue: type,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -456,7 +457,7 @@ class _AssociationFormDesignerState extends State<AssociationFormDesigner> {
               trailing: const Icon(Icons.chevron_left),
               onTap: editable ? () => _categories(false) : null,
             ),
-            DropdownButtonFormField<String>(
+            AssociationSearchableSelect<String>(
               initialValue: _status,
               decoration: const InputDecoration(
                 label: AssociationText("حالة النموذج"),

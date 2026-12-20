@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import '../../association/presentation/association_labels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -235,7 +236,7 @@ class _AssociationInvitationEditorState
               onTap: _busy ? null : _flagged,
               trailing: const Icon(Icons.warning_amber),
             ),
-            DropdownButtonFormField<String>(
+            AssociationSearchableSelect<String>(
               initialValue: _channel,
               decoration: const InputDecoration(
                 label: AssociationText("طريقة الدعوة"),

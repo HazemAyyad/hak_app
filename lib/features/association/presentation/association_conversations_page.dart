@@ -1,3 +1,4 @@
+import 'association_searchable_select.dart';
 import 'association_labels.dart';
 import 'dart:async';
 import 'package:dio/dio.dart';
@@ -219,7 +220,7 @@ class _AssociationConversationsListState
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DropdownButtonFormField<int>(
+                AssociationSearchableSelect<int>(
                   initialValue: category,
                   isExpanded: true,
                   decoration: const InputDecoration(

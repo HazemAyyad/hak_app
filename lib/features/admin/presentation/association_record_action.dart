@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import '../../association/presentation/association_labels.dart';
 import 'package:flutter/material.dart';
 
@@ -107,7 +108,7 @@ class _ActionDialogState extends State<_ActionDialog> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
                   child: field['type'] == 'select'
-                      ? DropdownButtonFormField<dynamic>(
+                      ? AssociationSearchableSelect<dynamic>(
                           key: ValueKey('action-${field['key']}'),
                           initialValue: _values[field['key']],
                           isExpanded: true,

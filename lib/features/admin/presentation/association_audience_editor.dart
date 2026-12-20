@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import '../../association/presentation/association_labels.dart';
 import 'package:flutter/material.dart';
 import '../data/association_repository.dart';
@@ -73,7 +74,7 @@ class AssociationAudienceEditor extends StatelessWidget {
             ? () => _pick(context, 'beneficiary_ids', 'beneficiaries')
             : null,
       ),
-      DropdownButtonFormField<String>(
+      AssociationSearchableSelect<String>(
         initialValue: value['gender'] as String?,
         decoration: const InputDecoration(label: AssociationText("الجنس")),
         items: const [

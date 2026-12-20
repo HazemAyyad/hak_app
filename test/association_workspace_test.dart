@@ -1,3 +1,4 @@
+import 'package:haq_app/features/association/presentation/association_searchable_select.dart';
 import 'package:cryptography/cryptography.dart';
 import 'dart:io';
 import 'dart:typed_data';
@@ -94,6 +95,38 @@ void main() {
     session.dispose();
   });
 
+  testWidgets(
+    'searchable select matches Arabic options and preserves the selected value',
+    (tester) async {
+      String? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AssociationSearchableSelect<String>(
+              items: const [
+                DropdownMenuItem(value: 'cairo', child: Text('القاهرة')),
+                DropdownMenuItem(
+                  value: 'alexandria',
+                  child: Text('الإسكندرية'),
+                ),
+              ],
+              onChanged: (value) => selected = value,
+              decoration: const InputDecoration(labelText: 'المحافظة'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('المحافظة'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'الاسكندر');
+      await tester.pumpAndSettle();
+      expect(find.text('القاهرة'), findsNothing);
+      await tester.tap(find.text('الإسكندرية'));
+      await tester.pumpAndSettle();
+      expect(selected, 'alexandria');
+      expect(find.text('الإسكندرية'), findsOneWidget);
+    },
+  );
   testWidgets(
     'legacy service renders native fields and submits using multipart API with a success alert',
     (tester) async {

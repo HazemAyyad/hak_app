@@ -1,3 +1,4 @@
+import '../../association/presentation/association_searchable_select.dart';
 import '../../association/presentation/association_labels.dart';
 import 'dart:async';
 import 'package:file_selector/file_selector.dart';
@@ -163,7 +164,7 @@ class _AssociationSubmissionPageState extends State<AssociationSubmissionPage> {
             onError: (error) => setState(() => _error = workspaceError(error)),
           ),
           if (review && !_editing) ...[
-            DropdownButtonFormField<String>(
+            AssociationSearchableSelect<String>(
               initialValue: _status,
               decoration: const InputDecoration(
                 label: AssociationText("قرار المراجعة"),

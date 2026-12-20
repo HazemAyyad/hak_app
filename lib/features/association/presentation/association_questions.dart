@@ -1,3 +1,4 @@
+import 'association_searchable_select.dart';
 import 'association_labels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -111,7 +112,7 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
         : null;
     switch (field['type']) {
       case 'select':
-        return DropdownButtonFormField<String>(
+        return AssociationSearchableSelect<String>(
           initialValue: (field['options'] as List).contains(value)
               ? value as String
               : null,
@@ -135,21 +136,16 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label),
-              for (final option in field['options'] as List)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('$option'),
-                  value: selected.contains(option),
-                  onChanged: enabled
-                      ? (checked) {
-                          checked == true
-                              ? selected.add(option)
-                              : selected.remove(option);
-                          widget.onChanged(key, selected);
-                          state.didChange(selected);
-                        }
-                      : null,
-                ),
+              AssociationSearchableChecklist(
+                options: List<dynamic>.from(field['options'] as List),
+                selected: selected,
+                onChanged: enabled
+                    ? (selection) {
+                        widget.onChanged(key, selection);
+                        state.didChange(selection);
+                      }
+                    : null,
+              ),
               if (state.hasError)
                 Text(
                   state.errorText!,
