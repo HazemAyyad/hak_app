@@ -416,6 +416,15 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
   Widget build(BuildContext context) {
     final submission = _data?['submission'] as Map?;
     final correction = submission?['status'] == 'correction_requested';
+    final correctionFields = correction
+        ? (submission?['editable_fields'] as List? ?? [])
+              .map((key) => '$key')
+              .toSet()
+        : <String>{};
+    final fields = [
+      for (final raw in _data?['fields'] as List? ?? [])
+        Map<String, dynamic>.from(raw as Map),
+    ];
     final editable =
         _data != null &&
         _pending == null &&
@@ -450,7 +459,35 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
                       ),
                     ),
                   if (_data != null) ...[
-                    Text('${_data!['description'] ?? ''}'),
+                    if (submission != null)
+                      Card(
+                        child: ListTile(
+                          leading: Icon(
+                            correction
+                                ? Icons.edit_note
+                                : Icons.assignment_outlined,
+                          ),
+                          title: AssociationText(
+                            correction
+                                ? 'يلزم تصحيح بعض الحقول'
+                                : switch (submission['status']) {
+                                    'draft' => 'مسودة',
+                                    'submitted' => 'قيد المراجعة',
+                                    'archived' => 'مؤرشف',
+                                    _ => associationLegacyStatus(
+                                      submission['status'],
+                                    ),
+                                  },
+                          ),
+                          subtitle: correction
+                              ? const AssociationText(
+                                  'عدّل الحقول المحددة ثم أعد إرسال الطلب.',
+                                )
+                              : null,
+                        ),
+                      ),
+                    if ('${_data!['description'] ?? ''}'.trim().isNotEmpty)
+                      Text('${_data!['description']}'),
                     if (_data!['requires_location'] == true ||
                         _data!['requires_location'] == 1)
                       const AssociationText(
@@ -468,17 +505,17 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
                     const SizedBox(height: 20),
                     AssociationQuestions(
                       key: ValueKey('${submission?['_revision']}:$_loading'),
-                      fields: [
-                        for (final raw in _data!['fields'] as List)
-                          Map<String, dynamic>.from(raw as Map),
-                      ],
+                      fields: correction
+                          ? fields
+                                .where(
+                                  (field) =>
+                                      correctionFields.contains(field['key']),
+                                )
+                                .toList()
+                          : fields,
                       answers: _answers,
                       enabled: editable && !_busy,
-                      editable: correction
-                          ? List<String>.from(
-                              submission!['editable_fields'] as List,
-                            ).toSet()
-                          : null,
+                      editable: correction ? correctionFields : null,
                       onChanged: _change,
                       upload: _upload,
                       openAttachment: (value) => openAssociationAttachment(
@@ -503,7 +540,9 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
                         onPressed: _busy || _uploading
                             ? null
                             : () => _submit(true),
-                        child: const AssociationText('إرسال الطلب'),
+                        child: AssociationText(
+                          correction ? 'إعادة إرسال الطلب' : 'إرسال الطلب',
+                        ),
                       ),
                     ],
                     if (_pending != null)

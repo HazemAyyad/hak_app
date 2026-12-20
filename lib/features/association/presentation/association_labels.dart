@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_localization.dart';
 
 const associationEnglish = <String, String>{
+  'عدّل الحقول المحددة ثم أعد إرسال الطلب.':
+      'Edit the requested fields, then resubmit.',
+  'إعادة إرسال الطلب': 'Resubmit request',
+
   'تمت المراجعة': 'Reviewed',
   'البحث المتقدم': 'Advanced search',
   'تعديل فلاتر البحث': 'Edit search filters',

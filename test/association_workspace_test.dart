@@ -1,3 +1,4 @@
+import 'package:haq_app/features/association/presentation/association_portal_page.dart';
 import 'package:haq_app/features/association/presentation/association_searchable_select.dart';
 import 'package:cryptography/cryptography.dart';
 import 'dart:io';
@@ -128,6 +129,43 @@ void main() {
       expect(find.text('الإسكندرية'), findsOneWidget);
     },
   );
+  testWidgets(
+    'correction explains the request and shows only authorized fields',
+    (tester) async {
+      session.respond = (_, __, ___) => {
+        'title': 'طلب مساعدة',
+        'accepting': false,
+        'submission': {
+          'status': 'correction_requested',
+          'reason': 'يرجى تحديث العنوان',
+          'editable_fields': ['address'],
+          'answers': {'address': 'عنوان تجريبي', 'locked': 'اسم تجريبي'},
+        },
+        'fields': [
+          {'key': 'address', 'label': 'العنوان', 'type': 'text'},
+          {'key': 'locked', 'label': 'الاسم الكامل', 'type': 'text'},
+        ],
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AssociationPortalFormPage(
+            repository: AssociationPortalRepository(session, store),
+            formId: 12,
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('يلزم تصحيح بعض الحقول'), findsOneWidget);
+      expect(find.textContaining('يرجى تحديث العنوان'), findsOneWidget);
+      expect(find.byType(TextFormField), findsOneWidget);
+      expect(find.text('اسم تجريبي'), findsNothing);
+      expect(find.text('إعادة إرسال الطلب'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'legacy service renders native fields and submits using multipart API with a success alert',
     (tester) async {
