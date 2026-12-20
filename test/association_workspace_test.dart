@@ -22,6 +22,7 @@ import 'package:haq_app/features/association/presentation/association_family_req
 import 'package:haq_app/features/association/presentation/association_legacy_form_page.dart';
 import 'package:haq_app/app_loading.dart';
 import 'package:haq_app/features/association/data/association_portal_repository.dart';
+import 'package:haq_app/features/association/data/association_conversations_repository.dart';
 import 'package:haq_app/features/quran/data/quran_sync.dart' show operationId;
 import 'package:haq_app/features/association/presentation/association_labels.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
@@ -240,6 +241,43 @@ void main() {
       expect(attempts.map((call) => (call.$3 as Map)['operation_id']).toSet(), {
         result['operation_id'],
       });
+    },
+  );
+
+  test(
+    'beneficiary chat retains one offline message and its operation ID on reconnect',
+    () async {
+      final chat = AssociationConversationsRepository(session, store);
+      const path = 'threads/41/messages';
+      var offline = true;
+      session.respond = (method, requestPath, data) {
+        expect(method, 'POST');
+        expect(requestPath, path);
+        if (offline) {
+          throw DioException(
+            requestOptions: RequestOptions(path: requestPath),
+            type: DioExceptionType.connectionError,
+          );
+        }
+        return {
+          'record': {'id': 85},
+        };
+      };
+      expect((await chat.submit(path, {'body': 'QA message'}))['queued'], true);
+      expect(await chat.pending(41), hasLength(1));
+      expect(await chat.pending(42), isEmpty);
+      final operation = (session.calls.single.$3 as Map)['operation_id'];
+      offline = false;
+      await chat.sync();
+      expect(await chat.pending(41), isEmpty);
+      expect((session.calls.last.$3 as Map)['operation_id'], operation);
+      expect((session.calls.last.$3 as Map)['body'], 'QA message');
+      session.switchAccount();
+      await expectLater(
+        chat.submit(path, {'body': 'Other account'}),
+        throwsStateError,
+      );
+      expect(session.calls, hasLength(2));
     },
   );
 
