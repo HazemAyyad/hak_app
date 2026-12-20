@@ -181,6 +181,31 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
     await _load();
   }
 
+  Future<void> _changeMeatAvailability(bool open) async {
+    if (!await workspaceConfirm(
+      context,
+      'تسجيلات الأضاحي',
+      open ? 'فتح التسجيل للمستفيدين؟' : 'إغلاق التسجيل للمستفيدين؟',
+    ))
+      return;
+    if (!mounted) return;
+    setState(() => _loading = true);
+    try {
+      await widget.repository.session.adminRequest(
+        'PUT',
+        'association/meat/availability',
+        data: {'operation_id': operationId(), 'open': open},
+      );
+      if (mounted) await _load();
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _error = workspaceError(error);
+          _loading = false;
+        });
+    }
+  }
+
   Future<void> _export() async {
     final format = await showDialog<String>(
       context: context,
@@ -313,6 +338,15 @@ class _AssociationRecordsPageState extends State<AssociationRecordsPage> {
             },
           ),
           const SizedBox(height: 12),
+          if (widget.module == 'meat' && _data?['registration_open'] is bool)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const AssociationText('فتح تسجيلات الأضاحي'),
+              value: _data!['registration_open'] as bool,
+              onChanged: _data?['can_edit'] == true && !_loading
+                  ? _changeMeatAvailability
+                  : null,
+            ),
           if (widget.module == 'beneficiaries')
             Align(
               alignment: AlignmentDirectional.centerStart,
