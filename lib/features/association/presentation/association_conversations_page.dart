@@ -1,3 +1,4 @@
+import 'association_voice_call_page.dart';
 import 'association_searchable_select.dart';
 import 'association_labels.dart';
 import 'dart:async';
@@ -576,7 +577,8 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
   bool _busy = false, _loading = true, _polling = false, _more = false;
   Timer? _timer, _draftTimer, _typing;
   StreamSubscription<void>? _live;
-  bool _refreshAfterLoad = false;
+  bool _refreshAfterLoad = false, _voiceOpen = false;
+  String? _presentedVoice;
   Future<void> _drafts = Future.value();
   String? _clientId;
   AssociationConversationsRepository get repo => widget.repository;
@@ -659,6 +661,14 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
         _loading = false;
         _error = null;
       });
+      final voice = _thread?['voice_call'] as Map?;
+      if (voice?['participant_status'] == 'invited' &&
+          _presentedVoice != voice?['id'] &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        _presentedVoice = voice!['id'] as String;
+        unawaited(_voiceCall());
+      }
       if (!older && nearBottom) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _scroll.hasClients) {
@@ -871,6 +881,33 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
         'members': 'أعضاء المجموعة',
       }[action] ??
       action;
+  Future<void> _voiceCall() async {
+    if (_voiceOpen) return;
+    _voiceOpen = true;
+    try {
+      final existing = _thread?['voice_call'] as Map?;
+      final result =
+          existing ??
+          await repo.transient('$path/voice-calls', {
+            'operation_id': operationId(),
+          });
+      if (!mounted || !repo.current) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => AssociationVoiceCallPage(
+            repository: repo,
+            callId: result['id'] as String,
+          ),
+        ),
+      );
+      if (mounted) unawaited(_load(quiet: true));
+    } catch (error) {
+      if (mounted) setState(() => _error = workspaceError(error));
+    } finally {
+      _voiceOpen = false;
+    }
+  }
+
   Widget _receipt(int message) {
     final peers = [
       for (final row in _thread?['members'] as List? ?? [])
@@ -933,6 +970,15 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       appBar: AppBar(
         title: Text('${_thread?['subject'] ?? 'المحادثة'}'),
         actions: [
+          if (_thread?['voice_enabled'] == true ||
+              _thread?['voice_call'] != null)
+            IconButton(
+              tooltip: associationText(context, 'اتصال صوتي'),
+              onPressed: _voiceCall,
+              icon: Icon(
+                _thread?['voice_call'] != null ? Icons.ring_volume : Icons.call,
+              ),
+            ),
           if (repo.admin && actions.isNotEmpty)
             PopupMenuButton<String>(
               onSelected: (action) => _action(action),

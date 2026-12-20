@@ -15,6 +15,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
     this.session,
     this.preferences, {
     required this.onOpen,
+    this.onVoiceCall,
     this.onForeground,
   }) {
     wanted = preferences.getBool('account.push.enabled.v1') ?? true;
@@ -30,6 +31,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
   final SharedPreferences preferences;
   final void Function(int notification, String account) onOpen;
   final void Function(int notification, String account)? onForeground;
+  final void Function(int thread, String call, String account, bool staff)? onVoiceCall;
   late bool wanted;
   bool active = false,
       busy = false,
@@ -175,8 +177,23 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
     return job;
   }
 
+  bool _voice(Map<String, dynamic> data) {
+    if (data['kind'] != 'haq.voice.v1') return false;
+    final owner = '${data['account_id']}';
+    final thread = int.tryParse('${data['thread_id']}');
+    final call = '${data['call_id']}';
+    if (!_disposed && session.verified && owner == '${session.profile?['id']}' &&
+        thread != null && thread > 0 && RegExp(r'^[a-f0-9-]{36}$').hasMatch(call) &&
+        _openedIds.add('voice:$call')) {
+      if (_openedIds.length > 100) _openedIds.remove(_openedIds.first);
+      onVoiceCall?.call(thread, call, owner, data['staff'] == '1');
+    }
+    return true;
+  }
+
   Future<void> _received(RemoteMessage message) async {
     final data = message.data;
+    if (_voice(data)) return;
     if (_disposed ||
         data['kind'] != 'haq.association.v1' ||
         '${data['account_id']}' != '${session.profile?['id']}' ||
@@ -206,6 +223,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> openData(Map<String, dynamic> data) async {
+    if (_voice(data)) return;
     if (_disposed || data['kind'] != 'haq.association.v1') return;
     _pendingOpen = data;
     final account = '${data['account_id']}';

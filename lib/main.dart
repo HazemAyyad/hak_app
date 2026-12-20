@@ -1,3 +1,4 @@
+import 'features/association/presentation/association_conversations_page.dart';
 import 'features/prayer/presentation/home_prayer_icon.dart';
 import 'features/prayer/presentation/home_prayer_compass.dart';
 import 'dart:math' as math;
@@ -529,6 +530,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _appSession,
         _quran.preferences!,
         onOpen: _openAccountNotification,
+        onVoiceCall: (thread, call, owner, staff) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_appSession.verified || '${_appSession.profile?['id']}' != owner) return;
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => AssociationCommunicationPage(
+                session: _appSession, module: 'chat', threadId: thread, staff: staff,
+              ),
+            ));
+          });
+        },
         onForeground: (id, owner) {
           if (mounted && '${_appSession.profile?['id']}' == owner)
             ScaffoldMessenger.of(context).showSnackBar(
