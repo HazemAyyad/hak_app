@@ -666,10 +666,13 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
           }
         });
       }
-      if (data['_cached_at'] == null && _messages.isNotEmpty) {
+      if (data['_cached_at'] == null &&
+          _messages.isNotEmpty &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         final last = _messages.keys.reduce((a, b) => a > b ? a : b);
         await repo.transient('$path/presence', {
-          'read_through': last,
+          if (!older && nearBottom && ModalRoute.of(context)?.isCurrent == true)
+            'read_through': last,
           'delivered_through': last,
           'typing': false,
         });
@@ -868,21 +871,39 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
         'members': 'أعضاء المجموعة',
       }[action] ??
       action;
-  String _receipt(int message) {
+  Widget _receipt(int message) {
     final peers = [
       for (final row in _thread?['members'] as List? ?? [])
         if ('${row['account_id']}' != repo.store.account) row as Map,
     ];
-    if (peers.isEmpty) return 'أُرسلت';
-    final reads = peers
-        .where((row) => (row['read_through'] as num) >= message)
-        .length;
-    if (reads == peers.length) return 'قرأها الجميع';
-    if (reads > 0) return 'قرأها $reads';
-    if (peers.any((row) => (row['delivered_through'] as num) >= message)) {
-      return 'وصلت';
-    }
-    return 'أُرسلت';
+    final read =
+        peers.isNotEmpty &&
+        peers.every((row) => (row['read_through'] as num? ?? 0) >= message);
+    final delivered =
+        peers.isNotEmpty &&
+        peers.every(
+          (row) => (row['delivered_through'] as num? ?? 0) >= message,
+        );
+    final theme = Theme.of(context);
+    return Tooltip(
+      message: associationText(
+        context,
+        read
+            ? 'تمت القراءة'
+            : delivered
+            ? 'تم التسليم'
+            : 'تم الإرسال',
+      ),
+      child: Icon(
+        read || delivered ? Icons.done_all : Icons.done,
+        size: 17,
+        color: read
+            ? (theme.brightness == Brightness.dark
+                  ? Colors.lightBlueAccent
+                  : Colors.blue.shade800)
+            : theme.colorScheme.onPrimaryContainer,
+      ),
+    );
   }
 
   @override
@@ -1038,9 +1059,19 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
                                 icon: const Icon(Icons.attach_file),
                                 label: Text('${file['name']}'),
                               ),
-                            Text(
-                              '${row['created_at']}${'${row['account_id']}' == repo.store.account ? ' · ${_receipt(row['id'] as int)}' : ''}',
-                              style: Theme.of(context).textTheme.labelSmall,
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 6,
+                              children: [
+                                Text(
+                                  '${row['created_at']}',
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
+                                if ('${row['account_id']}' ==
+                                        repo.store.account &&
+                                    row['deleted'] != true)
+                                  _receipt(row['id'] as int),
+                              ],
                             ),
                           ],
                         ),
@@ -1056,7 +1087,14 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
                             ? 'تحتاج مراجعة — الرسالة محفوظة على الجهاز'
                             : 'بانتظار المزامنة',
                       ),
-                      leading: const Icon(Icons.schedule),
+                      leading: Icon(
+                        row['state'] == 'conflict'
+                            ? Icons.error_outline
+                            : Icons.schedule,
+                        color: row['state'] == 'conflict'
+                            ? Theme.of(context).colorScheme.error
+                            : null,
+                      ),
                     ),
                   ),
               ],

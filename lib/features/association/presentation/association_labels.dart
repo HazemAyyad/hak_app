@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_localization.dart';
 
 const associationEnglish = <String, String>{
+  'تم الإرسال': 'Sent',
+  'تم التسليم': 'Delivered',
+  'تمت القراءة': 'Read',
   'طلب تصحيح': 'Request correction',
   'بانتظار تصحيح المستفيد': 'Awaiting beneficiary correction',
   'طلباتي': 'My requests',
