@@ -18,6 +18,8 @@ import 'package:haq_app/features/admin/presentation/admin_quran_reference_page.d
 import 'package:haq_app/features/quran/data/quran_repository.dart';
 import 'package:haq_app/features/association/presentation/association_guard.dart';
 import 'package:haq_app/features/association/presentation/association_family_requests_page.dart';
+import 'package:haq_app/features/association/presentation/association_legacy_form_page.dart';
+import 'package:haq_app/app_loading.dart';
 import 'package:haq_app/features/association/data/association_portal_repository.dart';
 import 'package:haq_app/features/quran/data/quran_sync.dart' show operationId;
 import 'package:haq_app/features/association/presentation/association_labels.dart';
@@ -91,6 +93,54 @@ void main() {
     await store.close();
     session.dispose();
   });
+
+  testWidgets(
+    'legacy service renders native fields and submits using multipart API with a success alert',
+    (tester) async {
+      session.respond = (method, path, data) {
+        if (method == 'GET') {
+          return {
+            'form': {'status': null},
+            'read_only': false,
+            'initial': {},
+            'family': [],
+            'groups': [],
+            'fields': [
+              {
+                'key': 'notes',
+                'type': 'text',
+                'label': 'ملاحظات',
+                'label_en': 'Notes',
+                'required': true,
+              },
+            ],
+          };
+        }
+        expect(path, 'legacy-forms/sacrifice/submit');
+        expect((data as FormData).fields.single.value, 'QA native');
+        return {'submitted': true};
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AssociationLegacyFormPage(
+            repository: AssociationPortalRepository(session, store),
+            form: 'sacrifice',
+            title: 'تسجيل الأضاحي',
+          ),
+        ),
+      );
+      expect(find.byType(AppLoadingSkeleton), findsOneWidget);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(TextFormField), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), 'QA native');
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+      expect(session.calls.last.$1, 'POST');
+    },
+  );
 
   test(
     'offline delivery can use pending attendance for the same invitation',

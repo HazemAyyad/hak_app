@@ -1,15 +1,26 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart';
+import '../../../app_loading.dart';
 import '../../admin/presentation/admin_workspace_page.dart' show workspaceError;
 import '../data/association_portal_repository.dart';
 import 'association_labels.dart';
 import 'association_questions.dart';
+import 'association_sweet_alert.dart';
 
-/// Existing service workflows are rendered inside the authenticated app session,
-/// sharing the original web validation, attachments and review records.
+String associationLegacyStatus(dynamic status) => switch (status?.toString()) {
+  'pending' => 'قيد المراجعة',
+  'approved' ||
+  'accepted' ||
+  'approved_first' ||
+  'approved_second' ||
+  'approved_third' => 'مقبول',
+  'rejected' || 'rejected_previous' || 'rejected_not_eligible' => 'مرفوض',
+  null => 'غير متاح للتقديم الآن',
+  _ => 'تم تقديم الطلب',
+};
+
 class AssociationLegacyFormPage extends StatefulWidget {
   const AssociationLegacyFormPage({
     super.key,
@@ -27,168 +38,528 @@ class AssociationLegacyFormPage extends StatefulWidget {
 }
 
 class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
-  WebViewController? _controller;
+  final _form = GlobalKey<FormState>();
+  final _values = <String, dynamic>{};
+  final _rows = <String, List<Map<String, dynamic>>>{};
+  final _locations = <String, List<Map<String, dynamic>>>{};
+  List<Map<String, dynamic>> _fields = [], _groups = [], _family = [];
+  bool _loading = true, _busy = false, _locating = false, _readOnly = false;
   String? _error;
-  bool _loading = true;
+  String? _status, _reason;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_open());
+    unawaited(_load());
   }
 
-  bool _sameOrigin(Uri first, Uri second) =>
-      first.scheme == second.scheme &&
-      first.host == second.host &&
-      first.port == second.port;
+  List<Map<String, dynamic>> _maps(dynamic value) => [
+    for (final row in value as List? ?? [])
+      Map<String, dynamic>.from(row as Map),
+  ];
 
-  Future<void> _open() async {
+  String _label(Map<String, dynamic> field) =>
+      '${field[associationEnglishSelected(context) ? 'label_en' : 'label']}';
+
+  Future<void> _load() async {
     setState(() {
-      _error = null;
       _loading = true;
+      _error = null;
     });
     try {
-      final access = await widget.repository.session.associationRequest(
-        'POST',
-        'legacy-forms/${widget.form}/open',
+      final data = await widget.repository.session.associationRequest(
+        'GET',
+        'legacy-forms/${widget.form}',
       );
       if (!mounted || !widget.repository.current) return;
-      final url = Uri.parse(access['url'] as String);
-      final api = Uri.parse(widget.repository.session.dio.options.baseUrl);
-      if (url.scheme != 'https' || !_sameOrigin(url, api))
-        throw StateError('Invalid service origin');
-      final entrySuffix = '/association-app/forms/${widget.form}/open';
-      if (!url.path.endsWith(entrySuffix)) {
-        throw StateError('Invalid service entry');
+      final fields = _maps(data['fields']);
+      final groups = _maps(data['groups']);
+      final family = _maps(data['family']);
+      setState(() {
+        _fields = fields;
+        _groups = groups;
+        _family = family;
+        _values
+          ..clear()
+          ..addAll(Map<String, dynamic>.from(data['initial'] as Map? ?? {}));
+        for (final field in fields.where((field) => field['type'] == 'date')) {
+          final key = '${field['key']}';
+          if (_values[key] != null)
+            _values[key] = '${_values[key]}'.split('T').first;
+        }
+        _rows.clear();
+        for (final group in groups) {
+          final key = '${group['key']}';
+          final memberGroup = _maps(
+            group['fields'],
+          ).any((field) => field['key'] == 'family_member_id');
+          _rows[key] = memberGroup
+              ? [
+                  for (final member in family)
+                    {'family_member_id': '${member['id']}'},
+                ]
+              : [if (group['required'] == true) <String, dynamic>{}];
+        }
+        _readOnly = data['read_only'] == true;
+        final form = data['form'] as Map;
+        _status = form['status']?.toString();
+        _reason = form['reason']?.toString();
+        _loading = false;
+      });
+      if (_fields.any((field) => field['key'] == 'governorate_id')) {
+        await _loadLocations('governorate_id', 'governorates');
       }
-      final prefix = url.path.substring(
-        0,
-        url.path.length - entrySuffix.length,
-      );
-      String relativePath(Uri target) {
-        if (prefix.isNotEmpty && !target.path.startsWith('$prefix/')) return '';
-        return target.path
-            .substring(prefix.length)
-            .replaceFirst(RegExp(r'^/(?:ar/|en/)?'), '');
-      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = workspaceError(error);
+      });
+      await _alert(false, _error!);
+    }
+  }
 
-      final paths = (access['paths'] as List).cast<String>().toSet();
-      paths.add(relativePath(url));
-      final controller = WebViewController();
-      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-      await controller.setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (request) {
-            if (!widget.repository.current) return NavigationDecision.prevent;
-            final target = Uri.tryParse(request.url);
-            if (target == null || !_sameOrigin(url, target))
-              return NavigationDecision.prevent;
-            final path = relativePath(target);
-            return paths.contains(path)
-                ? NavigationDecision.navigate
-                : NavigationDecision.prevent;
-          },
-          onPageStarted: (_) {
-            if (mounted) setState(() => _loading = true);
-          },
-          onPageFinished: (_) {
-            if (mounted) setState(() => _loading = false);
-          },
-          onWebResourceError: (error) {
-            if (mounted && error.isForMainFrame == true)
-              setState(() {
-                _loading = false;
-                _error = error.description;
-              });
-          },
+  Future<void> _loadLocations(
+    String field,
+    String level, [
+    String? parent,
+  ]) async {
+    try {
+      final query = Uri(
+        queryParameters: {'level': level, if (parent != null) 'parent': parent},
+      ).query;
+      final data = await widget.repository.read(
+        'legacy-forms/locations?$query',
+      );
+      if (!mounted) return;
+      if (field == 'city_id' && '${_values['governorate_id']}' != parent ||
+          field == 'area_id' && '${_values['city_id']}' != parent)
+        return;
+      setState(() => _locations[field] = _maps(data['items']));
+    } catch (error) {
+      if (mounted) await _alert(false, workspaceError(error));
+    }
+  }
+
+  bool _required(Map<String, dynamic> field, Map<String, dynamic> values) {
+    if (field['required'] == true) return true;
+    final condition = field['condition'] as Map?;
+    if (condition == null) return false;
+    final key = '${condition['key']}';
+    final actual = key.contains('.*.')
+        ? values[key.split('.*.').last]
+        : _values[key];
+    final canonical = actual == '1'
+        ? ['1', 'true']
+        : actual == '0'
+        ? ['0', 'false']
+        : ['$actual'];
+    return (condition['values'] as List? ?? []).any(
+      (value) => canonical.contains('$value'),
+    );
+  }
+
+  Future<void> _alert(bool success, String message) =>
+      showAssociationSweetAlert(context, success, message);
+
+  String? _validateRequired(bool required, dynamic value) =>
+      required && (value == null || '$value'.trim().isEmpty)
+      ? (associationEnglishSelected(context) ? 'Required' : 'هذا الحقل مطلوب')
+      : null;
+
+  Widget _field(Map<String, dynamic> field, Map<String, dynamic> values) {
+    final key = '${field['key']}', type = '${field['type']}';
+    final required = _required(field, values);
+    final label = '${_label(field)}${required ? ' *' : ''}';
+    final decoration = InputDecoration(
+      labelText: label,
+      border: const OutlineInputBorder(),
+    );
+    final value = values[key];
+    if (type == 'file') {
+      return FormField<XFile>(
+        initialValue: value is XFile ? value : null,
+        validator: (file) => _validateRequired(required, file),
+        builder: (state) => InputDecorator(
+          decoration: decoration.copyWith(errorText: state.errorText),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  state.value?.name ??
+                      (associationEnglishSelected(context)
+                          ? 'Choose a file'
+                          : 'اختر ملفًا'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                tooltip: 'اختيار ملف',
+                icon: const Icon(Icons.attach_file),
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        try {
+                          final file = await openFile(
+                            acceptedTypeGroups: const [
+                              XTypeGroup(
+                                label: 'Images / PDF',
+                                extensions: ['jpg', 'jpeg', 'png', 'pdf'],
+                              ),
+                            ],
+                          );
+                          if (!mounted || file == null) return;
+                          values[key] = file;
+                          state.didChange(file);
+                        } catch (error) {
+                          if (mounted)
+                            await _alert(false, workspaceError(error));
+                        }
+                      },
+              ),
+              if (state.value != null)
+                IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          values.remove(key);
+                          state.didChange(null);
+                        },
+                ),
+            ],
+          ),
         ),
       );
-      if (controller.platform is AndroidWebViewController) {
-        final android = controller.platform as AndroidWebViewController;
-        await android.setOnShowFileSelector((params) async {
-          if (!mounted || !widget.repository.current) return [];
-          final types = params.acceptTypes
-              .where((type) => type.contains('/') && type != '*/*')
-              .toList();
-          final groups = types.isEmpty
-              ? <XTypeGroup>[]
-              : [XTypeGroup(label: 'Files', mimeTypes: types)];
-          final files = params.mode == FileSelectorMode.openMultiple
-              ? await openFiles(acceptedTypeGroups: groups)
-              : [
-                  if (await openFile(acceptedTypeGroups: groups)
-                      case final XFile file)
-                    file,
-                ];
-          return [
-            for (final file in files)
-              file.path.startsWith('content:')
-                  ? file.path
-                  : Uri.file(file.path).toString(),
-          ];
-        });
-        await android.setGeolocationPermissionsPromptCallbacks(
-          onShowPrompt: (params) async {
-            final origin = Uri.tryParse(params.origin);
-            if (origin == null ||
-                !_sameOrigin(url, origin) ||
-                !widget.repository.current)
-              return const GeolocationPermissionsResponse(
-                allow: false,
-                retain: false,
-              );
-            try {
-              await associationDeviceLocation();
-              return GeolocationPermissionsResponse(
-                allow: mounted && widget.repository.current,
-                retain: false,
-              );
-            } catch (_) {
-              return const GeolocationPermissionsResponse(
-                allow: false,
-                retain: false,
-              );
-            }
-          },
-        );
-      }
-      if (!mounted || !widget.repository.current) return;
-      setState(() => _controller = controller);
-      await controller.loadRequest(
-        url,
-        headers: {'X-Haq-Form-Ticket': access['ticket'] as String},
+    }
+    if (type == 'location') {
+      return FormField<bool>(
+        initialValue: _values['latitude'] != null,
+        validator: (selected) =>
+            required && selected != true ? 'حدد موقعك' : null,
+        builder: (state) => InputDecorator(
+          decoration: decoration.copyWith(errorText: state.errorText),
+          child: Row(
+            children: [
+              Expanded(
+                child: AssociationText(
+                  _values['latitude'] == null
+                      ? 'تحديد الموقع'
+                      : 'تم تحديد الموقع',
+                ),
+              ),
+              if (_locating)
+                const SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                IconButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          setState(() => _locating = true);
+                          try {
+                            final location = await associationDeviceLocation();
+                            if (mounted) {
+                              setState(() {
+                                _values['latitude'] = location['latitude'];
+                                _values['longitude'] = location['longitude'];
+                              });
+                              state.didChange(true);
+                            }
+                          } catch (error) {
+                            if (mounted)
+                              await _alert(false, workspaceError(error));
+                          } finally {
+                            if (mounted) setState(() => _locating = false);
+                          }
+                        },
+                  icon: const Icon(Icons.my_location),
+                ),
+            ],
+          ),
+        ),
       );
+    }
+    if (type == 'lookup' || type == 'select' || type == 'bool') {
+      final options = type == 'lookup'
+          ? (key == 'family_member_id' ? _family : _locations[key] ?? [])
+          : _maps(field['options']);
+      final entries = [
+        for (final option in options)
+          DropdownMenuItem<String>(
+            value: '${type == 'lookup' ? option['id'] : option['value']}',
+            child: Text(
+              '${type == 'lookup' ? option['label'] : option[associationEnglishSelected(context) ? 'label_en' : 'label']}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ];
+      final selected = entries.any((entry) => entry.value == '$value')
+          ? '$value'
+          : null;
+      return DropdownButtonFormField<String>(
+        key: ValueKey(
+          '${identityHashCode(values)}:$key:${entries.length}:$selected',
+        ),
+        initialValue: selected,
+        isExpanded: true,
+        decoration: decoration,
+        items: entries,
+        validator: (value) => _validateRequired(required, value),
+        onChanged: _busy || entries.isEmpty
+            ? null
+            : (value) {
+                setState(() {
+                  values[key] = value;
+                  if (key == 'governorate_id') {
+                    _values.remove('city_id');
+                    _values.remove('area_id');
+                    _locations.remove('city_id');
+                    _locations.remove('area_id');
+                  } else if (key == 'city_id') {
+                    _values.remove('area_id');
+                    _locations.remove('area_id');
+                  }
+                });
+                if (value != null && key == 'governorate_id')
+                  unawaited(_loadLocations('city_id', 'cities', value));
+                if (value != null && key == 'city_id')
+                  unawaited(_loadLocations('area_id', 'areas', value));
+              },
+      );
+    }
+    if (type == 'date') {
+      return FormField<String>(
+        initialValue: value == null ? null : '$value'.split('T').first,
+        validator: (value) => _validateRequired(required, value),
+        builder: (state) => InkWell(
+          onTap: _busy
+              ? null
+              : () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate:
+                        DateTime.tryParse(state.value ?? '') ?? DateTime.now(),
+                    firstDate: DateTime(1900),
+                    lastDate: DateTime.now().add(const Duration(days: 365)),
+                  );
+                  if (picked == null || !mounted) return;
+                  final date = picked.toIso8601String().split('T').first;
+                  values[key] = date;
+                  state.didChange(date);
+                },
+          child: InputDecorator(
+            decoration: decoration.copyWith(
+              errorText: state.errorText,
+              suffixIcon: const Icon(Icons.calendar_today_outlined),
+            ),
+            child: Text(state.value ?? '—'),
+          ),
+        ),
+      );
+    }
+    return TextFormField(
+      key: ValueKey('${identityHashCode(values)}:$key'),
+      initialValue: value == null ? '' : '$value',
+      decoration: decoration,
+      readOnly:
+          key == 'national_id' &&
+          ['wheelchair', 'photographer'].contains(widget.form),
+      enabled: !_busy,
+      keyboardType: type == 'number'
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : type == 'textarea'
+          ? TextInputType.multiline
+          : TextInputType.text,
+      maxLines: type == 'textarea' ? 3 : 1,
+      validator: (value) => _validateRequired(required, value),
+      onChanged: (value) => values[key] = value,
+    );
+  }
+
+  String _multipartKey(String key) {
+    final parts = key.split('.');
+    return parts.first + parts.skip(1).map((value) => '[$value]').join();
+  }
+
+  Future<void> _submit() async {
+    if (_groups.any(
+      (group) =>
+          group['required'] == true && (_rows['${group['key']}'] ?? []).isEmpty,
+    )) {
+      await _alert(
+        false,
+        associationEnglishSelected(context)
+            ? 'Add the required family details.'
+            : 'أضف بيانات أفراد الأسرة المطلوبة.',
+      );
+      return;
+    }
+    if (!_form.currentState!.validate()) {
+      await _alert(
+        false,
+        associationEnglishSelected(context)
+            ? 'Complete the required fields.'
+            : 'يرجى استكمال الحقول المطلوبة.',
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final data = <String, dynamic>{};
+      Future<void> append(String key, dynamic value) async {
+        if (value == null || value == '') return;
+        data[_multipartKey(key)] = value is XFile
+            ? await MultipartFile.fromFile(value.path, filename: value.name)
+            : '$value';
+      }
+
+      for (final entry in _values.entries) {
+        await append(entry.key, entry.value);
+      }
+      for (final group in _rows.entries) {
+        for (var i = 0; i < group.value.length; i++) {
+          for (final entry in group.value[i].entries) {
+            await append('${group.key}.$i.${entry.key}', entry.value);
+          }
+        }
+      }
+      await widget.repository.session.associationRequest(
+        'POST',
+        'legacy-forms/${widget.form}/submit',
+        data: FormData.fromMap(data),
+        timeout: const Duration(minutes: 3),
+      );
+      if (!mounted || !widget.repository.current) return;
+      await _alert(
+        true,
+        associationEnglishSelected(context)
+            ? 'Your request was submitted for review.'
+            : 'تم إرسال طلبك للمراجعة.',
+      );
+      if (mounted) Navigator.pop(context);
     } catch (error) {
-      if (mounted)
-        setState(() {
-          _loading = false;
-          _error = workspaceError(error);
-        });
+      if (!mounted) return;
+      final response = error is DioException ? error.response?.data : null;
+      final messages = response is Map && response['errors'] is Map
+          ? (response['errors'] as Map).values
+                .expand((value) => value is List ? value : [value])
+                .join('\n')
+          : workspaceError(error);
+      await _alert(false, messages);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.title)),
-    body: Column(
-      children: [
-        if (_loading) const LinearProgressIndicator(),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.all(16),
+    body: _loading
+        ? const AppLoadingSkeleton(lines: 8)
+        : _error != null
+        ? Center(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(_error!),
                 TextButton(
-                  onPressed: _open,
+                  onPressed: _load,
                   child: const AssociationText('إعادة المحاولة'),
                 ),
               ],
             ),
+          )
+        : _readOnly
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.fact_check_outlined, size: 56),
+                  const SizedBox(height: 12),
+                  AssociationText(associationLegacyStatus(_status)),
+                  if (_reason != null && _reason!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(_reason!, textAlign: TextAlign.center),
+                    ),
+                ],
+              ),
+            ),
+          )
+        : AbsorbPointer(
+            absorbing: _busy,
+            child: Form(
+              key: _form,
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  for (final field in _fields)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: _field(field, _values),
+                    ),
+                  for (final group in _groups) ...[
+                    Text(
+                      '${group['key'] == 'orphans' ? (associationEnglishSelected(context) ? 'Orphans' : 'الأيتام') : (associationEnglishSelected(context) ? 'Family members' : 'أفراد الأسرة')}',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    for (final row
+                        in _rows['${group['key']}'] ?? <Map<String, dynamic>>[])
+                      Card(
+                        key: ObjectKey(row),
+                        margin: const EdgeInsets.symmetric(vertical: 8),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            children: [
+                              for (final field in _maps(group['fields']))
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: _field(field, row),
+                                ),
+                              if (!_maps(group['fields']).any(
+                                (field) => field['key'] == 'family_member_id',
+                              ))
+                                TextButton.icon(
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                  label: const AssociationText('حذف'),
+                                  onPressed: () => setState(
+                                    () => _rows['${group['key']}']!.remove(row),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (!_maps(
+                      group['fields'],
+                    ).any((field) => field['key'] == 'family_member_id'))
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            setState(() => _rows['${group['key']}']!.add({})),
+                        icon: const Icon(Icons.add),
+                        label: const AssociationText('إضافة فرد'),
+                      ),
+                    const SizedBox(height: 16),
+                  ],
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _submit,
+                    icon: _busy
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send),
+                    label: const AssociationText('إرسال الطلب'),
+                  ),
+                ],
+              ),
+            ),
           ),
-        if (_controller != null)
-          Expanded(child: WebViewWidget(controller: _controller!)),
-      ],
-    ),
   );
 }

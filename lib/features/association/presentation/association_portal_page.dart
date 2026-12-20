@@ -12,6 +12,8 @@ import 'association_questions.dart';
 import 'association_guard.dart';
 import 'association_attachment_page.dart';
 import 'association_legacy_form_page.dart';
+import 'association_sweet_alert.dart';
+import '../../../app_loading.dart';
 
 class AssociationPortalPage extends StatefulWidget {
   const AssociationPortalPage({super.key, required this.session});
@@ -118,16 +120,7 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (_loading)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(8),
-                      child: SizedBox.square(
-                        dimension: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  ),
+                if (_loading) const AppLoadingSkeleton(page: false, lines: 8),
                 if (_error != null) Text(_error!),
                 if (_data?['_cached_at'] != null)
                   const AssociationText(
@@ -203,13 +196,7 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                                 ? (form['accepting'] == true
                                       ? 'متاح للتقديم'
                                       : 'غير متاح للتقديم الآن')
-                                : const {
-                                        'submitted': 'تم تقديم الطلب',
-                                        'pending': 'قيد المراجعة',
-                                        'approved': 'مقبول',
-                                        'rejected': 'مرفوض',
-                                      }[status] ??
-                                      'تم تقديم الطلب',
+                                : associationLegacyStatus(status),
                           ),
                           trailing: form['can_open'] == true
                               ? const Icon(Icons.chevron_left)
@@ -400,11 +387,14 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
       await widget.repository.send(widget.formId, input);
       if (!mounted) return;
       _draftTimer?.cancel();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(finalSubmission ? 'تم إرسال الطلب.' : 'حُفظت المسودة.'),
-        ),
+      await showAssociationSweetAlert(
+        context,
+        true,
+        associationEnglishSelected(context)
+            ? (finalSubmission ? 'Your request was submitted.' : 'Draft saved.')
+            : (finalSubmission ? 'تم إرسال الطلب.' : 'حُفظت المسودة.'),
       );
+      if (!mounted) return;
       await _load();
     } catch (error) {
       final pending = await widget.repository.store.cached(
@@ -415,6 +405,7 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
           _error = workspaceError(error);
           _pending = pending;
         });
+        await showAssociationSweetAlert(context, false, _error!);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -433,7 +424,7 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
     return Scaffold(
       appBar: AppBar(title: Text('${_data?['title'] ?? 'نموذج خدمة'}')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const AppLoadingSkeleton(lines: 8)
           : Form(
               key: _form,
               child: ListView(
