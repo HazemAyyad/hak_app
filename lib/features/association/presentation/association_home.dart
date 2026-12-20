@@ -181,7 +181,8 @@ class _HomeState extends State<AssociationHome> {
       ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
     ),
   );
-  void requests() => open(AssociationPortalPage(session: session));
+  void requests() =>
+      open(AssociationPortalPage(session: session, showRequests: true));
   void details() => open(AssociationProfilePage(session: session));
   void inbox() => open(AssociationInboxPage(session: session));
   void invite([int? id]) =>
@@ -381,7 +382,7 @@ class _HomeState extends State<AssociationHome> {
                             } else if (due != null) {
                               invite(due['id'] as int);
                             } else {
-                              requests();
+                              open(AssociationPortalPage(session: session));
                             }
                           },
                           child: Text(action),

@@ -2,6 +2,13 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_localization.dart';
 
 const associationEnglish = <String, String>{
+  'طلباتي': 'My requests',
+  'خدمات الجمعية': 'Association services',
+  'يلزم تصحيح بعض الحقول': 'Correction requested',
+  'لا توجد طلبات سابقة حاليًا.': 'You have no previous requests.',
+  'لا توجد خدمات متاحة حاليًا.': 'No services are currently available.',
+  'قيد المراجعة': 'Under review',
+
   'عدّل الحقول المحددة ثم أعد إرسال الطلب.':
       'Edit the requested fields, then resubmit.',
   'إعادة إرسال الطلب': 'Resubmit request',

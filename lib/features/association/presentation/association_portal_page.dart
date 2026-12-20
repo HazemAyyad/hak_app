@@ -16,8 +16,13 @@ import 'association_sweet_alert.dart';
 import '../../../app_loading.dart';
 
 class AssociationPortalPage extends StatefulWidget {
-  const AssociationPortalPage({super.key, required this.session});
+  const AssociationPortalPage({
+    super.key,
+    required this.session,
+    this.showRequests = false,
+  });
   final AppSession session;
+  final bool showRequests;
   @override
   State<AssociationPortalPage> createState() => _AssociationPortalPageState();
 }
@@ -28,6 +33,7 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
   List<dynamic> _legacyForms = [];
   String? _error;
   bool _loading = true;
+  late bool _showRequests = widget.showRequests;
   @override
   void initState() {
     super.initState();
@@ -92,7 +98,7 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
     listenable: Listenable.merge([widget.session, widget.session.religious]),
     builder: (context, _) => Scaffold(
       appBar: AppBar(
-        title: const AssociationText('خدمات الجمعية وطلباتي'),
+        title: AssociationText(_showRequests ? 'طلباتي' : 'خدمات الجمعية'),
         actions: [
           IconButton(
             tooltip: 'تحديث',
@@ -120,6 +126,22 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(
+                      value: true,
+                      label: AssociationText('طلباتي'),
+                    ),
+                    ButtonSegment(
+                      value: false,
+                      label: AssociationText('خدمات الجمعية'),
+                    ),
+                  ],
+                  selected: {_showRequests},
+                  onSelectionChanged: (value) =>
+                      setState(() => _showRequests = value.single),
+                ),
+                const SizedBox(height: 12),
                 if (_loading) const AppLoadingSkeleton(page: false, lines: 8),
                 if (_error != null) Text(_error!),
                 if (_data?['_cached_at'] != null)
@@ -127,15 +149,23 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                     'آخر بيانات محفوظة — يمكنك إكمال المسودة محليًا، ويحتاج الإرسال النهائي اتصالًا.',
                   ),
                 if (!_loading &&
-                    (_data?['items'] as List? ?? []).isEmpty &&
-                    _legacyForms.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
+                    !(_data?['items'] as List? ?? []).any(
+                      (form) => (form['submission'] != null) == _showRequests,
+                    ) &&
+                    !_legacyForms.any(
+                      (form) => (form['status'] != null) == _showRequests,
+                    ))
+                  Padding(
+                    padding: const EdgeInsets.all(24),
                     child: AssociationText(
-                      'لا توجد خدمات متاحة أو طلبات سابقة حاليًا.',
+                      _showRequests
+                          ? 'لا توجد طلبات سابقة حاليًا.'
+                          : 'لا توجد خدمات متاحة حاليًا.',
                     ),
                   ),
-                for (final raw in _data?['items'] as List? ?? [])
+                for (final raw in (_data?['items'] as List? ?? []).where(
+                  (form) => (form['submission'] != null) == _showRequests,
+                ))
                   Builder(
                     builder: (context) {
                       final form = Map<String, dynamic>.from(raw as Map);
@@ -180,7 +210,9 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                       );
                     },
                   ),
-                for (final raw in _legacyForms)
+                for (final raw in _legacyForms.where(
+                  (form) => (form['status'] != null) == _showRequests,
+                ))
                   Builder(
                     builder: (context) {
                       final form = Map<String, dynamic>.from(raw as Map);
