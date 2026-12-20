@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../data/association_repository.dart';
 import 'admin_workspace_page.dart' show workspaceError;
+import 'association_records_page.dart' show AssociationLookupSheet;
 
 class AssociationReportPage extends StatefulWidget {
   const AssociationReportPage({
@@ -25,20 +26,67 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
   String? _error;
   String _query = '', _status = '';
   DateTimeRange? _dates;
+  DateTime? _distributionDate;
+  Map<String, dynamic>? _event;
+  String _eventStatus = '', _attendance = '', _distributionStatus = '';
   bool _loading = true, _exporting = false, _hasStatus = false;
   int _generation = 0;
   Timer? _debounce;
+  bool get _ramadan => [
+    'ramadan-beneficiaries',
+    'ramadan-distributions',
+  ].contains(widget.module);
   Map<String, String> get _filter => {
     if (_query.trim().isNotEmpty) 'q': _query.trim(),
     if (_status.trim().isNotEmpty) 'status': _status.trim(),
     if (_dates != null)
       'from': _dates!.start.toIso8601String().split('T').first,
     if (_dates != null) 'to': _dates!.end.toIso8601String().split('T').first,
+    if (_event != null) 'event_id': '${_event!['id']}',
+    if (_eventStatus.isNotEmpty) 'event_status': _eventStatus,
+    if (_attendance.isNotEmpty) 'attended': _attendance,
+    if (_distributionDate != null)
+      'distribution_date': _distributionDate!
+          .toIso8601String()
+          .split('T')
+          .first,
+    if (_distributionStatus.isNotEmpty)
+      'distribution_status': _distributionStatus,
   };
   @override
   void initState() {
     super.initState();
+    if (_ramadan) _distributionDate = DateTime.now();
     unawaited(_load());
+  }
+
+  Future<void> _pickEvent() async {
+    final rows = await showModalBottomSheet<List<Map<String, dynamic>>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => AssociationLookupSheet(
+        repository: widget.repository,
+        module: 'events',
+        forModule: 'message-log',
+        multiple: false,
+        selected: _event == null ? [] : [_event!['id'] as int],
+      ),
+    );
+    if (!mounted || rows == null || rows.isEmpty) return;
+    setState(() => _event = rows.first);
+    await _load();
+  }
+
+  Future<void> _pickDistributionDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _distributionDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (!mounted || date == null) return;
+    setState(() => _distributionDate = date);
+    await _load();
   }
 
   @override
@@ -151,6 +199,108 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
       padding: const EdgeInsets.all(20),
       children: [
         if (widget.module != 'usage') ...[
+          if (widget.module == 'message-log') ...[
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const AssociationText('اختيار الفعالية'),
+              subtitle: Text('${_event?['label'] ?? 'جميع الفعاليات'}'),
+              onTap: _exporting ? null : _pickEvent,
+              trailing: _event == null
+                  ? const Icon(Icons.chevron_right)
+                  : IconButton(
+                      onPressed: _exporting
+                          ? null
+                          : () {
+                              setState(() => _event = null);
+                              unawaited(_load());
+                            },
+                      icon: const Icon(Icons.clear),
+                    ),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: _eventStatus,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                label: AssociationText('حالة الفعالية'),
+              ),
+              items: [
+                for (final entry in const {
+                  '': 'الكل',
+                  'invitation': 'تمت دعوتهم',
+                  'received': 'استلموا الاستفادة',
+                  'attended': 'حضروا',
+                  'excused': 'اعتذروا',
+                  'not_attended': 'لم يحضروا',
+                  'not_received': 'لم يستلموا',
+                }.entries)
+                  DropdownMenuItem(
+                    value: entry.key,
+                    child: AssociationText(entry.value),
+                  ),
+              ],
+              onChanged: _exporting
+                  ? null
+                  : (value) {
+                      setState(() => _eventStatus = value!);
+                      unawaited(_load());
+                    },
+            ),
+          ],
+          if (widget.module == 'embassy')
+            DropdownButtonFormField<String>(
+              initialValue: _attendance,
+              decoration: const InputDecoration(
+                label: AssociationText('حالة الحضور'),
+              ),
+              items: const [
+                DropdownMenuItem(value: '', child: AssociationText('الكل')),
+                DropdownMenuItem(
+                  value: '1',
+                  child: AssociationText('الحاضرون'),
+                ),
+                DropdownMenuItem(
+                  value: '0',
+                  child: AssociationText('الغائبون'),
+                ),
+              ],
+              onChanged: _exporting
+                  ? null
+                  : (value) {
+                      setState(() => _attendance = value!);
+                      unawaited(_load());
+                    },
+            ),
+          if (_ramadan) ...[
+            OutlinedButton.icon(
+              onPressed: _exporting ? null : _pickDistributionDate,
+              icon: const Icon(Icons.calendar_today),
+              label: Text('تاريخ التوزيع: ${_filter['distribution_date']}'),
+            ),
+            if (widget.module == 'ramadan-beneficiaries')
+              DropdownButtonFormField<String>(
+                initialValue: _distributionStatus,
+                decoration: const InputDecoration(
+                  label: AssociationText('حالة الاستفادة'),
+                ),
+                items: const [
+                  DropdownMenuItem(value: '', child: AssociationText('الكل')),
+                  DropdownMenuItem(
+                    value: 'received',
+                    child: AssociationText('استلموا الاستفادة'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'not_received',
+                    child: AssociationText('لم يستلموا'),
+                  ),
+                ],
+                onChanged: _exporting
+                    ? null
+                    : (value) {
+                        setState(() => _distributionStatus = value!);
+                        unawaited(_load());
+                      },
+              ),
+          ],
           TextField(
             enabled: !_exporting,
             maxLength: 120,
@@ -215,6 +365,12 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
             'عدد النتائج: ${_data!['rows']}',
             style: Theme.of(context).textTheme.titleLarge,
           ),
+          for (final raw in _data!['summary'] as List? ?? [])
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: AssociationText('${(raw as Map)['label']}'),
+              trailing: Text('${raw['value']}'),
+            ),
           const AssociationText(
             'المعاينة تعرض أول 20 سجلًا. التصدير يشمل كل النتائج المطابقة ضمن صلاحياتك، وقد يتغير الكشف إذا عُدّلت البيانات.',
           ),
