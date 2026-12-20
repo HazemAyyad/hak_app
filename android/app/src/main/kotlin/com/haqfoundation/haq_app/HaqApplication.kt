@@ -11,14 +11,16 @@ import com.hiennv.flutter_callkit_incoming.CallkitIncomingActivity
 import com.hiennv.flutter_callkit_incoming.R as CallkitResources
 
 class HaqApplication : Application(), Application.ActivityLifecycleCallbacks {
+    private val configuredCalls = java.util.WeakHashMap<Activity, Boolean>()
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(this)
     }
 
-    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-        if (activity !is CallkitIncomingActivity) return
-        val logo = activity.findViewById<ImageView>(CallkitResources.id.ivLogo)
+    override fun onActivityResumed(activity: Activity) {
+        if (activity !is CallkitIncomingActivity || configuredCalls.containsKey(activity)) return
+        val logo = activity.findViewById<ImageView>(CallkitResources.id.ivLogo) ?: return
+        configuredCalls[activity] = true
         logo.layoutParams = logo.layoutParams.apply { height = activity.dp(112) }
         logo.setImageResource(R.mipmap.ic_launcher)
         logo.visibility = View.VISIBLE
@@ -73,7 +75,7 @@ class HaqApplication : Application(), Application.ActivityLifecycleCallbacks {
     private fun Activity.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onActivityStarted(activity: Activity) {}
-    override fun onActivityResumed(activity: Activity) {}
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
     override fun onActivityPaused(activity: Activity) {}
     override fun onActivityStopped(activity: Activity) {}
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}

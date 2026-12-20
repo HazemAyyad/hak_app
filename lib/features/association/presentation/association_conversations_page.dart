@@ -983,7 +983,7 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
     );
   }
 
-  Widget _callTile(BuildContext context, Map call) {
+  Widget _callTile(BuildContext context, Map call, {bool compact = false}) {
     final outgoing = '${call['caller_id']}' == repo.store.account;
     final missed =
         call['status'] == 'missed' ||
@@ -996,6 +996,10 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
     final date = DateTime.tryParse('${call['ringing_at']}')?.toLocal();
     final time = date == null
         ? ''
+        : compact
+        ? MaterialLocalizations.of(
+            context,
+          ).formatTimeOfDay(TimeOfDay.fromDateTime(date))
         : '${date.day}/${date.month}/${date.year} · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
     final duration =
         '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
@@ -1010,7 +1014,13 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
         : 'انتهت';
     final colors = Theme.of(context).colorScheme;
     return ListTile(
+      dense: compact,
+      contentPadding: compact
+          ? const EdgeInsets.symmetric(horizontal: 10)
+          : null,
+      horizontalTitleGap: compact ? 8 : null,
       leading: CircleAvatar(
+        radius: compact ? 16 : 20,
         backgroundColor: missed ? colors.errorContainer : colors.surface,
         child: Icon(
           missed
@@ -1023,11 +1033,13 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       ),
       title: AssociationText(outgoing ? 'مكالمة صادرة' : 'مكالمة واردة'),
       subtitle: Text('$status · $time'),
-      trailing: IconButton(
-        icon: const Icon(Icons.call_outlined),
-        tooltip: 'اتصال صوتي',
-        onPressed: _thread?['voice_enabled'] == true ? _voiceCall : null,
-      ),
+      trailing: compact
+          ? null
+          : IconButton(
+              icon: const Icon(Icons.call_outlined),
+              tooltip: 'اتصال صوتي',
+              onPressed: _thread?['voice_enabled'] == true ? _voiceCall : null,
+            ),
     );
   }
 
@@ -1244,8 +1256,8 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
                                     constraints: BoxConstraints(
                                       maxWidth:
                                           (MediaQuery.sizeOf(context).width *
-                                                  .78)
-                                              .clamp(0.0, 370.0)
+                                                  .66)
+                                              .clamp(0.0, 276.0)
                                               .toDouble(),
                                     ),
                                     child: Card(
@@ -1281,7 +1293,11 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
                                               ),
                                             ),
                                       ),
-                                      child: _callTile(context, row),
+                                      child: _callTile(
+                                        context,
+                                        row,
+                                        compact: true,
+                                      ),
                                     ),
                                   ),
                                 )
