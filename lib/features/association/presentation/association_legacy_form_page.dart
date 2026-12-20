@@ -57,8 +57,23 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
       final api = Uri.parse(widget.repository.session.dio.options.baseUrl);
       if (url.scheme != 'https' || !_sameOrigin(url, api))
         throw StateError('Invalid service origin');
+      final entrySuffix = '/association-app/forms/${widget.form}/open';
+      if (!url.path.endsWith(entrySuffix)) {
+        throw StateError('Invalid service entry');
+      }
+      final prefix = url.path.substring(
+        0,
+        url.path.length - entrySuffix.length,
+      );
+      String relativePath(Uri target) {
+        if (prefix.isNotEmpty && !target.path.startsWith('$prefix/')) return '';
+        return target.path
+            .substring(prefix.length)
+            .replaceFirst(RegExp(r'^/(?:ar/|en/)?'), '');
+      }
+
       final paths = (access['paths'] as List).cast<String>().toSet();
-      paths.add(url.path.replaceFirst(RegExp('^/'), ''));
+      paths.add(relativePath(url));
       final controller = WebViewController();
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       await controller.setNavigationDelegate(
@@ -68,10 +83,7 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
             final target = Uri.tryParse(request.url);
             if (target == null || !_sameOrigin(url, target))
               return NavigationDecision.prevent;
-            final path = target.path.replaceFirst(
-              RegExp(r'^/(?:ar/|en/)?'),
-              '',
-            );
+            final path = relativePath(target);
             return paths.contains(path)
                 ? NavigationDecision.navigate
                 : NavigationDecision.prevent;
