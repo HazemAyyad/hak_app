@@ -78,7 +78,7 @@ class MainActivity : AudioServiceActivity() {
             player.start()
             incomingRingtone = player
             ringingCallId = callId
-            ringHandler.postDelayed(stopRingTimeout, 45000L)
+            ringHandler.postDelayed(stopRingTimeout, 60000L)
         } catch (_: Exception) {
             player.release()
         }

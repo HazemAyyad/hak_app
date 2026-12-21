@@ -54,9 +54,10 @@ Future<void> nativeVoiceFirebaseBackground(RemoteMessage message) async {
   if ('${data['account_id']}' != preferences.getString(nativeVoiceAccount))
     return;
   final expiration = int.tryParse('${data['expires_at']}');
-  if (expiration != null &&
-      expiration * 1000 <= DateTime.now().millisecondsSinceEpoch)
-    return;
+  final remaining = expiration == null
+      ? 60000
+      : expiration * 1000 - DateTime.now().millisecondsSinceEpoch;
+  if (remaining <= 0) return;
   await FlutterCallkitIncoming.showCallkitIncoming(
     CallKitParams(
       id: '${data['call_id']}',
@@ -64,7 +65,7 @@ Future<void> nativeVoiceFirebaseBackground(RemoteMessage message) async {
       appName: 'حق',
       handle: '↙ اتصال صوتي وارد',
       type: 0,
-      duration: 45000,
+      duration: remaining.clamp(1, 60000).toInt(),
       extra: data,
       missedCallNotification: const NotificationParams(
         showNotification: true,
