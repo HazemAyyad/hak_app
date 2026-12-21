@@ -403,6 +403,7 @@ const associationEnglish = <String, String>{
   "الميكروفون مكتوم": "Microphone muted",
   "مكالمة واردة": "Incoming call",
   "مكالمة فائتة": "Missed call",
+  "السماح للمستفيد ببدء المكالمات": "Allow the beneficiary to start calls",
   "التقاط صورة": "Take a photo",
   "التذكرة الحالية": "Current ticket",
   "التذاكر السابقة": "Previous tickets",

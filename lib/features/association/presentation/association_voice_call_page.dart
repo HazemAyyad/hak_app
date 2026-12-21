@@ -49,6 +49,27 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   bool _busy = false, _joining = false, _muted = false, _speaker = false;
   bool _refreshing = false, _connected = false, _lockScreenVisible = false;
   bool _microphoneDenied = false;
+  bool _localRinging = false;
+
+  Future<void> _setRinging(bool ringing) async {
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        _localRinging == ringing)
+      return;
+    _localRinging = ringing;
+    try {
+      await const MethodChannel(
+        'com.haqfoundation.haq_app/association_permissions',
+      ).invokeMethod<void>(
+        ringing ? 'startIncomingRingtone' : 'stopIncomingRingtone',
+        widget.callId,
+      );
+    } on PlatformException {
+      _localRinging = false;
+    } on MissingPluginException {
+      _localRinging = false;
+    }
+  }
 
   String get _path => 'voice-calls/${widget.callId}';
   bool get _terminal =>
@@ -105,6 +126,9 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
         _answeredAt = DateTime.tryParse('${state['answered_at'] ?? ''}');
         _duration = (state['duration_seconds'] as num?)?.toInt() ?? 0;
       });
+      await _setRinging(
+        !_terminal && ['invited', 'ringing'].contains(_participant),
+      );
       if (_status == 'active' &&
           _participant == 'accepted' &&
           ModalRoute.of(context)?.isCurrent == true) {
@@ -215,6 +239,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   }
 
   Future<void> _release() async {
+    await _setRinging(false);
     final engine = _engine;
     if (_terminal)
       unawaited(
@@ -243,6 +268,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
     setState(() => _busy = true);
     try {
       await widget.repository.transient(_path, {'action': action});
+      await _setRinging(false);
       if (!mounted) return;
       if (action == 'leave' || action == 'reject') {
         await _showOverLockScreen(false);

@@ -3,6 +3,12 @@ package com.haqfoundation.haq_app
 import com.ryanheise.audioservice.AudioServiceActivity
 import android.os.StatFs
 import android.os.Build
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.os.Handler
+import android.os.Looper
 import android.content.ContentValues
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -41,6 +47,42 @@ class MainActivity : AudioServiceActivity() {
 
     private var callCover: android.widget.FrameLayout? = null
     private var acceptedCallData: Map<String, Any?>? = null
+    private var incomingRingtone: MediaPlayer? = null
+    private var ringingCallId: String? = null
+    private val ringHandler = Handler(Looper.getMainLooper())
+    private val stopRingTimeout = Runnable { stopIncomingRingtone() }
+
+    private fun stopIncomingRingtone(callId: String? = null) {
+        if (callId != null && ringingCallId != callId) return
+        ringHandler.removeCallbacks(stopRingTimeout)
+        incomingRingtone?.release()
+        incomingRingtone = null
+        ringingCallId = null
+    }
+
+    private fun startIncomingRingtone(callId: String) {
+        if (ringingCallId == callId) return
+        stopIncomingRingtone()
+        val audio = getSystemService(AudioManager::class.java)
+        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        val ringtone = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_RINGTONE)
+            ?: return
+        val player = MediaPlayer()
+        try {
+            player.setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            player.setDataSource(this, ringtone)
+            player.isLooping = true
+            player.prepare()
+            player.start()
+            incomingRingtone = player
+            ringingCallId = callId
+            ringHandler.postDelayed(stopRingTimeout, 45000L)
+        } catch (_: Exception) {
+            player.release()
+        }
+    }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,6 +141,15 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/association_permissions")
             .setMethodCallHandler { call, result ->
+                if (call.method == "startIncomingRingtone" || call.method == "stopIncomingRingtone") {
+                    val id = call.arguments as? String
+                    if (id != null) {
+                        if (call.method == "startIncomingRingtone") startIncomingRingtone(id)
+                        else stopIncomingRingtone(id)
+                    }
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (call.method == "acceptedCallData") {
                     result.success(acceptedCallData)
                     return@setMethodCallHandler
@@ -327,6 +378,7 @@ class MainActivity : AudioServiceActivity() {
         if (requestCode == HaqReminders.NOTIFICATION_PERMISSION) reminders?.notificationPermissionResult()
     }
     override fun onDestroy() {
+        stopIncomingRingtone()
         vibration?.dispose()
         continuousSpeech?.dispose()
         reminders?.dispose()

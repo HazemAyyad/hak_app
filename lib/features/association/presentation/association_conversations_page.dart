@@ -398,8 +398,14 @@ class _AssociationConversationsListState
     if (owner?.isNotEmpty != true || !mounted) return;
     final staff = await _pick('conversation-peers?module=chat');
     if (staff?.isNotEmpty != true || !mounted) return;
+    final grant = await repo.read(
+      'chat/grants?beneficiary_account_id=${owner!.first['id']}&staff_account_id=${staff!.first['id']}',
+      cache: false,
+    );
+    if (!mounted) return;
     final reason = TextEditingController();
-    var active = true;
+    var active = grant['active'] == true;
+    var allowVoice = grant['allow_voice_start'] == true;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -413,7 +419,17 @@ class _AssociationConversationsListState
               SwitchListTile(
                 title: const AssociationText('السماح بالتواصل'),
                 value: active,
-                onChanged: (value) => update(() => active = value),
+                onChanged: (value) => update(() {
+                  active = value;
+                  if (!active) allowVoice = false;
+                }),
+              ),
+              SwitchListTile(
+                title: const AssociationText('السماح للمستفيد ببدء المكالمات'),
+                value: active && allowVoice,
+                onChanged: active
+                    ? (value) => update(() => allowVoice = value)
+                    : null,
               ),
               TextField(
                 controller: reason,
@@ -447,6 +463,7 @@ class _AssociationConversationsListState
         'beneficiary_account_id': owner!.first['id'],
         'staff_account_id': staff!.first['id'],
         'active': active,
+        'allow_voice_start': allowVoice,
         'reason': explanation,
       });
       if (mounted) {
@@ -1023,7 +1040,9 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       }[action] ??
       action;
   Future<void> _voiceCall() async {
-    if (_voiceOpen || (!repo.admin && _thread?['voice_call'] == null)) return;
+    if (_voiceOpen ||
+        (_thread?['voice_enabled'] != true && _thread?['voice_call'] == null))
+      return;
     _voiceOpen = true;
     try {
       final existing = _thread?['voice_call'] as Map?;
@@ -1166,7 +1185,7 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       ),
       title: AssociationText(outgoing ? 'مكالمة صادرة' : 'مكالمة واردة'),
       subtitle: Text('$status · $time'),
-      trailing: compact || !repo.admin || _thread?['voice_enabled'] != true
+      trailing: compact || _thread?['voice_enabled'] != true
           ? null
           : IconButton(
               icon: const Icon(Icons.call_outlined),
@@ -1275,7 +1294,7 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
               onPressed: _callHistory,
               icon: const Icon(Icons.history_rounded),
             ),
-          if ((repo.admin && _thread?['voice_enabled'] == true) ||
+          if (_thread?['voice_enabled'] == true ||
               _thread?['voice_call'] != null)
             IconButton(
               tooltip: associationText(context, 'اتصال صوتي'),
