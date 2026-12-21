@@ -8,6 +8,9 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import com.hiennv.flutter_callkit_incoming.CallkitIncomingActivity
+import com.hiennv.flutter_callkit_incoming.CallkitConstants
+import com.hiennv.flutter_callkit_incoming.CallkitIncomingBroadcastReceiver
+import com.hiennv.flutter_callkit_incoming.AppUtils
 import com.hiennv.flutter_callkit_incoming.R as CallkitResources
 
 class HaqApplication : Application(), Application.ActivityLifecycleCallbacks {
@@ -29,6 +32,16 @@ class HaqApplication : Application(), Application.ActivityLifecycleCallbacks {
             }
             setImageResource(R.mipmap.ic_launcher)
             visibility = View.VISIBLE
+        }
+        activity.findViewById<View>(CallkitResources.id.ivAcceptCall)?.setOnClickListener {
+            val data = activity.intent.getBundleExtra(CallkitConstants.EXTRA_CALLKIT_INCOMING_DATA)
+            val launch = AppUtils.getAppIntent(activity, CallkitConstants.ACTION_CALL_ACCEPT, data)
+                ?: return@setOnClickListener
+            val accepted = CallkitIncomingBroadcastReceiver.getIntent(activity, CallkitConstants.ACTION_CALL_ACCEPT, data)
+            accepted.addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND)
+            activity.sendBroadcast(accepted)
+            activity.startActivity(launch)
+            activity.finish()
         }
         configureSwipe(activity, CallkitResources.id.ivAcceptCall, CallkitResources.id.tvAccept, "اسحب للأعلى للرد")
         configureSwipe(activity, CallkitResources.id.ivDeclineCall, CallkitResources.id.tvDecline, "اسحب للأعلى للرفض")

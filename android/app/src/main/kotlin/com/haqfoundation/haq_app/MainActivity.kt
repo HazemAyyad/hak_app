@@ -68,6 +68,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun setCallWindowVisible(show: Boolean) {
+        if (show) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(show)
             setTurnScreenOn(show)
