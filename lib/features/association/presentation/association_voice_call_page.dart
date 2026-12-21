@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
+import 'package:permission_handler/permission_handler.dart'
+    show openAppSettings;
 import 'association_permissions.dart';
 
 import '../data/association_conversations_repository.dart';
@@ -46,6 +48,7 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   String? _error;
   bool _busy = false, _joining = false, _muted = false, _speaker = false;
   bool _refreshing = false, _connected = false, _lockScreenVisible = false;
+  bool _microphoneDenied = false;
 
   String get _path => 'voice-calls/${widget.callId}';
   bool get _terminal =>
@@ -145,8 +148,12 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
     _joining = true;
     try {
       if (!await requestAssociationMicrophone()) {
-        if (mounted)
-          setState(() => _error = 'اسمح باستخدام الميكروفون للانضمام.');
+        if (mounted) {
+          setState(() {
+            _microphoneDenied = true;
+            _error = 'اسمح باستخدام الميكروفون للانضمام.';
+          });
+        }
         return;
       }
       if (!mounted || !widget.repository.current) return;
@@ -282,14 +289,17 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   Widget build(BuildContext context) {
     final invited = !_terminal && ['invited', 'ringing'].contains(_participant);
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = ColorScheme.fromSeed(
+      seedColor: const Color(0xff124934),
+      brightness: theme.brightness,
+    );
     final label = switch (_status) {
-      'active' when invited => 'اتصال وارد',
+      'active' when invited => 'مكالمة واردة',
       'active' => !_connected ? 'جارٍ الاتصال…' : 'المكالمة جارية',
-      'ringing' when invited => 'اتصال وارد',
+      'ringing' when invited => 'مكالمة واردة',
       'ringing' => _confirmedRing ? 'جارٍ الرنين…' : 'جارٍ الاتصال…',
       'rejected' => 'رُفضت المكالمة',
-      'missed' => 'لم يتم الرد',
+      'missed' => 'مكالمة فائتة',
       'ended' => 'انتهت المكالمة',
       _ => 'جارٍ الاتصال…',
     };
@@ -368,6 +378,16 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                                     : 'آخر ظهور غير متاح',
                               ),
                             ],
+                            if (_muted && !_terminal)
+                              Chip(
+                                avatar: Icon(
+                                  Icons.mic_off,
+                                  color: colors.error,
+                                ),
+                                label: const AssociationText(
+                                  'الميكروفون مكتوم',
+                                ),
+                              ),
                             if (_connected || (_terminal && _duration > 0)) ...[
                               const SizedBox(height: 16),
                               Text(
@@ -382,9 +402,18 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                             if (_error != null) ...[
                               const SizedBox(height: 12),
                               Text(_error!, textAlign: TextAlign.center),
+                              if (_microphoneDenied)
+                                OutlinedButton.icon(
+                                  onPressed: openAppSettings,
+                                  icon: const Icon(Icons.settings_outlined),
+                                  label: const AssociationText('فتح الإعدادات'),
+                                ),
                               TextButton(
                                 onPressed: () {
-                                  setState(() => _error = null);
+                                  setState(() {
+                                    _error = null;
+                                    _microphoneDenied = false;
+                                  });
                                   unawaited(_refresh());
                                 },
                                 child: const AssociationText('إعادة المحاولة'),
@@ -397,11 +426,40 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                           child: Column(
                             children: [
                               if (invited)
-                                _CallSwipeControl(
-                                  enabled: !_busy,
-                                  onAccept: () => _respond('accept'),
-                                  onEnd: () => _respond('reject'),
-                                  endLabel: 'اسحب للرفض',
+                                OverflowBar(
+                                  alignment: MainAxisAlignment.center,
+                                  spacing: 12,
+                                  overflowSpacing: 12,
+                                  children: [
+                                    FilledButton.icon(
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _respond('accept'),
+                                      icon: const Icon(Icons.call_rounded),
+                                      label: const AssociationText('الرد'),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(128, 56),
+                                        backgroundColor: const Color(
+                                          0xff167a41,
+                                        ),
+                                        foregroundColor: Colors.white,
+                                      ),
+                                    ),
+                                    FilledButton.icon(
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _respond('reject'),
+                                      icon: const Icon(Icons.call_end_rounded),
+                                      label: const AssociationText('رفض'),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(128, 56),
+                                        backgroundColor: const Color(
+                                          0xffb3261e,
+                                        ),
+                                        foregroundColor: Colors.white,
+                                      ),
+                                    ),
+                                  ],
                                 )
                               else if (!_terminal &&
                                   _participant.isNotEmpty) ...[
@@ -447,15 +505,25 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
                                     ],
                                   ),
                                 const SizedBox(height: 28),
-                                _CallSwipeControl(
-                                  enabled: !_busy,
-                                  onEnd: () => _respond('leave'),
-                                  endLabel: 'اسحب لإنهاء المكالمة',
+                                FilledButton.icon(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _respond('leave'),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: colors.error,
+                                    foregroundColor: colors.onError,
+                                  ),
+                                  icon: const Icon(Icons.call_end_rounded),
+                                  label: AssociationText(
+                                    _connected ? 'إنهاء المكالمة' : 'إلغاء',
+                                  ),
                                 ),
                               ] else if (_terminal)
                                 FilledButton(
                                   onPressed: _dismiss,
-                                  child: const AssociationText('إغلاق'),
+                                  child: const AssociationText(
+                                    'العودة للمحادثة',
+                                  ),
                                 ),
                             ],
                           ),
@@ -501,228 +569,6 @@ class _AssociationVoiceCallPageState extends State<AssociationVoiceCallPage> {
   }
 }
 
-class _CallSwipeControl extends StatefulWidget {
-  const _CallSwipeControl({
-    required this.enabled,
-    this.onAccept,
-    required this.onEnd,
-    required this.endLabel,
-  });
-  final bool enabled;
-  final Future<void> Function()? onAccept;
-  final Future<void> Function() onEnd;
-  final String endLabel;
-
-  @override
-  State<_CallSwipeControl> createState() => _CallSwipeControlState();
-}
-
-class _CallSwipeControlState extends State<_CallSwipeControl>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
-  double _offset = 0;
-  bool _dragging = false;
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  void _finish(double distance) {
-    final progress = _offset / distance;
-    setState(() {
-      _offset = 0;
-      _dragging = false;
-    });
-    if (!widget.enabled) return;
-    if (progress >= .72) unawaited(widget.onEnd());
-    if (progress <= -.72 && widget.onAccept != null)
-      unawaited(widget.onAccept!());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    const green = Color(0xff21884e);
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth.clamp(180.0, 420.0).toDouble();
-          final distance = (width / 2 - 41).clamp(48.0, 180.0);
-          return Center(
-            child: SizedBox(
-              width: width,
-              child: Column(
-                children: [
-                  Container(
-                    height: 86,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(48),
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        if (widget.onAccept != null)
-                          Positioned(
-                            left: 12,
-                            child: _target(
-                              Icons.call_rounded,
-                              green,
-                              'رد',
-                              widget.onAccept!,
-                            ),
-                          ),
-                        Positioned(
-                          right: 12,
-                          child: _target(
-                            Icons.call_end_rounded,
-                            colors.error,
-                            'إنهاء أو رفض المكالمة',
-                            widget.onEnd,
-                          ),
-                        ),
-                        if (widget.onAccept != null)
-                          Positioned(
-                            left: 60,
-                            child: _arrow(
-                              Icons.keyboard_double_arrow_left_rounded,
-                              green,
-                              -1,
-                            ),
-                          ),
-                        Positioned(
-                          right: 60,
-                          child: _arrow(
-                            Icons.keyboard_double_arrow_right_rounded,
-                            colors.error,
-                            1,
-                          ),
-                        ),
-                        AnimatedPositioned(
-                          duration: _dragging
-                              ? Duration.zero
-                              : const Duration(milliseconds: 220),
-                          curve: Curves.easeOut,
-                          left: width / 2 - 33 + _offset,
-                          top: 10,
-                          child: GestureDetector(
-                            onHorizontalDragStart: widget.enabled
-                                ? (_) => setState(() => _dragging = true)
-                                : null,
-                            onHorizontalDragUpdate: widget.enabled
-                                ? (details) => setState(() {
-                                    _offset =
-                                        (_offset + (details.primaryDelta ?? 0))
-                                            .clamp(
-                                              widget.onAccept == null
-                                                  ? 0.0
-                                                  : -distance,
-                                              distance,
-                                            )
-                                            .toDouble();
-                                  })
-                                : null,
-                            onHorizontalDragEnd: (_) => _finish(distance),
-                            onHorizontalDragCancel: () => setState(() {
-                              _offset = 0;
-                              _dragging = false;
-                            }),
-                            child: Container(
-                              width: 66,
-                              height: 66,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: _offset > 12
-                                    ? colors.error
-                                    : _offset < -12
-                                    ? green
-                                    : colors.primary,
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Colors.black26,
-                                    blurRadius: 8,
-                                  ),
-                                ],
-                              ),
-                              child: Icon(
-                                _offset > 12
-                                    ? Icons.call_end_rounded
-                                    : Icons.phone_rounded,
-                                color: colors.onPrimary,
-                                size: 31,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 11),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      if (widget.onAccept != null)
-                        const Expanded(
-                          child: AssociationText(
-                            'اسحب للرد',
-                            textAlign: TextAlign.left,
-                          ),
-                        )
-                      else
-                        const Spacer(),
-                      Expanded(
-                        child: AssociationText(
-                          widget.endLabel,
-                          textAlign: TextAlign.right,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _arrow(IconData icon, Color color, double direction) =>
-      AnimatedBuilder(
-        animation: _pulse,
-        builder: (context, _) => Transform.translate(
-          offset: Offset(direction * _pulse.value * 8, 0),
-          child: Opacity(
-            opacity: .35 + _pulse.value * .65,
-            child: Icon(icon, color: color, size: 28),
-          ),
-        ),
-      );
-
-  Widget _target(
-    IconData icon,
-    Color color,
-    String label,
-    Future<void> Function() action,
-  ) => Semantics(
-    button: true,
-    label: label,
-    onTap: widget.enabled ? () => unawaited(action()) : null,
-    child: CircleAvatar(
-      radius: 22,
-      backgroundColor: color,
-      child: Icon(icon, color: Colors.white, size: 24),
-    ),
-  );
-}
-
-/// Open a call directly when delivered by the native phone interface.
 class AssociationIncomingVoicePage extends StatefulWidget {
   const AssociationIncomingVoicePage({
     super.key,

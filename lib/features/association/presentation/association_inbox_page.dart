@@ -1,6 +1,7 @@
 import 'association_labels.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../app_refresh.dart';
 import '../../account/data/app_session.dart';
 import '../../admin/data/association_store.dart';
 import '../../admin/presentation/admin_workspace_page.dart' show workspaceError;
@@ -29,7 +30,9 @@ class _AssociationInboxPageState extends State<AssociationInboxPage> {
   Map<String, dynamic>? _data;
   String? _error;
   int _page = 1;
+  String _readStatus = '';
   bool _loading = true, _opened = false;
+  bool _pullRefreshing = false;
   late final owner = '${widget.session.profile?['id']}';
   @override
   void initState() {
@@ -56,18 +59,23 @@ class _AssociationInboxPageState extends State<AssociationInboxPage> {
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool fromPull = false}) async {
+    if (fromPull && (_loading || _repository == null)) return;
     setState(() {
       _loading = true;
+      _pullRefreshing = fromPull;
       _error = null;
     });
     try {
       await _repository!.syncReceipts();
-      final data = await _repository!.read('inbox?page=$_page');
+      final data = await _repository!.read(
+        'inbox?page=$_page${_readStatus.isEmpty ? '' : '&read_status=$_readStatus'}',
+      );
       if (!mounted) return;
       setState(() {
         _data = data;
         _loading = false;
+        _pullRefreshing = false;
       });
       if (!_opened && widget.notificationId != null) {
         _opened = true;
@@ -78,6 +86,7 @@ class _AssociationInboxPageState extends State<AssociationInboxPage> {
         setState(() {
           _error = workspaceError(error);
           _loading = false;
+          _pullRefreshing = false;
         });
       }
     }
@@ -123,12 +132,37 @@ class _AssociationInboxPageState extends State<AssociationInboxPage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _repository == null ? () async {} : _load,
+      body: AppRefreshRegion(
+        onRefresh: () => _load(fromPull: true),
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            if (_loading)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final filter in const {
+                  '': 'الكل',
+                  'unread': 'غير مقروءة',
+                  'read': 'مقروءة',
+                }.entries)
+                  ChoiceChip(
+                    label: AssociationText(filter.value),
+                    selected: _readStatus == filter.key,
+                    onSelected: _loading || _repository == null
+                        ? null
+                        : (_) {
+                            setState(() {
+                              _readStatus = filter.key;
+                              _page = 1;
+                              _data = null;
+                            });
+                            unawaited(_load());
+                          },
+                  ),
+              ],
+            ),
+            if (_loading && !_pullRefreshing)
               const Center(
                 child: Padding(
                   padding: EdgeInsets.all(8),
@@ -150,6 +184,9 @@ class _AssociationInboxPageState extends State<AssociationInboxPage> {
               ),
             for (final row in _data?['items'] as List? ?? [])
               Card(
+                color: row['opened_at'] == null
+                    ? Theme.of(context).colorScheme.primaryContainer
+                    : null,
                 child: ListTile(
                   title: Text('${row['title']}'),
                   subtitle: Text(
@@ -163,7 +200,7 @@ class _AssociationInboxPageState extends State<AssociationInboxPage> {
                         : '${row['created_at']}',
                   ),
                   leading: Icon(
-                    row['confirmed_at'] != null
+                    row['opened_at'] != null
                         ? Icons.mark_email_read_outlined
                         : Icons.notifications_outlined,
                   ),

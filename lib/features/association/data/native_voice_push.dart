@@ -77,7 +77,7 @@ Future<void> nativeVoiceFirebaseBackground(RemoteMessage message) async {
         isShowLogo: true,
         isShowCallID: false,
         ringtonePath: 'system_ringtone_default',
-        backgroundColor: '#102A43',
+        backgroundColor: '#124934',
         actionColor: '#21884e',
         textColor: '#FFFFFF',
         textAccept: 'رد',

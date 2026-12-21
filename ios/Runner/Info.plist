@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>مسح رمز المستفيد لتسجيل الحضور والتسليم بواسطة الموظف المخوّل.</string>
+	<string>التقاط صورة لملفك عند اختيارك، ومسح رمز المستفيد بواسطة الموظف المخوّل.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>يستخدم حق موقعك عند طلبك لحساب مواقيت الصلاة واتجاه القبلة. البحث عن المساجد يرسل إحداثيات الموقع المختار بعد تأكيدك.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -60,7 +60,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>حفظ صورة الآية أو الدعاء في الصور عندما تختار حفظ الصورة.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>حفظ صورة الآية أو الدعاء في الصور على أجهزة iOS القديمة عند اختيارك الحفظ.</string>
+	<string>اختيار صورة لملفك، أو حفظ صورة الآية أو الدعاء في الصور عند طلبك.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

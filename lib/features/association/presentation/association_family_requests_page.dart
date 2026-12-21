@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/association_portal_repository.dart';
 import '../../admin/presentation/admin_workspace_page.dart' show workspaceError;
 import 'association_labels.dart';
+import 'association_sweet_alert.dart';
 import 'association_guard.dart';
 
 class AssociationFamilyRequestsPage extends StatefulWidget {
@@ -41,73 +42,66 @@ class _AssociationFamilyRequestsPageState
   }
 
   Future<void> _submit() async {
-    final name = TextEditingController();
-    final identity = TextEditingController();
-    final relation = TextEditingController();
+    var name = '', identity = '', relation = '';
     final key = GlobalKey<FormState>();
-    final values = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('إضافة فرد أسرة', 'Add a family member')),
-        content: Form(
-          key: key,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: name,
-                decoration: InputDecoration(
-                  labelText: tr('الاسم الكامل', 'Full name'),
-                ),
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? tr('مطلوب', 'Required')
-                    : null,
+    final values = await showAssociationActionSheet<Map<String, dynamic>>(
+      context,
+      title: tr('إضافة فرد أسرة', 'Add a family member'),
+      content: (ctx) => Form(
+        key: key,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              onChanged: (value) => name = value,
+              decoration: InputDecoration(
+                labelText: tr('الاسم الكامل', 'Full name'),
               ),
-              TextFormField(
-                controller: identity,
-                decoration: InputDecoration(
-                  labelText: tr('رقم الهوية', 'National ID'),
-                ),
-                keyboardType: TextInputType.number,
-                validator: (v) =>
-                    v == null || !RegExp(r'^[0-9٠-٩۰-۹]{9}$').hasMatch(v.trim())
-                    ? tr('أدخل 9 أرقام', 'Enter 9 digits')
-                    : null,
+              validator: (v) => v == null || v.trim().isEmpty
+                  ? tr('مطلوب', 'Required')
+                  : null,
+            ),
+            TextFormField(
+              onChanged: (value) => identity = value,
+              decoration: InputDecoration(
+                labelText: tr('رقم الهوية', 'National ID'),
               ),
-              TextFormField(
-                controller: relation,
-                decoration: InputDecoration(
-                  labelText: tr('صلة القرابة', 'Relationship'),
-                ),
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? tr('مطلوب', 'Required')
-                    : null,
+              keyboardType: TextInputType.number,
+              validator: (v) =>
+                  v == null || !RegExp(r'^[0-9٠-٩۰-۹]{9}$').hasMatch(v.trim())
+                  ? tr('أدخل 9 أرقام', 'Enter 9 digits')
+                  : null,
+            ),
+            TextFormField(
+              onChanged: (value) => relation = value,
+              decoration: InputDecoration(
+                labelText: tr('صلة القرابة', 'Relationship'),
               ),
-            ],
-          ),
+              validator: (v) => v == null || v.trim().isEmpty
+                  ? tr('مطلوب', 'Required')
+                  : null,
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('إلغاء', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (key.currentState!.validate())
-                Navigator.pop(ctx, {
-                  'full_name': name.text.trim(),
-                  'national_id': identity.text.trim(),
-                  'relation': relation.text.trim(),
-                });
-            },
-            child: Text(tr('إرسال للمراجعة', 'Submit for review')),
-          ),
-        ],
       ),
+      actions: (ctx) => [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(tr('إلغاء', 'Cancel')),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (key.currentState!.validate())
+              Navigator.pop(ctx, {
+                'full_name': name.trim(),
+                'national_id': identity.trim(),
+                'relation': relation.trim(),
+              });
+          },
+          child: Text(tr('إرسال للمراجعة', 'Submit for review')),
+        ),
+      ],
     );
-    name.dispose();
-    identity.dispose();
-    relation.dispose();
     if (values == null || !mounted) return;
     setState(() => _busy = true);
     try {

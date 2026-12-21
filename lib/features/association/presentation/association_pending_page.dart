@@ -1,10 +1,11 @@
 import 'association_labels.dart';
+import 'association_sweet_alert.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../app_refresh.dart';
 import '../../account/data/app_session.dart';
 import '../../admin/data/association_store.dart';
-import '../../admin/presentation/admin_workspace_page.dart'
-    show workspaceError, workspaceConfirm;
+import '../../admin/presentation/admin_workspace_page.dart' show workspaceError;
 import '../data/association_portal_repository.dart';
 import 'association_guard.dart';
 import 'association_formats.dart';
@@ -61,10 +62,13 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
     if (mounted && repo.current) setState(() => _rows = rows);
   }
 
-  Future<void> _sync() async {
+  bool _pullRefreshing = false;
+
+  Future<void> _sync({bool fromPull = false}) async {
     if (_busy || _repository == null) return;
     setState(() {
       _busy = true;
+      _pullRefreshing = fromPull;
       _error = null;
     });
     try {
@@ -73,7 +77,12 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
     } catch (error) {
       if (mounted) setState(() => _error = workspaceError(error));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _pullRefreshing = false;
+        });
+      }
     }
   }
 
@@ -108,7 +117,8 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
       : '$value';
   Future<void> _review(Map<String, dynamic> row) async {
     final input = Map<String, dynamic>.from(row['input'] as Map);
-    await showModalBottomSheet<void>(
+    final conflict = row['state'] == 'conflict';
+    final retry = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -122,13 +132,25 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Card(
+                  color: conflict
+                      ? Theme.of(ctx).colorScheme.errorContainer
+                      : Theme.of(ctx).colorScheme.tertiaryContainer,
+                  child: ListTile(
+                    leading: Icon(conflict ? Icons.warning_amber : Icons.sync),
+                    title: AssociationText(
+                      conflict ? 'تعارض في البيانات' : 'بانتظار المزامنة',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Text(
                   _title('${row['path']}'),
                   style: Theme.of(ctx).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  row['state'] == 'conflict'
+                  conflict
                       ? 'تحتاج هذه العملية مراجعة. افتح أحدث نسخة من الملف أو المحادثة قبل إعادة إدخال التعديل.'
                       : 'تنتظر تأكيد المزامنة. قد يكون الطلب وصل إلى الخادم؛ إعادة المزامنة تستخدم رقم العملية نفسه.',
                 ),
@@ -144,15 +166,30 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
                     padding: const EdgeInsets.only(bottom: 12),
                     child: SelectableText(_display(entry.value)),
                   ),
-                if (row['state'] == 'conflict')
+                if (!conflict)
+                  FilledButton.icon(
+                    onPressed: _busy ? null : () => Navigator.pop(ctx, true),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const AssociationText('إعادة المحاولة'),
+                  ),
+                if (conflict)
                   OutlinedButton(
                     onPressed: _busy
                         ? null
                         : () async {
-                            if (!await workspaceConfirm(
+                            if (!await confirmAssociationAction(
                               ctx,
-                              'إزالة العملية المحلية',
-                              'إزالة النسخة المحلية بعد مراجعتها؟ هذا لا يلغي أي إجراء سبق اعتماده في حسابك.',
+                              title: associationText(
+                                ctx,
+                                'إزالة العملية المحلية',
+                              ),
+                              message: associationText(
+                                ctx,
+                                'إزالة النسخة المحلية بعد مراجعتها؟ هذا لا يلغي أي إجراء سبق اعتماده في حسابك.',
+                              ),
+                              confirmLabel: associationText(ctx, 'إزالة'),
+                              cancelLabel: associationText(ctx, 'إلغاء'),
+                              icon: Icons.delete_outline,
                             )) {
                               return;
                             }
@@ -172,6 +209,7 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
         ),
       ),
     );
+    if (mounted && retry == true) await _sync();
   }
 
   @override
@@ -190,15 +228,16 @@ class _AssociationPendingPageState extends State<AssociationPendingPage>
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _sync,
+      body: AppRefreshRegion(
+        onRefresh: () => _sync(fromPull: true),
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
           children: [
             const AssociationText(
               'العمليات محفوظة ومشفرة لهذا الحساب على هذا الجهاز. تبقى التعديلات المتعارضة للمراجعة.',
             ),
-            if (_busy)
+            if (_busy && !_pullRefreshing)
               const Center(
                 child: Padding(
                   padding: EdgeInsets.all(8),

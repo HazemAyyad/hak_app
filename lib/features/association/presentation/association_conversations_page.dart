@@ -5,6 +5,9 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import '../../../app_refresh.dart';
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import '../../account/data/app_session.dart';
 import '../../admin/data/association_repository.dart';
@@ -14,6 +17,7 @@ import '../../quran/data/quran_sync.dart' show operationId;
 import '../data/association_conversations_repository.dart';
 import 'association_guard.dart';
 import 'association_attachment_page.dart';
+import 'association_sweet_alert.dart';
 
 class AssociationCommunicationPage extends StatefulWidget {
   const AssociationCommunicationPage({
@@ -147,13 +151,24 @@ class _AssociationConversationsListState
     super.dispose();
   }
 
-  Future<void> _load({bool quiet = false}) async {
+  bool _pullRefreshing = false;
+
+  Future<void> _load({bool quiet = false, bool fromPull = false}) async {
     if (!repo.current) return;
-    if (!quiet) setState(() => _loading = true);
+    if (fromPull && (_loading || _busy)) return;
+    if (!quiet) {
+      setState(() {
+        _loading = true;
+        _pullRefreshing = fromPull;
+      });
+    }
     try {
       await repo.sync();
+      final supportStatus = !repo.admin && widget.module == 'support'
+          ? (_archived ? '&status=closed' : '&status=open')
+          : '';
       final data = await repo.read(
-        '${repo.admin ? 'records' : 'conversations'}/${widget.module}?page=$_page&archived=${_archived ? 1 : 0}',
+        '${repo.admin ? 'records' : 'conversations'}/${widget.module}?page=$_page&archived=${_archived ? 1 : 0}$supportStatus',
       );
       if (mounted) {
         setState(() {
@@ -164,7 +179,12 @@ class _AssociationConversationsListState
     } catch (error) {
       if (mounted && !quiet) setState(() => _error = workspaceError(error));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !quiet) {
+        setState(() {
+          _loading = false;
+          _pullRefreshing = false;
+        });
+      }
     }
   }
 
@@ -442,119 +462,178 @@ class _AssociationConversationsListState
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.module == 'support' ? 'الدعم الفني' : 'المحادثات'),
-      actions: [
-        IconButton(
-          tooltip: _archived ? 'المحادثات النشطة' : 'الأرشيف',
-          onPressed: () {
-            setState(() {
-              _archived = !_archived;
-              _page = 1;
-            });
-            unawaited(_load());
-          },
-          icon: Icon(_archived ? Icons.forum_outlined : Icons.archive_outlined),
-        ),
-        if (repo.admin &&
-            widget.module == 'chat' &&
-            repo.session.can('association.chat.grant'))
-          IconButton(
-            tooltip: 'تفويض تواصل مستفيد',
-            onPressed: _busy ? null : _grant,
-            icon: const Icon(Icons.person_add_alt_1),
-          ),
-      ],
-    ),
-    floatingActionButton:
-        !repo.admin ||
-            widget.module == 'chat' &&
-                repo.session.can('association.chat.create')
-        ? FloatingActionButton.extended(
-            onPressed: _busy ? null : _create,
-            icon: const Icon(Icons.add_comment_outlined),
-            label: Text(
-              widget.module == 'support' ? 'تذكرة جديدة' : 'محادثة جديدة',
-            ),
-          )
-        : null,
-    body: RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-        children: [
-          if (_loading || _busy)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(8),
-                child: SizedBox.square(
-                  dimension: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
+  Widget build(BuildContext context) {
+    final support = !repo.admin && widget.module == 'support';
+    final items = _data?['items'] as List? ?? [];
+    final active = support && !_archived
+        ? items.where((row) => row['status'] == 'open').firstOrNull
+        : null;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.module == 'support' ? 'الدعم الفني' : 'المحادثات'),
+        actions: [
+          if (!support)
+            IconButton(
+              tooltip: _archived ? 'المحادثات النشطة' : 'الأرشيف',
+              onPressed: () {
+                setState(() {
+                  _archived = !_archived;
+                  _page = 1;
+                });
+                unawaited(_load());
+              },
+              icon: Icon(
+                _archived ? Icons.forum_outlined : Icons.archive_outlined,
               ),
             ),
-          if (_error != null)
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          if (repo.admin &&
+              widget.module == 'chat' &&
+              repo.session.can('association.chat.grant'))
+            IconButton(
+              tooltip: 'تفويض تواصل مستفيد',
+              onPressed: _busy ? null : _grant,
+              icon: const Icon(Icons.person_add_alt_1),
             ),
-          if (_data?['_cached_at'] != null)
-            const AssociationText(
-              'نسخة محفوظة دون اتصال. الرسائل الجديدة تتزامن عند عودة الاتصال.',
-            ),
-          if (!_loading && (_data?['items'] as List? ?? []).isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: AssociationText('لا توجد محادثات هنا.'),
-            ),
-          for (final row in _data?['items'] as List? ?? [])
-            Card(
-              child: ListTile(
-                title: Text('${row['subject']}'),
-                subtitle: Text(
-                  '${row['status'] == 'open' ? 'مفتوحة' : 'مغلقة'} · ${row['updated_at']}',
-                ),
-                leading: Icon(
-                  row['kind'] == 'support'
-                      ? Icons.headset_mic_outlined
-                      : row['kind'] == 'group'
-                      ? Icons.groups_outlined
-                      : Icons.chat_bubble_outline,
-                ),
-                trailing: (row['unread'] as num? ?? 0) > 0
-                    ? Badge(label: Text('${row['unread']}'))
-                    : const Icon(Icons.chevron_left),
-                onTap: () => _thread(row['id'] as int),
-              ),
-            ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              TextButton(
-                onPressed: _page > 1
-                    ? () {
-                        _page--;
-                        unawaited(_load());
-                      }
-                    : null,
-                child: const AssociationText('السابق'),
-              ),
-              TextButton(
-                onPressed: _data?['has_more'] == true
-                    ? () {
-                        _page++;
-                        unawaited(_load());
-                      }
-                    : null,
-                child: const AssociationText('التالي'),
-              ),
-            ],
-          ),
         ],
       ),
-    ),
-  );
+      floatingActionButton:
+          (!repo.admin && (!support || (!_archived && active == null))) ||
+              widget.module == 'chat' &&
+                  repo.session.can('association.chat.create')
+          ? FloatingActionButton.extended(
+              onPressed: _busy ? null : _create,
+              icon: const Icon(Icons.add_comment_outlined),
+              label: Text(
+                widget.module == 'support' ? 'تذكرة جديدة' : 'محادثة جديدة',
+              ),
+            )
+          : null,
+      body: AppRefreshRegion(
+        onRefresh: () => _load(fromPull: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+          children: [
+            if (support) ...[
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    label: AssociationText('التذكرة الحالية'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    label: AssociationText('التذاكر السابقة'),
+                  ),
+                ],
+                selected: {_archived},
+                onSelectionChanged: _loading
+                    ? null
+                    : (selection) {
+                        setState(() {
+                          _archived = selection.single;
+                          _page = 1;
+                          _data = null;
+                        });
+                        unawaited(_load());
+                      },
+              ),
+              const SizedBox(height: 12),
+              if (active != null)
+                Card(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const AssociationText('تذكرة مفتوحة'),
+                        Text(
+                          '${active['subject']}',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: () => _thread(active['id'] as int),
+                          child: const AssociationText('عرض التذكرة'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+            if ((_loading || _busy) && !_pullRefreshing)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(8),
+                  child: SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              ),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (_data?['_cached_at'] != null)
+              const AssociationText(
+                'نسخة محفوظة دون اتصال. الرسائل الجديدة تتزامن عند عودة الاتصال.',
+              ),
+            if (!_loading && (_data?['items'] as List? ?? []).isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: AssociationText('لا توجد محادثات هنا.'),
+              ),
+            for (final row in items.where((row) => row != active))
+              Card(
+                child: ListTile(
+                  title: Text('${row['subject']}'),
+                  subtitle: Text(
+                    '${row['status'] == 'open' ? 'مفتوحة' : 'مغلقة'} · ${row['updated_at']}',
+                  ),
+                  leading: Icon(
+                    row['kind'] == 'support'
+                        ? Icons.headset_mic_outlined
+                        : row['kind'] == 'group'
+                        ? Icons.groups_outlined
+                        : Icons.chat_bubble_outline,
+                  ),
+                  trailing: (row['unread'] as num? ?? 0) > 0
+                      ? Badge(label: Text('${row['unread']}'))
+                      : const Icon(Icons.chevron_left),
+                  onTap: () => _thread(row['id'] as int),
+                ),
+              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                TextButton(
+                  onPressed: _page > 1
+                      ? () {
+                          _page--;
+                          unawaited(_load());
+                        }
+                      : null,
+                  child: const AssociationText('السابق'),
+                ),
+                TextButton(
+                  onPressed: _data?['has_more'] == true
+                      ? () {
+                          _page++;
+                          unawaited(_load());
+                        }
+                      : null,
+                  child: const AssociationText('التالي'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class AssociationThreadPage extends StatefulWidget {
@@ -775,13 +854,65 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
   }
 
   Future<void> _file() async {
-    final file = await openFile();
-    if (file == null || !mounted) return;
+    if (_busy) return;
+    String? source = 'file';
+    if (!repo.admin) {
+      source = await showAssociationActionSheet<String>(
+        context,
+        title: associationText(context, 'إرفاق ملف'),
+        content: (sheet) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!kIsWeb &&
+                [
+                  TargetPlatform.android,
+                  TargetPlatform.iOS,
+                ].contains(defaultTargetPlatform))
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const AssociationText('الكاميرا'),
+                onTap: () => Navigator.pop(sheet, 'camera'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const AssociationText('الصور'),
+              onTap: () => Navigator.pop(sheet, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.attach_file_outlined),
+              title: const AssociationText('الملفات'),
+              onTap: () => Navigator.pop(sheet, 'file'),
+            ),
+          ],
+        ),
+        actions: (_) => const [],
+      );
+    }
+    if (source == null || !mounted || !repo.current) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      final file = switch (source) {
+        'camera' => await ImagePicker().pickImage(
+          source: ImageSource.camera,
+          maxWidth: 1600,
+          imageQuality: 88,
+          requestFullMetadata: false,
+        ),
+        'gallery' => await openFile(
+          acceptedTypeGroups: const [
+            XTypeGroup(
+              label: 'Images',
+              extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'],
+              uniformTypeIdentifiers: ['public.image'],
+            ),
+          ],
+        ),
+        _ => await openFile(),
+      };
+      if (file == null || !mounted || !repo.current) return;
       final upload = await repo.upload(
         file,
         widget.threadId,
@@ -892,7 +1023,7 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       }[action] ??
       action;
   Future<void> _voiceCall() async {
-    if (_voiceOpen) return;
+    if (_voiceOpen || (!repo.admin && _thread?['voice_call'] == null)) return;
     _voiceOpen = true;
     try {
       final existing = _thread?['voice_call'] as Map?;
@@ -1035,12 +1166,12 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
       ),
       title: AssociationText(outgoing ? 'مكالمة صادرة' : 'مكالمة واردة'),
       subtitle: Text('$status · $time'),
-      trailing: compact
+      trailing: compact || !repo.admin || _thread?['voice_enabled'] != true
           ? null
           : IconButton(
               icon: const Icon(Icons.call_outlined),
               tooltip: 'اتصال صوتي',
-              onPressed: _thread?['voice_enabled'] == true ? _voiceCall : null,
+              onPressed: _voiceCall,
             ),
     );
   }
@@ -1144,7 +1275,7 @@ class _AssociationThreadPageState extends State<AssociationThreadPage>
               onPressed: _callHistory,
               icon: const Icon(Icons.history_rounded),
             ),
-          if (_thread?['voice_enabled'] == true ||
+          if ((repo.admin && _thread?['voice_enabled'] == true) ||
               _thread?['voice_call'] != null)
             IconButton(
               tooltip: associationText(context, 'اتصال صوتي'),

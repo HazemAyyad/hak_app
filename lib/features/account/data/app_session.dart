@@ -221,6 +221,70 @@ class AppSession extends ChangeNotifier {
     _emit();
   }
 
+  Future<Map<String, dynamic>> appleRequest(
+    String method,
+    String action, {
+    bool authenticated = false,
+    Map<String, dynamic>? payload,
+  }) async {
+    final token = _token;
+    final generation = _generation;
+    if (authenticated && (!beneficiary || token == null)) {
+      throw StateError('Beneficiary session required');
+    }
+    final result = await _request(
+      method,
+      '/account/apple$action',
+      token: authenticated ? token : null,
+      data: payload,
+    );
+    if (_disposed || generation != _generation) {
+      throw StateError('Session changed');
+    }
+    return result;
+  }
+
+  Future<bool> loginWithApple(
+    String code,
+    String nonce, {
+    required bool mergeGuest,
+  }) async {
+    if (busy || profile != null || religious.profile != null) return false;
+    busy = true;
+    error = null;
+    final generation = ++_generation;
+    _emit();
+    try {
+      final data = await _request(
+        'POST',
+        '/account/apple/login',
+        data: {'code': code, 'nonce': nonce, 'device': await deviceInfo()},
+      );
+      if (_disposed || generation != _generation) return false;
+      _handlingReligious = true;
+      try {
+        if (data['religious_session'] case final Map session) {
+          await religious.acceptSession(
+            Map<String, dynamic>.from(session),
+            guest: religious.entities(),
+            mergeGuest: mergeGuest,
+          );
+        }
+        _observedReligiousToken = religious.token;
+      } finally {
+        _handlingReligious = false;
+      }
+      if (_disposed || generation != _generation) return false;
+      await _accept(data, generation);
+      return verified && generation == _generation;
+    } finally {
+      if (generation == _generation) {
+        busy = false;
+        _emit();
+      }
+    }
+  }
+
   Future<bool> login(
     String email,
     String password, {

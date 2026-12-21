@@ -418,6 +418,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             builder: (_) => AssociationHome(
               session: _appSession,
               accountPush: _accountPush,
+              onReturnToHaq: _returnFromAssociation,
             ),
           ),
         );
@@ -435,6 +436,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
     if (mounted && openHaq == true) _selectSection(AppSection.home);
+  }
+
+  void _returnFromAssociation() {
+    if (!mounted) return;
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).popUntil((route) => route.isFirst);
+    unawaited(_selectSection(AppSection.home, showGuide: false));
   }
 
   @override
@@ -1241,6 +1251,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     controller: _religious,
     appSession: _appSession,
     onOpenAdmin: _openAdmin,
+    onReturnToHaq: _returnFromAssociation,
     accountPush: _accountPush,
     beforeBackup: () async {
       await _reminders?.settings.flush();

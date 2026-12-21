@@ -23,13 +23,18 @@ class AssociationSearchableSelect<T> extends FormField<T> {
              onTap: !enabled
                  ? null
                  : () async {
-                     final result = await showDialog<DropdownMenuItem<T>>(
-                       context: context,
-                       builder: (context) => _SelectDialog<T>(
-                         items: items,
-                         selected: field.value,
-                       ),
-                     );
+                     final result =
+                         await showModalBottomSheet<DropdownMenuItem<T>>(
+                           context: context,
+                           isScrollControlled: true,
+                           useSafeArea: true,
+                           showDragHandle: true,
+                           builder: (context) => _SelectDialog<T>(
+                             items: items,
+                             selected: field.value,
+                             label: decoration.labelText,
+                           ),
+                         );
                      if (result == null || !context.mounted) return;
                      field.didChange(result.value);
                      onChanged(result.value);
@@ -44,7 +49,7 @@ class AssociationSearchableSelect<T> extends FormField<T> {
                child: Row(
                  children: [
                    Expanded(child: selected?.child ?? const SizedBox.shrink()),
-                   const Icon(Icons.arrow_drop_down),
+                   const Icon(Icons.search, size: 20),
                  ],
                ),
              ),
@@ -66,9 +71,14 @@ class _AssociationSearchableSelectState<T> extends FormFieldState<T> {
 }
 
 class _SelectDialog<T> extends StatefulWidget {
-  const _SelectDialog({required this.items, required this.selected});
+  const _SelectDialog({
+    required this.items,
+    required this.selected,
+    this.label,
+  });
   final List<DropdownMenuItem<T>> items;
   final T? selected;
+  final String? label;
 
   @override
   State<_SelectDialog<T>> createState() => _SelectDialogState<T>();
@@ -76,6 +86,13 @@ class _SelectDialog<T> extends StatefulWidget {
 
 class _SelectDialogState<T> extends State<_SelectDialog<T>> {
   String _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   String _label(BuildContext context, DropdownMenuItem<T> item) {
     final child = item.child;
@@ -102,46 +119,85 @@ class _SelectDialogState<T> extends State<_SelectDialog<T>> {
               _normalize('${item.value ?? ''}').contains(query),
         )
         .toList();
-    return AlertDialog(
-      title: Text(english ? 'Select an option' : 'اختر من القائمة'),
-      content: SizedBox(
-        width: 440,
-        height: 360,
-        child: Column(
-          children: [
-            TextField(
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: english ? 'Search' : 'بحث',
-                border: const OutlineInputBorder(),
-              ),
-              onChanged: (value) => setState(() => _query = value),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: items.isEmpty
-                  ? Center(
-                      child: Text(english ? 'No results' : 'لا توجد نتائج'),
-                    )
-                  : ListView.builder(
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        final item = items[index];
-                        return ListTile(
-                          enabled: item.enabled,
-                          title: item.child,
-                          selected: item.value == widget.selected,
-                          trailing: item.value == widget.selected
-                              ? const Icon(Icons.check)
-                              : null,
-                          onTap: item.enabled
-                              ? () => Navigator.pop(context, item)
-                              : null,
-                        );
-                      },
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: FractionallySizedBox(
+          heightFactor: .72,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.label ??
+                            (english ? 'Select an option' : 'اختر من القائمة'),
+                        style: theme.textTheme.titleLarge,
+                      ),
                     ),
+                    CloseButton(onPressed: () => Navigator.pop(context)),
+                  ],
+                ),
+                TextField(
+                  controller: _search,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: english ? 'Search' : 'بحث',
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (value) => setState(() => _query = value),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: items.isEmpty
+                      ? Center(
+                          child: ListView(
+                            shrinkWrap: true,
+                            children: [
+                              const Icon(Icons.search_off, size: 36),
+                              Text(
+                                english ? 'No results' : 'لا توجد نتائج',
+                                textAlign: TextAlign.center,
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  _search.clear();
+                                  setState(() => _query = '');
+                                },
+                                child: Text(
+                                  english ? 'Clear search' : 'امسح البحث',
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.builder(
+                          itemCount: items.length,
+                          itemBuilder: (context, index) {
+                            final item = items[index];
+                            return ListTile(
+                              enabled: item.enabled,
+                              title: item.child,
+                              selected: item.value == widget.selected,
+                              selectedTileColor:
+                                  theme.colorScheme.primaryContainer,
+                              trailing: item.value == widget.selected
+                                  ? const Icon(Icons.check)
+                                  : null,
+                              onTap: item.enabled
+                                  ? () => Navigator.pop(context, item)
+                                  : null,
+                            );
+                          },
+                        ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

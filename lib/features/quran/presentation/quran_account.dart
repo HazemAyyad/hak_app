@@ -11,6 +11,7 @@ import '../../account/data/facebook_account.dart';
 import '../../account/presentation/profile_photo_editor.dart';
 import '../../account/presentation/beneficiary_enrollment_page.dart';
 import '../../account/presentation/beneficiary_recovery_page.dart';
+import '../../account/presentation/association_apple_page.dart';
 
 class QuranAccountPage extends StatefulWidget {
   const QuranAccountPage({
@@ -400,6 +401,14 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                             ),
                           ),
                           const SizedBox(height: 18),
+                          if (appSession != null &&
+                              !creating &&
+                              !account.sessionExpired &&
+                              associationAppleSupported)
+                            AssociationAppleSignInButton(
+                              session: appSession,
+                              mergeGuest: mergeGuest,
+                            ),
                           if (account.sessionExpired)
                             Text(
                               context.accountLabel(

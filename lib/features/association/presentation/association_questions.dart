@@ -1,6 +1,8 @@
 import 'association_searchable_select.dart';
 import 'association_labels.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:flutter/services.dart';
 
 Future<Map<String, dynamic>> associationDeviceLocation() async {
@@ -69,8 +71,29 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
   Future<void> _location(String key) async {
     setState(() => _busy.add(key));
     try {
-      final location = await associationDeviceLocation();
-      if (mounted) widget.onChanged(key, location);
+      var location = widget.answers[key] as Map?;
+      if (location == null) {
+        try {
+          location = await associationDeviceLocation();
+        } catch (_) {
+          // The map can still be used without a device fix.
+        }
+      }
+      if (!mounted) return;
+      final latitude = double.tryParse('${location?['latitude']}');
+      final longitude = double.tryParse('${location?['longitude']}');
+      final initial = latitude == null || longitude == null
+          ? null
+          : LatLng(latitude, longitude);
+      final selected = await Navigator.of(context).push<LatLng>(
+        MaterialPageRoute(builder: (_) => _AssociationLocationPage(initial)),
+      );
+      if (mounted && selected != null) {
+        widget.onChanged(key, {
+          'latitude': selected.latitude,
+          'longitude': selected.longitude,
+        });
+      }
     } catch (error) {
       if (mounted) widget.onError?.call(error);
     } finally {
@@ -244,7 +267,7 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
                 OutlinedButton.icon(
                   onPressed: () => _location(key),
                   icon: const Icon(Icons.my_location),
-                  label: const AssociationText('تحديد موقعي الحالي'),
+                  label: const AssociationText('اختيار الموقع على الخريطة'),
                 ),
               if (state.hasError)
                 Text(
@@ -295,5 +318,71 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
           child: _question(field),
         ),
     ],
+  );
+}
+
+class _AssociationLocationPage extends StatefulWidget {
+  const _AssociationLocationPage(this.initial);
+
+  final LatLng? initial;
+
+  @override
+  State<_AssociationLocationPage> createState() =>
+      _AssociationLocationPageState();
+}
+
+class _AssociationLocationPageState extends State<_AssociationLocationPage> {
+  late LatLng? _selected = widget.initial;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const AssociationText('اختيار الموقع على الخريطة')),
+    body: Stack(
+      children: [
+        FlutterMap(
+          options: MapOptions(
+            initialCenter: widget.initial ?? const LatLng(28, 31),
+            initialZoom: widget.initial == null ? 5 : 15,
+            onTap: (_, point) => setState(() => _selected = point),
+          ),
+          children: [
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'com.haqfoundation.haq_app',
+            ),
+            MarkerLayer(
+              markers: [
+                if (_selected != null)
+                  Marker(
+                    point: _selected!,
+                    alignment: Alignment.topCenter,
+                    child: Icon(
+                      Icons.location_on,
+                      color: Theme.of(context).colorScheme.primary,
+                      size: 40,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        const PositionedDirectional(
+          bottom: 4,
+          end: 4,
+          child: Material(child: Text('© OpenStreetMap contributors')),
+        ),
+      ],
+    ),
+    bottomNavigationBar: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: FilledButton(
+          onPressed: _selected == null
+              ? null
+              : () => Navigator.pop(context, _selected),
+          child: const AssociationText('تأكيد الموقع'),
+        ),
+      ),
+    ),
   );
 }

@@ -1,10 +1,10 @@
 import 'association_labels.dart';
+import 'association_sweet_alert.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../account/data/app_session.dart';
 import '../../admin/data/association_store.dart';
-import '../../admin/presentation/admin_workspace_page.dart'
-    show workspaceError, workspaceConfirm;
+import '../../admin/presentation/admin_workspace_page.dart' show workspaceError;
 import 'package:url_launcher/url_launcher.dart';
 import '../data/association_portal_repository.dart';
 import 'association_guard.dart';
@@ -205,6 +205,7 @@ class _AssociationInvitationDetailState
   final _comment = TextEditingController();
   int _rating = 5;
   bool _busy = false;
+  String? _pendingResponse;
   String? _error;
   @override
   void initState() {
@@ -220,12 +221,29 @@ class _AssociationInvitationDetailState
 
   Future<void> _load() async {
     try {
+      await widget.repository.syncReceipts();
       final data = await widget.repository.read(
         'invitations/${widget.invitationId}',
       );
+      final queued = await widget.repository.store.queue(authority: 'portal');
+      final reply = queued
+          .where(
+            (row) =>
+                row['path'] == 'invitations/${widget.invitationId}/action' &&
+                row['state'] != 'conflict' &&
+                [
+                  'will_attend',
+                  'declined',
+                ].contains((row['input'] as Map?)?['action']),
+          )
+          .firstOrNull;
       if (mounted) {
         setState(() {
+          _error = null;
           _data = data;
+          _pendingResponse = data['state']?['response'] == null
+              ? ((reply?['input'] as Map?)?['action'] as String?)
+              : null;
           _rating = (data['state']?['rating'] as num?)?.toInt() ?? 5;
           _comment.text = data['state']?['comment'] as String? ?? '';
         });
@@ -244,13 +262,19 @@ class _AssociationInvitationDetailState
 
   Future<void> _action(String action) async {
     if (action == 'will_attend' || action == 'declined') {
-      final yes = await workspaceConfirm(
+      final yes = await confirmAssociationAction(
         context,
-        associationText(
+        title: associationText(
           context,
           action == 'will_attend' ? 'تأكيد الحضور' : 'تأكيد الاعتذار',
         ),
-        associationText(context, 'الرد نهائي ولا يمكنك تغييره بعد التأكيد.'),
+        message: associationText(
+          context,
+          'الرد نهائي ولا يمكنك تغييره بعد التأكيد.',
+        ),
+        confirmLabel: associationText(context, 'تأكيد'),
+        cancelLabel: associationText(context, 'رجوع'),
+        icon: Icons.event_available_outlined,
       );
       if (!mounted || !yes) return;
     }
@@ -272,6 +296,9 @@ class _AssociationInvitationDetailState
       );
       if (!mounted) return;
       if (result['queued'] == true) {
+        if (action == 'will_attend' || action == 'declined') {
+          setState(() => _pendingResponse = action);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: AssociationText('حُفظ الرد للمزامنة عند الاتصال.'),
@@ -297,6 +324,15 @@ class _AssociationInvitationDetailState
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text('${_data?['event']?['name'] ?? 'تفاصيل الدعوة'}'),
+      actions: [
+        IconButton(
+          onPressed: _busy ? null : _load,
+          tooltip: MaterialLocalizations.of(
+            context,
+          ).refreshIndicatorSemanticLabel,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
     ),
     body: ListView(
       padding: const EdgeInsets.all(20),
@@ -355,6 +391,18 @@ class _AssociationInvitationDetailState
             Text(
               'ردك على الدعوة: ${_data!['state']['response'] == 'will_attend' ? 'سأحضر' : 'أعتذر عن الحضور'}',
             ),
+          if (_pendingResponse != null)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.sync),
+                title: const AssociationText('بانتظار المزامنة'),
+                subtitle: AssociationText(
+                  _pendingResponse == 'will_attend'
+                      ? 'سأحضر'
+                      : 'أعتذر عن الحضور',
+                ),
+              ),
+            ),
           if (_data!['can_confirm'] == true)
             FilledButton(
               onPressed:
@@ -368,6 +416,7 @@ class _AssociationInvitationDetailState
               ),
             ),
           if (_data!['can_respond'] == true &&
+              _pendingResponse == null &&
               _data!['state']?['response'] == null)
             Wrap(
               spacing: 8,

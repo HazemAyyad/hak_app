@@ -1,9 +1,14 @@
 import 'association_labels.dart';
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
+import 'package:path_provider/path_provider.dart';
 import '../../account/data/app_session.dart';
+import '../../account/presentation/association_apple_page.dart';
 import '../../admin/data/association_store.dart';
 import '../../admin/presentation/admin_workspace_page.dart'
     show workspaceError, workspaceConfirm;
@@ -11,6 +16,7 @@ import '../data/association_portal_repository.dart';
 import 'association_attachment_page.dart';
 import 'association_guard.dart';
 import 'association_questions.dart';
+import 'association_sweet_alert.dart';
 import 'association_family_requests_page.dart';
 
 class AssociationProfilePage extends StatefulWidget {
@@ -30,6 +36,8 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
   bool _busy = false, _uploading = false;
   bool _allowPop = false, _restoredDraft = false;
   Timer? _draftTimer;
+  Uint8List? _photo;
+  String? _photoId;
   late final owner = '${widget.session.profile?['id']}';
   @override
   void initState() {
@@ -70,9 +78,116 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
             _restoredDraft = true;
           }
         });
+        unawaited(_loadPhoto(data['record']['personal_photo']));
       }
     } catch (error) {
       if (mounted) setState(() => _error = workspaceError(error));
+    }
+  }
+
+  Future<void> _loadPhoto(dynamic value) async {
+    final id = associationAttachmentId(value);
+    if (id == _photoId) return;
+    _photoId = id;
+    setState(() => _photo = null);
+    if (id == null) return;
+    Directory? temporary;
+    try {
+      final root = await getTemporaryDirectory();
+      final folder = await root.createTemp('haq-profile-photo-');
+      temporary = folder;
+      final file = File('${folder.path}/photo');
+      final metadata = await widget.session.downloadAssociationAttachment(
+        'media/$id',
+        file.path,
+      );
+      if (!(metadata['mime'] as String? ?? '').startsWith('image/')) return;
+      final digest = await sha256.bind(file.openRead()).first;
+      if (digest.toString() != metadata['sha256']) return;
+      final bytes = await file.readAsBytes();
+      if (mounted && _photoId == id && _repository?.current == true) {
+        setState(() => _photo = bytes);
+      }
+    } catch (_) {
+      // The profile remains available when its photo cannot be loaded.
+    } finally {
+      try {
+        await temporary?.delete(recursive: true);
+      } on FileSystemException {
+        // The operating system can reclaim temporary files.
+      }
+    }
+  }
+
+  Future<void> _changePhoto() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AssociationText(
+              'تغيير الصورة',
+              style: Theme.of(sheet).textTheme.titleLarge,
+            ),
+            if (Platform.isAndroid || Platform.isIOS)
+              ListTile(
+                title: const AssociationText('التقاط صورة'),
+                leading: const Icon(Icons.photo_camera_outlined),
+                onTap: () => Navigator.pop(sheet, ImageSource.camera),
+              ),
+            ListTile(
+              title: const AssociationText('اختيار من المعرض'),
+              leading: const Icon(Icons.photo_library_outlined),
+              onTap: () => Navigator.pop(sheet, ImageSource.gallery),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(sheet),
+              child: const AssociationText('إلغاء'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted || _repository?.current != true) return;
+    setState(() => _uploading = true);
+    try {
+      final file = source == ImageSource.camera
+          ? await ImagePicker().pickImage(
+              source: ImageSource.camera,
+              maxWidth: 1600,
+              imageQuality: 88,
+              requestFullMetadata: false,
+            )
+          : await openFile(
+              acceptedTypeGroups: const [
+                XTypeGroup(
+                  label: 'Images',
+                  extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'],
+                  uniformTypeIdentifiers: ['public.image'],
+                ),
+              ],
+            );
+      if (file == null || !mounted || _repository?.current != true) return;
+      final photo = await _repository!.upload(
+        0,
+        'personal_photo',
+        file,
+        startPath: 'profile/transfers',
+      );
+      if (!mounted || _repository?.current != true) return;
+      setState(() {
+        _answers['personal_photo'] = photo;
+        _changed.add('personal_photo');
+        _uploading = false;
+      });
+      await _save(photoOnly: true);
+    } catch (error) {
+      if (mounted)
+        await showAssociationSweetAlert(context, false, workspaceError(error));
+    } finally {
+      if (mounted) setState(() => _uploading = false);
     }
   }
 
@@ -83,39 +198,37 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
   }
 
   Future<void> _redeemCategoryCode() async {
-    final controller = TextEditingController();
-    final code = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          associationEnglishSelected(context)
-              ? 'Category access code'
-              : 'كود الانضمام لفئة',
+    var enteredCode = '';
+    final code = await showAssociationActionSheet<String>(
+      context,
+      title: associationEnglishSelected(context)
+          ? 'Category access code'
+          : 'إدخال كود الفئة',
+      content: (ctx) => TextField(
+        onChanged: (value) => enteredCode = value,
+        autocorrect: false,
+        textCapitalization: TextCapitalization.characters,
+        maxLength: 16,
+        decoration: InputDecoration(
+          labelText: associationEnglishSelected(ctx)
+              ? 'Category code'
+              : 'كود الفئة',
         ),
-        content: TextField(
-          controller: controller,
-          autocorrect: false,
-          textCapitalization: TextCapitalization.characters,
-          maxLength: 16,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const AssociationText('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (controller.text.trim().length == 16)
-                Navigator.pop(ctx, controller.text.trim());
-            },
-            child: Text(
-              associationEnglishSelected(context) ? 'Join' : 'انضمام',
-            ),
-          ),
-        ],
       ),
+      actions: (ctx) => [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const AssociationText('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (enteredCode.trim().length == 16)
+              Navigator.pop(ctx, enteredCode.trim());
+          },
+          child: Text(associationEnglishSelected(context) ? 'Add' : 'إضافة'),
+        ),
+      ],
     );
-    controller.dispose();
     if (code == null || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -142,8 +255,12 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
     }
   }
 
-  Future<void> _save() async {
-    if (_busy || _uploading || !_form.currentState!.validate()) return;
+  Future<void> _save({bool photoOnly = false}) async {
+    if (_busy ||
+        _uploading ||
+        (!photoOnly && !_form.currentState!.validate())) {
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -256,14 +373,12 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
       },
       child: Scaffold(
         appBar: AppBar(title: const AssociationText('ملفي لدى الجمعية')),
-        bottomNavigationBar: _data != null
+        bottomNavigationBar: _data != null && _changed.isNotEmpty
             ? SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
                   child: FilledButton.icon(
-                    onPressed: _busy || _uploading || _changed.isEmpty
-                        ? null
-                        : _save,
+                    onPressed: _busy || _uploading ? null : _save,
                     icon: const Icon(Icons.save_outlined),
                     label: const AssociationText('حفظ تعديلاتي'),
                   ),
@@ -301,36 +416,60 @@ class _AssociationProfilePageState extends State<AssociationProfilePage> {
                   ),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(14),
                     child: Column(
                       children: [
+                        CircleAvatar(
+                          radius: 34,
+                          backgroundImage: _photo == null
+                              ? null
+                              : MemoryImage(_photo!),
+                          child: _photo == null
+                              ? const Icon(Icons.person_outline, size: 28)
+                              : null,
+                        ),
+                        const SizedBox(height: 8),
                         Text(
                           '${_data!['record']['full_name']}',
-                          style: Theme.of(context).textTheme.titleLarge,
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
                         Text(
                           'كود الملف: ${_data!['access_code'] ?? 'لم يُصدر بعد'}',
                         ),
-                        const SizedBox(height: 16),
-                        Container(
-                          color: Colors.white,
-                          child: QrImageView(
-                            data: '${_data!['qr_payload']}',
-                            size: MediaQuery.sizeOf(context).width < 360
-                                ? 180
-                                : 220,
-                            semanticsLabel: 'رمز ملف المستفيد للحضور والتسليم',
+                        if ((_data!['editable_fields'] as List).contains(
+                          'personal_photo',
+                        ))
+                          OutlinedButton.icon(
+                            onPressed:
+                                _busy || _uploading || _changed.isNotEmpty
+                                ? null
+                                : _changePhoto,
+                            icon: const Icon(Icons.photo_camera_outlined),
+                            label: const AssociationText('تغيير الصورة'),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        const AssociationText(
-                          'اعرض الرمز للموظف المخوّل عند الحضور أو استلام المساعدة.',
-                        ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 20),
+                if (associationAppleSupported)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.apple),
+                      title: AssociationText('طرق تسجيل الدخول'),
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => AssociationGuard(
+                            session: widget.session,
+                            account: owner,
+                            child: AssociationApplePage(
+                              session: widget.session,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 const AssociationText(
                   'يمكنك تعديل العنوان وأرقام التواصل مباشرة. أي حقل إضافي يحتاج أن تفتحه الإدارة للتصحيح.',
                 ),

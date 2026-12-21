@@ -4,6 +4,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../account/presentation/account_sign_out_button.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../app_refresh.dart';
+import '../../../core/branding/haq_logo.dart';
 import '../../account/data/app_session.dart';
 import '../../admin/data/association_store.dart';
 import '../../admin/presentation/admin_workspace_page.dart' show workspaceError;
@@ -18,9 +20,15 @@ import 'association_conversations_page.dart';
 import 'association_pending_page.dart';
 
 class AssociationHome extends StatefulWidget {
-  const AssociationHome({super.key, required this.session, this.accountPush});
+  const AssociationHome({
+    super.key,
+    required this.session,
+    this.accountPush,
+    this.onReturnToHaq,
+  });
   final AppSession session;
   final AccountPushController? accountPush;
+  final VoidCallback? onReturnToHaq;
   @override
   State<AssociationHome> createState() => _HomeState();
 }
@@ -32,6 +40,7 @@ class _HomeState extends State<AssociationHome> {
   Map profile = {};
   List<Map> forms = [], invitations = [], notices = [];
   bool busy = false, cached = false;
+  bool _pullRefreshing = false;
   String? failure;
   String tr(String ar, String en) =>
       associationEnglishSelected(context) ? en : ar;
@@ -59,10 +68,11 @@ class _HomeState extends State<AssociationHome> {
     super.dispose();
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool fromPull = false}) async {
     if (busy) return;
     setState(() {
       busy = true;
+      _pullRefreshing = fromPull;
       failure = null;
     });
     try {
@@ -95,14 +105,16 @@ class _HomeState extends State<AssociationHome> {
       if (mounted) {
         setState(() {
           failure = workspaceError(e);
-          profile = {};
-          forms = [];
-          invitations = [];
-          notices = [];
+          cached = profile.isNotEmpty;
         });
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() {
+          busy = false;
+          _pullRefreshing = false;
+        });
+      }
     }
   }
 
@@ -123,47 +135,56 @@ class _HomeState extends State<AssociationHome> {
       details();
       return;
     }
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => AssociationGuard(
-        session: session,
-        account: owner,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${profile['record']['full_name']}',
-                  style: Theme.of(ctx).textTheme.titleLarge,
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (ctx) => AssociationGuard(
+          session: session,
+          account: owner,
+          child: Scaffold(
+            backgroundColor: const Color(0xff124934),
+            appBar: AppBar(
+              backgroundColor: const Color(0xff124934),
+              foregroundColor: Colors.white,
+              title: Text(tr('بطاقتي', 'My card')),
+            ),
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${profile['record']['full_name']}',
+                      style: Theme.of(
+                        ctx,
+                      ).textTheme.titleLarge?.copyWith(color: Colors.white),
+                    ),
+                    const SizedBox(height: 14),
+                    Center(
+                      child: QrImageView(
+                        data: code,
+                        backgroundColor: Colors.white,
+                        size: (MediaQuery.sizeOf(ctx).width - 48)
+                            .clamp(0, 320)
+                            .toDouble(),
+                      ),
+                    ),
+                    Text(
+                      '${profile['access_code'] ?? ''}',
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    Text(
+                      tr(
+                        'اعرض الرمز للموظف عند الحضور أو الاستلام',
+                        'Show this code to staff at check-in or collection',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 14),
-                Center(
-                  child: QrImageView(
-                    data: code,
-                    backgroundColor: Colors.white,
-                    size: 240,
-                  ),
-                ),
-                Text(
-                  '${profile['access_code'] ?? ''}',
-                  textDirection: TextDirection.ltr,
-                ),
-                Text(
-                  tr(
-                    'اعرض الرمز للموظف عند الحضور أو الاستلام',
-                    'Show this code to staff at check-in or collection',
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(tr('إغلاق', 'Close')),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -178,7 +199,7 @@ class _HomeState extends State<AssociationHome> {
       style: FilledButton.styleFrom(
         backgroundColor: Theme.of(context).colorScheme.surface,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
-        minimumSize: const Size(0, 56),
+        minimumSize: const Size(0, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       onPressed: tap,
@@ -195,35 +216,115 @@ class _HomeState extends State<AssociationHome> {
       ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
     ),
   );
-  void requests() =>
-      open(AssociationPortalPage(session: session, showRequests: true));
-  void details() => open(AssociationProfilePage(session: session));
+  void requests() => _tab(1, showRequests: true);
+  void details() => _tab(3);
   void inbox() => open(AssociationInboxPage(session: session));
-  void invite([int? id]) =>
+  void invite([int? id]) {
+    if (id == null) {
+      _tab(2);
+    } else {
       open(AssociationInvitationsPage(session: session, invitationId: id));
-  Widget tile(
-    IconData icon,
-    String name,
-    String? subtitle,
-    VoidCallback tap,
-  ) => Card(
-    elevation: 0,
-    margin: const EdgeInsets.only(bottom: 8),
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-      leading: CircleAvatar(
-        backgroundColor: const Color(0xffe0f3eb),
-        foregroundColor: const Color(0xff086454),
-        child: Icon(icon),
+    }
+  }
+
+  void _tab(int index, {bool showRequests = false}) {
+    if (index == 0) {
+      unawaited(refresh());
+      return;
+    }
+    final page = switch (index) {
+      1 => AssociationPortalPage(
+        session: session,
+        showRequests: showRequests,
+        showSignOut: false,
       ),
-      title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-      subtitle: subtitle == null
-          ? null
-          : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: tap,
-    ),
-  );
+      2 => AssociationInvitationsPage(session: session),
+      _ => AssociationProfilePage(session: session),
+    };
+    open(
+      Builder(
+        builder: (context) => Scaffold(
+          body: page,
+          bottomNavigationBar: _navigation(index, (next) async {
+            if (next == index) return;
+            final route = ModalRoute.of(context);
+            await Navigator.of(context).maybePop();
+            if (!mounted || route?.isCurrent != false) return;
+            _tab(next);
+          }),
+        ),
+      ),
+    );
+  }
+
+  Widget _navigation(int selected, ValueChanged<int> onSelect) =>
+      NavigationBarTheme(
+        data: NavigationBarThemeData(
+          backgroundColor: const Color(0xff124934),
+          indicatorColor: const Color(0xffdbeaca),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              color: Colors.white,
+              fontWeight: states.contains(WidgetState.selected)
+                  ? FontWeight.bold
+                  : FontWeight.w500,
+            ),
+          ),
+          iconTheme: WidgetStateProperty.resolveWith(
+            (states) => IconThemeData(
+              color: states.contains(WidgetState.selected)
+                  ? const Color(0xff124934)
+                  : Colors.white,
+            ),
+          ),
+        ),
+        child: NavigationBar(
+          height: 64,
+          selectedIndex: selected,
+          onDestinationSelected: onSelect,
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.home_outlined),
+              label: tr('الرئيسية', 'Home'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.assignment_outlined),
+              label: tr('الخدمات', 'Services'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.event_outlined),
+              label: tr('الدعوات', 'Invitations'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.person_outline),
+              label: tr('ملفي', 'Profile'),
+            ),
+          ],
+        ),
+      );
+  Widget tile(IconData icon, String name, String? subtitle, VoidCallback tap) =>
+      Card(
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 8),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          leading: CircleAvatar(
+            radius: 17,
+            backgroundColor: const Color(0xffe0f3eb),
+            foregroundColor: const Color(0xff086454),
+            child: Icon(icon, size: 19),
+          ),
+          title: Text(
+            name,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          subtitle: subtitle == null
+              ? null
+              : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: tap,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -245,7 +346,9 @@ class _HomeState extends State<AssociationHome> {
         ? tr('تعديل الطلب', 'Correct request')
         : due != null
         ? tr('عرض الدعوة', 'View invitation')
-        : tr('الخدمات وطلباتي', 'Services and requests');
+        : latest != null
+        ? tr('عرض طلباتي', 'View my requests')
+        : tr('عرض الخدمات', 'View services');
     final status = latest?['submission']?['status'];
     final requestStatus =
         {
@@ -259,46 +362,98 @@ class _HomeState extends State<AssociationHome> {
         ? (fix['submission']['reason'] ??
               tr('بحاجة لتصحيح', 'Correction requested'))
         : due?['message'] ?? requestStatus;
-    final name = profile['record']?['full_name'] ?? '';
+    final name = profile['record']?['full_name']?.toString() ?? '';
     return AssociationGuard(
       session: session,
       account: owner,
       child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          titleSpacing: 12,
+          title: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: Image.asset(
+                  'assets/branding/haq_app_icon.png',
+                  width: 34,
+                  height: 34,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  name.isEmpty
+                      ? tr('خدمات الجمعية', 'Association services')
+                      : tr('أهلًا، $name', 'Hello, $name'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              onPressed: inbox,
+              icon: const Icon(Icons.notifications_outlined, size: 21),
+              tooltip: tr('الإشعارات', 'Inbox'),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 132),
+              child: OutlinedButton(
+                onPressed:
+                    widget.onReturnToHaq ??
+                    () => Navigator.of(
+                      context,
+                    ).popUntil((route) => route.isFirst),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Color(0xff76988a)),
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset(
+                      haqLogoAsset(darkBackground: true),
+                      width: 22,
+                      height: 22,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        tr('الانتقال إلى حق', 'Back to Haq'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
         backgroundColor: Theme.of(context).brightness == Brightness.light
             ? const Color(0xfff6f8f6)
             : null,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: 0,
-          onDestinationSelected: (index) {
-            [refresh, requests, inbox, details][index]();
-          },
-          destinations: [
-            NavigationDestination(
-              icon: const Icon(Icons.home_outlined),
-              label: tr('الرئيسية', 'Home'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.assignment_outlined),
-              label: tr('طلباتي', 'Requests'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.notifications_outlined),
-              label: tr('الإشعارات', 'Inbox'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.person_outline),
-              label: tr('ملفي', 'Profile'),
-            ),
-          ],
-        ),
+        bottomNavigationBar: _navigation(0, _tab),
         body: SafeArea(
-          child: RefreshIndicator(
-            onRefresh: refresh,
+          child: AppRefreshRegion(
+            onRefresh: () => refresh(fromPull: true),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(14),
               children: [
-                if (profile.isEmpty && busy)
+                if (profile.isEmpty && busy && !_pullRefreshing)
                   const Center(child: CircularProgressIndicator()),
                 if (failure != null)
                   tile(
@@ -308,40 +463,6 @@ class _HomeState extends State<AssociationHome> {
                     refresh,
                   ),
                 if (profile.isNotEmpty) ...[
-                  Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.asset(
-                          'assets/branding/haq_app_icon.png',
-                          height: 50,
-                          width: 50,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr('خدمات الجمعية', 'Association services'),
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            Text(
-                              tr('أهلًا، $name', 'Hello, $name'),
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: card,
-                        icon: const Icon(Icons.qr_code),
-                        label: Text(tr('بطاقتي', 'My card')),
-                      ),
-                    ],
-                  ),
                   if (cached)
                     Text(
                       tr(
@@ -349,15 +470,15 @@ class _HomeState extends State<AssociationHome> {
                         'Saved copy • Pull to refresh',
                       ),
                     ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 4),
                   Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(24),
-                      gradient: const LinearGradient(
-                        colors: [Color(0xff107761), Color(0xff06453e)],
-                      ),
+                      color: fix != null || due != null
+                          ? const Color(0xffffe2a9)
+                          : const Color(0xff124934),
                     ),
-                    padding: const EdgeInsets.all(22),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -365,19 +486,29 @@ class _HomeState extends State<AssociationHome> {
                           fix != null || due != null
                               ? tr('بانتظارك', 'Needs attention')
                               : tr('خدماتي', 'My services'),
-                          style: const TextStyle(color: Color(0xffc8f6eb)),
+                          style: TextStyle(
+                            color: fix != null || due != null
+                                ? const Color(0xff704407)
+                                : const Color(0xffc8f6eb),
+                          ),
                         ),
                         Text(
                           '$title',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 23,
+                          style: TextStyle(
+                            color: fix != null || due != null
+                                ? const Color(0xff522d03)
+                                : Colors.white,
+                            fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         Text(
                           '$subtitle',
-                          style: const TextStyle(color: Colors.white),
+                          style: TextStyle(
+                            color: fix != null || due != null
+                                ? const Color(0xff522d03)
+                                : Colors.white,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         FilledButton(
@@ -395,8 +526,10 @@ class _HomeState extends State<AssociationHome> {
                               );
                             } else if (due != null) {
                               invite(due['id'] as int);
+                            } else if (latest != null) {
+                              requests();
                             } else {
-                              open(AssociationPortalPage(session: session));
+                              _tab(1);
                             }
                           },
                           child: Text(action),
@@ -407,16 +540,12 @@ class _HomeState extends State<AssociationHome> {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      quick(
-                        Icons.assignment_outlined,
-                        tr('طلباتي', 'Requests'),
-                        requests,
-                      ),
+                      quick(Icons.qr_code, tr('بطاقتي', 'My card'), card),
                       const SizedBox(width: 10),
                       quick(
-                        Icons.chat_bubble_outline,
-                        tr('الدعم', 'Support'),
-                        support,
+                        Icons.event_outlined,
+                        tr('دعواتي', 'My invitations'),
+                        () => invite(),
                       ),
                     ],
                   ),
@@ -462,13 +591,12 @@ class _HomeState extends State<AssociationHome> {
                     details,
                   ),
                 ],
-                if (profile.isEmpty)
-                  tile(
-                    Icons.headset_mic_outlined,
-                    tr('الدعم الفني', 'Support'),
-                    null,
-                    support,
-                  ),
+                tile(
+                  Icons.headset_mic_outlined,
+                  tr('الدعم الفني', 'Support'),
+                  null,
+                  support,
+                ),
                 tile(
                   Icons.chat_bubble_outline,
                   tr('التواصل مع الجمعية', 'Contact the association'),

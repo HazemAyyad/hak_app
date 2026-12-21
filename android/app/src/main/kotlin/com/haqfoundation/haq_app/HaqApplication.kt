@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.ImageView
 import android.widget.TextView
 import com.hiennv.flutter_callkit_incoming.CallkitIncomingActivity
@@ -41,31 +42,40 @@ class HaqApplication : Application(), Application.ActivityLifecycleCallbacks {
             activity.startActivity(TransparentActivity.getIntent(activity, action, data))
             activity.finish()
         }
-        configureSwipe(activity, CallkitResources.id.ivAcceptCall, CallkitResources.id.tvAccept, "اسحب للأعلى للرد")
-        configureSwipe(activity, CallkitResources.id.ivDeclineCall, CallkitResources.id.tvDecline, "اسحب للأعلى للرفض")
+        configureCallAction(activity, CallkitResources.id.ivAcceptCall, CallkitResources.id.tvAccept, "الرد")
+        configureCallAction(activity, CallkitResources.id.ivDeclineCall, CallkitResources.id.tvDecline, "رفض")
     }
 
-    private fun configureSwipe(activity: Activity, buttonId: Int, labelId: Int, hint: String) {
+    private fun configureCallAction(activity: Activity, buttonId: Int, labelId: Int, title: String) {
         val button = activity.findViewById<View>(buttonId)
         val label = activity.findViewById<TextView>(labelId)
-        label.text = "↑  $hint"
-        label.textSize = 13f
-        button.contentDescription = hint
+        label.text = title
+        label.textSize = 16f
+        button.contentDescription = title
         val travel = activity.dp(56).toFloat()
+        val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
         var origin = 0f
+        var originX = 0f
+        var dragged = false
         button.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     view.animate().cancel()
                     origin = event.rawY
+                    originX = event.rawX
+                    dragged = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    dragged = dragged || kotlin.math.abs(event.rawY - origin) > touchSlop ||
+                        kotlin.math.abs(event.rawX - originX) > touchSlop
                     view.translationY = (event.rawY - origin).coerceIn(-travel * 1.4f, 0f)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val completed = origin - event.rawY >= travel
+                    val tapped = !dragged && kotlin.math.abs(event.rawY - origin) <= touchSlop &&
+                        kotlin.math.abs(event.rawX - originX) <= touchSlop
+                    val completed = tapped || origin - event.rawY >= travel
                     view.animate().translationY(0f).setDuration(160).start()
                     if (completed) view.performClick()
                     true
@@ -77,16 +87,6 @@ class HaqApplication : Application(), Application.ActivityLifecycleCallbacks {
                 else -> false
             }
         }
-        val arrowPulse = android.animation.ObjectAnimator.ofFloat(label, View.ALPHA, 0.55f, 1f).apply {
-            duration = 850
-            repeatCount = android.animation.ValueAnimator.INFINITE
-            repeatMode = android.animation.ValueAnimator.REVERSE
-        }
-        label.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(view: View) { arrowPulse.start() }
-            override fun onViewDetachedFromWindow(view: View) { arrowPulse.cancel() }
-        })
-        if (label.isAttachedToWindow) arrowPulse.start()
     }
 
     private fun Activity.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

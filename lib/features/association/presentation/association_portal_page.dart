@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 import '../../account/data/app_session.dart';
 import '../../account/presentation/account_sign_out_button.dart';
 import '../../admin/data/association_store.dart';
-import '../../admin/presentation/admin_workspace_page.dart'
-    show workspaceError, workspaceConfirm;
+import '../../admin/presentation/admin_workspace_page.dart' show workspaceError;
 import '../data/association_portal_repository.dart';
 import 'association_questions.dart';
 import 'association_guard.dart';
@@ -20,9 +19,11 @@ class AssociationPortalPage extends StatefulWidget {
     super.key,
     required this.session,
     this.showRequests = false,
+    this.showSignOut = true,
   });
   final AppSession session;
   final bool showRequests;
+  final bool showSignOut;
   @override
   State<AssociationPortalPage> createState() => _AssociationPortalPageState();
 }
@@ -34,6 +35,14 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
   String? _error;
   bool _loading = true;
   late bool _showRequests = widget.showRequests;
+  bool _actionOnly = false;
+
+  bool _requiresAction(dynamic status) =>
+      status == 'correction_requested' || status == 'draft';
+
+  bool _shows(dynamic status) =>
+      (status != null) == _showRequests &&
+      (!_showRequests || !_actionOnly || _requiresAction(status));
   @override
   void initState() {
     super.initState();
@@ -107,7 +116,7 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
           ),
         ],
       ),
-      bottomNavigationBar: widget.session.profile == null
+      bottomNavigationBar: !widget.showSignOut || widget.session.profile == null
           ? null
           : SafeArea(
               minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -142,6 +151,22 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                       setState(() => _showRequests = value.single),
                 ),
                 const SizedBox(height: 12),
+                if (_showRequests)
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const AssociationText('الكل'),
+                        selected: !_actionOnly,
+                        onSelected: (_) => setState(() => _actionOnly = false),
+                      ),
+                      ChoiceChip(
+                        label: const AssociationText('تحتاج إجراء'),
+                        selected: _actionOnly,
+                        onSelected: (_) => setState(() => _actionOnly = true),
+                      ),
+                    ],
+                  ),
                 if (_loading) const AppLoadingSkeleton(page: false, lines: 8),
                 if (_error != null) Text(_error!),
                 if (_data?['_cached_at'] != null)
@@ -150,21 +175,21 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                   ),
                 if (!_loading &&
                     !(_data?['items'] as List? ?? []).any(
-                      (form) => (form['submission'] != null) == _showRequests,
+                      (form) => _shows(form['submission']?['status']),
                     ) &&
-                    !_legacyForms.any(
-                      (form) => (form['status'] != null) == _showRequests,
-                    ))
+                    !_legacyForms.any((form) => _shows(form['status'])))
                   Padding(
                     padding: const EdgeInsets.all(24),
                     child: AssociationText(
-                      _showRequests
+                      _showRequests && _actionOnly
+                          ? 'لا توجد طلبات تحتاج إجراء الآن.'
+                          : _showRequests
                           ? 'لا توجد طلبات سابقة حاليًا.'
                           : 'لا توجد خدمات متاحة حاليًا.',
                     ),
                   ),
                 for (final raw in (_data?['items'] as List? ?? []).where(
-                  (form) => (form['submission'] != null) == _showRequests,
+                  (form) => _shows(form['submission']?['status']),
                 ))
                   Builder(
                     builder: (context) {
@@ -172,6 +197,10 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                       final status = (form['submission'] as Map?)?['status'];
                       return Card(
                         child: ListTile(
+                          leading: const Icon(
+                            Icons.assignment_outlined,
+                            size: 20,
+                          ),
                           title: Text('${form['title']}'),
                           subtitle: Text(
                             status == null
@@ -211,7 +240,7 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                     },
                   ),
                 for (final raw in _legacyForms.where(
-                  (form) => (form['status'] != null) == _showRequests,
+                  (form) => _shows(form['status']),
                 ))
                   Builder(
                     builder: (context) {
@@ -222,6 +251,10 @@ class _AssociationPortalPageState extends State<AssociationPortalPage> {
                       final status = form['status'];
                       return Card(
                         child: ListTile(
+                          leading: const Icon(
+                            Icons.assignment_outlined,
+                            size: 20,
+                          ),
                           title: Text(title),
                           subtitle: AssociationText(
                             status == null
@@ -379,10 +412,16 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
     }
     if (finalSubmission &&
         _pending == null &&
-        !await workspaceConfirm(
+        !await confirmAssociationAction(
           context,
-          'إرسال طلب الخدمة',
-          'راجع إجاباتك قبل الإرسال. لكل مستفيد طلب نهائي واحد لهذا النموذج.',
+          title: associationText(context, 'إرسال الطلب؟'),
+          message: associationText(
+            context,
+            'راجع إجاباتك قبل الإرسال. لكل مستفيد طلب نهائي واحد لهذا النموذج.',
+          ),
+          confirmLabel: associationText(context, 'إرسال'),
+          cancelLabel: associationText(context, 'مراجعة'),
+          icon: Icons.send_outlined,
         )) {
       return;
     }
@@ -437,7 +476,16 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
           _error = workspaceError(error);
           _pending = pending;
         });
-        await showAssociationSweetAlert(context, false, _error!);
+        await showAssociationSweetAlert(
+          context,
+          false,
+          pending == null
+              ? _error!
+              : associationEnglishSelected(context)
+              ? 'The server did not confirm receipt. Reopen this request to check its status.'
+              : 'لم يصل تأكيد من الخادم. ارجع لهذا الطلب للتحقق من نتيجة الإرسال.',
+          pending: pending != null,
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -464,6 +512,39 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
             submission?['submitted_at'] == null && _data!['accepting'] == true);
     return Scaffold(
       appBar: AppBar(title: Text('${_data?['title'] ?? 'نموذج خدمة'}')),
+      bottomNavigationBar: editable || _pending != null
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: _pending != null
+                    ? FilledButton(
+                        onPressed: _busy ? null : () => _submit(true),
+                        child: const AssociationText('تحقق من الإرسال السابق'),
+                      )
+                    : OverflowBar(
+                        spacing: 12,
+                        overflowSpacing: 8,
+                        alignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          OutlinedButton(
+                            onPressed: _busy || _uploading
+                                ? null
+                                : () => _submit(false),
+                            child: const AssociationText('حفظ مسودة'),
+                          ),
+                          FilledButton(
+                            onPressed: _busy || _uploading
+                                ? null
+                                : () => _submit(true),
+                            child: AssociationText(
+                              correction ? 'إعادة إرسال الطلب' : 'إرسال الطلب',
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            )
+          : null,
       body: _loading
           ? const AppLoadingSkeleton(lines: 8)
           : Form(
@@ -561,27 +642,6 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
                             'تعذّر إتمام المرفق أو تحديد الموقع. اختر الملف نفسه لاستكمال الرفع، أو تحقق من إذن الموقع.',
                       ),
                     ),
-                    if (editable) ...[
-                      OutlinedButton(
-                        onPressed: _busy || _uploading
-                            ? null
-                            : () => _submit(false),
-                        child: const AssociationText('حفظ مسودة'),
-                      ),
-                      FilledButton(
-                        onPressed: _busy || _uploading
-                            ? null
-                            : () => _submit(true),
-                        child: AssociationText(
-                          correction ? 'إعادة إرسال الطلب' : 'إرسال الطلب',
-                        ),
-                      ),
-                    ],
-                    if (_pending != null)
-                      FilledButton(
-                        onPressed: _busy ? null : () => _submit(true),
-                        child: const AssociationText('تحقق من الإرسال السابق'),
-                      ),
                     if (_busy)
                       const Center(
                         child: Padding(

@@ -528,11 +528,37 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
                         subtitle: _reason == null ? null : Text(_reason!),
                       ),
                     ),
-                  for (final field in _fields)
+                  if (_fields.any((field) => field['type'] != 'file'))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: AssociationText(
+                        'البيانات الأساسية',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  for (final field in _fields.where(
+                    (field) => field['type'] != 'file',
+                  ))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: _field(field, _values),
                     ),
+                  if (_fields.any((field) => field['type'] == 'file')) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: AssociationText(
+                        'المرفقات',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    for (final field in _fields.where(
+                      (field) => field['type'] == 'file',
+                    ))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: _field(field, _values),
+                      ),
+                  ],
                   for (final group in _groups) ...[
                     Text(
                       '${group['key'] == 'orphans' ? (associationEnglishSelected(context) ? 'Orphans' : 'الأيتام') : (associationEnglishSelected(context) ? 'Family members' : 'أفراد الأسرة')}',

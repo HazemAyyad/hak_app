@@ -40,11 +40,13 @@ class AccountHubPage extends StatelessWidget {
     this.appSession,
     this.accountPush,
     this.onOpenAdmin,
+    this.onReturnToHaq,
   });
   final ReligiousController controller;
   final AppSession? appSession;
   final AccountPushController? accountPush;
   final VoidCallback? onOpenAdmin;
+  final VoidCallback? onReturnToHaq;
   final Future<void> Function()? beforeBackup, onRestored;
   @override
   Widget build(BuildContext context) => Theme(
@@ -72,6 +74,7 @@ class AccountHubPage extends StatelessWidget {
                 session: appSession!,
                 accountPush: accountPush,
                 onOpenAdmin: onOpenAdmin,
+                onReturnToHaq: onReturnToHaq,
               ),
             Card(
               child: ExpansionTile(
@@ -127,10 +130,12 @@ class _AppAccessPanel extends StatelessWidget {
     required this.session,
     this.accountPush,
     this.onOpenAdmin,
+    this.onReturnToHaq,
   });
   final AppSession session;
   final AccountPushController? accountPush;
   final VoidCallback? onOpenAdmin;
+  final VoidCallback? onReturnToHaq;
   bool get _hasBeneficiaryProfile =>
       session.profile?['beneficiary_access'] as bool? ??
       session.areas.contains('association');
@@ -192,6 +197,7 @@ class _AppAccessPanel extends StatelessWidget {
                         builder: (_) => AssociationHome(
                           session: session,
                           accountPush: accountPush,
+                          onReturnToHaq: onReturnToHaq,
                         ),
                       ),
                     )
