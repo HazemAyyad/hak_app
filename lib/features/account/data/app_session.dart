@@ -71,7 +71,9 @@ class AppSession extends ChangeNotifier {
           id = operationId();
           await storage.write(key: key, value: id);
         }
-        final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
+        final platform = kIsWeb
+            ? 'web'
+            : defaultTargetPlatform.name.toLowerCase();
         return <String, dynamic>{
           'installation_id': id,
           'platform': platform,
