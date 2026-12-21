@@ -1,3 +1,7 @@
+import '../../account/data/app_session.dart';
+import '../../admin/data/association_repository.dart';
+import '../../admin/data/association_store.dart';
+import 'association_guard.dart';
 import 'dart:async';
 
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
@@ -715,5 +719,90 @@ class _CallSwipeControlState extends State<_CallSwipeControl>
       backgroundColor: color,
       child: Icon(icon, color: Colors.white, size: 24),
     ),
+  );
+}
+
+/// Open a call directly when delivered by the native phone interface.
+class AssociationIncomingVoicePage extends StatefulWidget {
+  const AssociationIncomingVoicePage({
+    super.key,
+    required this.session,
+    required this.callId,
+    required this.staff,
+    required this.callerName,
+  });
+  final AppSession session;
+  final String callId;
+  final bool staff;
+  final String callerName;
+  @override
+  State<AssociationIncomingVoicePage> createState() =>
+      _AssociationIncomingVoicePageState();
+}
+
+class _AssociationIncomingVoicePageState
+    extends State<AssociationIncomingVoicePage> {
+  late final owner = '${widget.session.profile?['id']}';
+  AssociationStore? _store;
+  AssociationRepository? _admin;
+  AssociationConversationsRepository? _repository;
+  bool _failed = false;
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_open());
+  }
+
+  Future<void> _open() async {
+    try {
+      final store = await AssociationStore.open(owner);
+      if (!mounted || '${widget.session.profile?['id']}' != owner) {
+        await store.close();
+        return;
+      }
+      _store = store;
+      if (widget.staff) _admin = AssociationRepository(widget.session, store);
+      setState(
+        () => _repository = AssociationConversationsRepository(
+          widget.session,
+          store,
+          administration: _admin,
+        ),
+      );
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _admin?.dispose();
+    unawaited(_store?.close());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AssociationGuard(
+    session: widget.session,
+    account: owner,
+    admin: widget.staff,
+    child: _repository == null
+        ? Scaffold(
+            body: Center(
+              child: _failed
+                  ? TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('تعذّر فتح المكالمة'),
+                    )
+                  : const Text('جارٍ فتح المكالمة…'),
+            ),
+          )
+        : AssociationVoiceCallPage(
+            repository: _repository!,
+            callId: widget.callId,
+            peerName: widget.callerName,
+            peerOnline: true,
+            initialState: const {},
+          ),
   );
 }

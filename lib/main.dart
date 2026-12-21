@@ -1,3 +1,4 @@
+import 'features/association/presentation/association_voice_call_page.dart';
 import 'features/association/presentation/association_permissions.dart';
 import 'features/association/presentation/association_conversations_page.dart';
 import 'features/prayer/presentation/home_prayer_icon.dart';
@@ -374,6 +375,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   AccountPushController? _accountPush;
   late final AppSession _appSession;
   int _accountRedirectedRevision = -1;
+  bool _incomingVoiceOpen = false;
   Timer? _dailyCardTimer;
   void _armDailyCardClock() {
     _dailyCardTimer?.cancel();
@@ -400,7 +402,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     final revision = _accountRedirectedRevision = _appSession.sessionRevision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _appSession.sessionRevision != revision) return;
+      if (!mounted ||
+          _appSession.sessionRevision != revision ||
+          _incomingVoiceOpen)
+        return;
       final navigator = Navigator.of(context, rootNavigator: true);
       if (_appSession.admin) {
         navigator.popUntil((route) => route.isFirst);
@@ -539,23 +544,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _appSession,
         _quran.preferences!,
         onOpen: _openAccountNotification,
-        onVoiceCall: (thread, call, owner, staff) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted ||
-                !_appSession.verified ||
-                '${_appSession.profile?['id']}' != owner)
-              return;
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => AssociationCommunicationPage(
-                  session: _appSession,
-                  module: 'chat',
-                  threadId: thread,
-                  initialVoiceCall: call,
-                  staff: staff,
+        onVoiceCall: (thread, call, owner, staff, callerName) {
+          if (_incomingVoiceOpen) return;
+          _incomingVoiceOpen = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            try {
+              if (!mounted ||
+                  !_appSession.verified ||
+                  '${_appSession.profile?['id']}' != owner)
+                return;
+              await Navigator.of(context, rootNavigator: true).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => AssociationIncomingVoicePage(
+                    session: _appSession,
+                    callId: call,
+                    staff: staff,
+                    callerName: callerName,
+                  ),
                 ),
-              ),
-            );
+              );
+            } finally {
+              _incomingVoiceOpen = false;
+            }
           });
           WidgetsBinding.instance.ensureVisualUpdate();
         },

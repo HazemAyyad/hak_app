@@ -34,7 +34,13 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
   final SharedPreferences preferences;
   final void Function(int notification, String account) onOpen;
   final void Function(int notification, String account)? onForeground;
-  final void Function(int thread, String call, String account, bool staff)?
+  final void Function(
+    int thread,
+    String call,
+    String account,
+    bool staff,
+    String callerName,
+  )?
   onVoiceCall;
   late bool wanted;
   bool active = false,
@@ -68,6 +74,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(reconcile());
     }
     if (_pendingOpen != null) unawaited(openData(_pendingOpen!));
+    unawaited(_openNativeVoice());
   }
 
   Future<void> initialize() => reconcile();
@@ -252,7 +259,13 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
         RegExp(r'^[a-f0-9-]{36}$').hasMatch(call) &&
         _openedIds.add('voice:$call')) {
       if (_openedIds.length > 100) _openedIds.remove(_openedIds.first);
-      onVoiceCall?.call(thread, call, owner, data['staff'] == '1');
+      onVoiceCall?.call(
+        thread,
+        call,
+        owner,
+        data['staff'] == '1',
+        '${data['caller_name'] ?? 'حق'}',
+      );
     }
     return true;
   }
