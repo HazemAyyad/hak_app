@@ -9,8 +9,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import com.hiennv.flutter_callkit_incoming.CallkitIncomingActivity
 import com.hiennv.flutter_callkit_incoming.CallkitConstants
-import com.hiennv.flutter_callkit_incoming.CallkitIncomingBroadcastReceiver
-import com.hiennv.flutter_callkit_incoming.AppUtils
+import com.hiennv.flutter_callkit_incoming.CallkitNotificationService
+import com.hiennv.flutter_callkit_incoming.TransparentActivity
 import com.hiennv.flutter_callkit_incoming.R as CallkitResources
 
 class HaqApplication : Application(), Application.ActivityLifecycleCallbacks {
@@ -35,12 +35,10 @@ class HaqApplication : Application(), Application.ActivityLifecycleCallbacks {
         }
         activity.findViewById<View>(CallkitResources.id.ivAcceptCall)?.setOnClickListener {
             val data = activity.intent.getBundleExtra(CallkitConstants.EXTRA_CALLKIT_INCOMING_DATA)
-            val launch = AppUtils.getAppIntent(activity, CallkitConstants.ACTION_CALL_ACCEPT, data)
-                ?: return@setOnClickListener
-            val accepted = CallkitIncomingBroadcastReceiver.getIntent(activity, CallkitConstants.ACTION_CALL_ACCEPT, data)
-            accepted.addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND)
-            activity.sendBroadcast(accepted)
-            activity.startActivity(launch)
+            if (data == null) return@setOnClickListener
+            val action = CallkitConstants.ACTION_CALL_ACCEPT
+            CallkitNotificationService.startServiceWithAction(activity, action, data)
+            activity.startActivity(TransparentActivity.getIntent(activity, action, data))
             activity.finish()
         }
         configureSwipe(activity, CallkitResources.id.ivAcceptCall, CallkitResources.id.tvAccept, "اسحب للأعلى للرد")

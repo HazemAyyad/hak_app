@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -112,7 +113,24 @@ Future<void> nativeVoiceBackgroundAction(CallEvent event) async {
   }
 }
 
-Future<Map<String, dynamic>?> pendingNativeVoice() async {
+Future<Map<String, dynamic>?> pendingNativeVoice(String account) async {
+  if (Platform.isAndroid) {
+    const channel = MethodChannel(
+      'com.haqfoundation.haq_app/association_permissions',
+    );
+    final launch = await channel.invokeMapMethod<String, dynamic>(
+      'acceptedCallData',
+    );
+    if (launch != null && '${launch['account_id']}' == account) {
+      if (await answerNativeInvitation(launch, 'accept')) {
+        await channel.invokeMethod<void>(
+          'clearAcceptedCallData',
+          launch['call_id'],
+        );
+        return launch;
+      }
+    }
+  }
   final preferences = await SharedPreferences.getInstance();
   await preferences.reload();
   final raw = preferences.getString(_pendingAccept);

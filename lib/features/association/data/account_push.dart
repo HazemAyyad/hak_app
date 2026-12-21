@@ -234,7 +234,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _openNativeVoice() async {
     if (_disposed || !supported || !session.verified) return;
     try {
-      final pending = await pendingNativeVoice();
+      final pending = await pendingNativeVoice('${session.profile?['id']}');
       if (pending != null) await openData(pending);
     } catch (_) {}
   }

@@ -40,6 +40,7 @@ class MainActivity : AudioServiceActivity() {
     )
 
     private var callCover: android.widget.FrameLayout? = null
+    private var acceptedCallData: Map<String, Any?>? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,7 +48,11 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun prepareAcceptedCall(intent: Intent?) {
-        if (intent?.action != "com.hiennv.flutter_callkit_incoming.ACTION_CALL_ACCEPT" || callCover != null) return
+        if (intent?.action != "com.hiennv.flutter_callkit_incoming.ACTION_CALL_ACCEPT") return
+        val data = intent.getBundleExtra(com.hiennv.flutter_callkit_incoming.FlutterCallkitIncomingPlugin.EXTRA_CALLKIT_CALL_DATA)
+        val extra = data?.getSerializable(com.hiennv.flutter_callkit_incoming.CallkitConstants.EXTRA_CALLKIT_EXTRA) as? Map<*, *>
+        if (extra != null) acceptedCallData = extra.entries.filter { it.key is String }.associate { (it.key as String) to it.value }
+        if (callCover != null) return
         if (!getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
         val cover = android.widget.FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.rgb(16, 42, 67))
@@ -94,6 +99,15 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.haqfoundation.haq_app/association_permissions")
             .setMethodCallHandler { call, result ->
+                if (call.method == "acceptedCallData") {
+                    result.success(acceptedCallData)
+                    return@setMethodCallHandler
+                }
+                if (call.method == "clearAcceptedCallData") {
+                    if (acceptedCallData?.get("call_id") == call.arguments) acceptedCallData = null
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (call.method == "showActiveCallOnLockScreen") {
                     val show = call.arguments == true
                     setCallWindowVisible(show)
