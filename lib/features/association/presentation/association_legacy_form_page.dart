@@ -277,7 +277,9 @@ class _AssociationLegacyFormPageState extends State<AssociationLegacyFormPage> {
                       : () async {
                           setState(() => _locating = true);
                           try {
-                            final location = await associationDeviceLocation();
+                            final location = await associationDeviceLocation(
+                              context,
+                            );
                             if (mounted) {
                               setState(() {
                                 _values['latitude'] = location['latitude'];

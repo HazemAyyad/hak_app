@@ -439,7 +439,7 @@ class _AssociationPortalFormPageState extends State<AssociationPortalFormPage> {
           !correction &&
           (_data!['requires_location'] == true ||
               _data!['requires_location'] == 1)) {
-        location = await associationDeviceLocation();
+        location = await associationDeviceLocation(context);
       }
       final editable = List<String>.from(
         (_data!['submission'] as Map?)?['editable_fields'] as List? ?? [],

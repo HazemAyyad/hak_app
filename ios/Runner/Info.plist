@@ -5,7 +5,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>التقاط صورة لملفك عند اختيارك، ومسح رمز المستفيد بواسطة الموظف المخوّل.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>يستخدم حق موقعك عند طلبك لحساب مواقيت الصلاة واتجاه القبلة. البحث عن المساجد يرسل إحداثيات الموقع المختار بعد تأكيدك.</string>
+	<string>يستخدم حق موقعك عند طلبك لحساب مواقيت الصلاة واتجاه القبلة، والتحقق من الموقع لخدمات الجمعية عند الحاجة. البحث عن المساجد يرسل إحداثيات الموقع المختار بعد تأكيدك.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

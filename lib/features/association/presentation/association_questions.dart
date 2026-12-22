@@ -4,11 +4,46 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 
-Future<Map<String, dynamic>> associationDeviceLocation() async {
-  final raw = await const MethodChannel(
-    'com.haqfoundation.haq_app/prayer',
-  ).invokeMapMethod<String, dynamic>('requestLocation');
+Future<Map<String, dynamic>> associationDeviceLocation([
+  BuildContext? context,
+]) async {
+  const channel = MethodChannel('com.haqfoundation.haq_app/prayer');
+  final Map<String, dynamic>? raw;
+  try {
+    raw = await channel.invokeMapMethod<String, dynamic>('requestLocation');
+  } on PlatformException catch (error) {
+    if (defaultTargetPlatform == TargetPlatform.iOS &&
+        context != null &&
+        context.mounted &&
+        (error.code == 'denied' || error.code == 'disabled')) {
+      final disabled = error.code == 'disabled';
+      final open = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('إذن الموقع'),
+          content: Text(
+            disabled
+                ? 'فعّل خدمات الموقع من إعدادات iPhone > الخصوصية والأمان > خدمات الموقع.'
+                : 'اسمح لتطبيق حق بالوصول إلى الموقع أثناء الاستخدام من إعدادات التطبيق.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('فتح الإعدادات'),
+            ),
+          ],
+        ),
+      );
+      if (open == true) await channel.invokeMethod<void>('settings');
+    }
+    rethrow;
+  }
   if (raw == null) throw StateError('Location unavailable');
   final measured = DateTime.fromMillisecondsSinceEpoch(
     raw['measured'] as int,
@@ -74,7 +109,7 @@ class _AssociationQuestionsState extends State<AssociationQuestions> {
       var location = widget.answers[key] as Map?;
       if (location == null) {
         try {
-          location = await associationDeviceLocation();
+          location = await associationDeviceLocation(context);
         } catch (_) {
           // The map can still be used without a device fix.
         }

@@ -561,8 +561,10 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
   private var pending: FlutterResult?
   private var timeout: DispatchWorkItem?
   private var requested = false
+  private var authorizationRequested = false
   private let geocoder = CLGeocoder()
   private var backgroundObserver: NSObjectProtocol?
+  private var activeObserver: NSObjectProtocol?
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "com.haqfoundation.haq_app/prayer", binaryMessenger: messenger)
     events = FlutterEventChannel(name: "com.haqfoundation.haq_app/heading", binaryMessenger: messenger)
@@ -573,23 +575,28 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
     events.setStreamHandler(self)
     backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification,
         object: nil, queue: .main) { [weak self] _ in self?.stopHeading() }
+    activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
+        object: nil, queue: .main) { [weak self] _ in self?.authorized() }
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(nil); return }
       switch call.method {
       case "status":
         let status = self.authorizationStatus
         result(["permission": status == .authorizedWhenInUse || status == .authorizedAlways,
+                "permissionNotDetermined": status == .notDetermined,
                 "enabled": CLLocationManager.locationServicesEnabled(), "zone": TimeZone.current.identifier,
                 "heading": CLLocationManager.headingAvailable()])
       case "requestLocation":
         guard self.pending == nil else { result(FlutterError(code: "busy", message: "Location request pending", details: nil)); return }
-        self.pending = result; self.requested = false
-        if !CLLocationManager.locationServicesEnabled() { self.fail("disabled", "Location services disabled") }
-        else if self.authorizationStatus == .notDetermined { self.manager.requestWhenInUseAuthorization() }
-        else { self.authorized() }
+        self.pending = result; self.requested = false; self.authorizationRequested = false
+        self.authorized()
       case "settings":
-        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-        result(nil)
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+          result(FlutterError(code: "settings", message: "Settings unavailable", details: nil)); return
+        }
+        UIApplication.shared.open(url, options: [:]) { opened in
+          result(opened ? nil : FlutterError(code: "settings", message: "Settings unavailable", details: nil))
+        }
       case "reverseGeocode":
         guard let args = call.arguments as? [String: Any], let lat = args["lat"] as? Double,
               let lng = args["lng"] as? Double, lat.isFinite, lng.isFinite,
@@ -637,10 +644,22 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
 
   private func authorized() {
     guard pending != nil else { return }
+    guard CLLocationManager.locationServicesEnabled() else {
+      fail("disabled", "Location services disabled"); return
+    }
     let status = authorizationStatus
     if status == .denied || status == .restricted { fail("denied", "Location permission denied") }
+    else if status == .notDetermined && !authorizationRequested {
+      guard UIApplication.shared.applicationState == .active else { return }
+      authorizationRequested = true
+      manager.requestWhenInUseAuthorization()
+      let work = DispatchWorkItem { [weak self] in self?.fail("timeout", "Location permission request timed out") }
+      timeout = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: work)
+    }
     else if (status == .authorizedWhenInUse || status == .authorizedAlways) && !requested {
       requested = true
+      timeout?.cancel()
       let work = DispatchWorkItem { [weak self] in self?.fail("timeout", "No recent location available") }
       timeout = work
       DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
@@ -677,7 +696,11 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
     guard pending != nil else { return }
     let code = (error as? CLError)?.code
     if code == .locationUnknown { return }
-    fail(code == .denied ? "denied" : "location", "Location unavailable")
+    if code == .denied {
+      fail(CLLocationManager.locationServicesEnabled() ? "denied" : "disabled", "Location unavailable")
+    } else {
+      fail("location", "Location unavailable")
+    }
   }
   private func fail(_ code: String, _ message: String) {
     let result = pending; pending = nil; timeout?.cancel(); timeout = nil
@@ -722,6 +745,7 @@ private final class HaqPrayerDevice: NSObject, CLLocationManagerDelegate, Flutte
   }
   deinit {
     if let observer = backgroundObserver { NotificationCenter.default.removeObserver(observer) }
+    if let observer = activeObserver { NotificationCenter.default.removeObserver(observer) }
     timeout?.cancel(); manager.stopUpdatingHeading(); manager.stopUpdatingLocation()
   }
 }

@@ -153,7 +153,9 @@ class _AppAccessPanel extends StatelessWidget {
                   ? null
                   : () async {
                       try {
-                        final location = await associationDeviceLocation();
+                        final location = await associationDeviceLocation(
+                          context,
+                        );
                         if (!context.mounted) return;
                         await session.verifyAssociationLocation(location);
                       } catch (_) {

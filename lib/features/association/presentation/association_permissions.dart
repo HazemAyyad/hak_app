@@ -129,7 +129,7 @@ class _AssociationPermissionsSheetState
               'الموقع أثناء الاستخدام',
               'للتحقق من الدولة المتاحة لخدمات الجمعية عند الحاجة.',
               () async {
-                final location = await associationDeviceLocation();
+                final location = await associationDeviceLocation(context);
                 final allowed = await widget.session.verifyAssociationLocation(
                   location,
                 );

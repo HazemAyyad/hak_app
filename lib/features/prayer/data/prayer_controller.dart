@@ -85,6 +85,7 @@ class PrayerController extends ChangeNotifier {
       _foreground = true;
   int _revision = 0;
   int _locationRequest = 0;
+  String? _locationSettingsScope;
   Timer? _timer;
   Future<void> _writes = Future.value();
   String? _day;
@@ -145,6 +146,7 @@ class PrayerController extends ChangeNotifier {
 
   void _accountChanged() {
     if (_disposed || scope == scopeOf()) return;
+    _locationSettingsScope = null;
     scope = scopeOf();
     _revision++;
     _locationRequest++;
@@ -199,9 +201,27 @@ class PrayerController extends ChangeNotifier {
   }
 
   void setForeground(bool active) {
+    final returning = active && !_foreground;
     _foreground = active;
     _manageClock();
     if (active) tick();
+    final owner = _locationSettingsScope;
+    if (returning && owner != null) {
+      _locationSettingsScope = null;
+      if (owner == scope) {
+        unawaited(_refreshLocationAfterSettings(owner));
+      }
+    }
+  }
+
+  Future<void> _refreshLocationAfterSettings(String owner) async {
+    final status = await deviceStatus();
+    if (!_disposed &&
+        scope == owner &&
+        status['permission'] == true &&
+        status['enabled'] == true) {
+      await locate();
+    }
   }
 
   void _manageClock() {
@@ -425,7 +445,9 @@ class PrayerController extends ChangeNotifier {
           'denied' =>
             'لم يُسمح بالموقع. يمكنك تحديده يدوياً أو فتح إعدادات الجهاز.',
           'disabled' =>
-            'خدمة الموقع متوقفة. فعّلها من إعدادات الجهاز أو اختر الموقع يدوياً.',
+            defaultTargetPlatform == TargetPlatform.iOS
+                ? 'خدمات الموقع متوقفة. افتح إعدادات iPhone، ثم الخصوصية والأمان، ثم خدمات الموقع.'
+                : 'خدمة الموقع متوقفة. فعّلها من إعدادات الجهاز أو اختر الموقع يدوياً.',
           _ =>
             'تعذّر تحديد موقع حديث؛ أعد المحاولة في مكان مفتوح أو حدده يدوياً.',
         };
@@ -458,8 +480,22 @@ class PrayerController extends ChangeNotifier {
 
   Future<void> openSettings() async {
     try {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final owner = scope;
+        final status = await deviceStatus();
+        if (_disposed || scope != owner) return;
+        if (status['permissionNotDetermined'] == true &&
+            status['enabled'] == true) {
+          await locate();
+          return;
+        }
+        if (locationErrorCode == 'denied' || locationErrorCode == 'disabled') {
+          _locationSettingsScope = owner;
+        }
+      }
       await channel.invokeMethod<void>('settings');
     } catch (_) {
+      _locationSettingsScope = null;
       if (!_disposed) {
         error = 'تعذّر فتح إعدادات الجهاز';
         notifyListeners();

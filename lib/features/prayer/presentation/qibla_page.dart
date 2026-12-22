@@ -493,6 +493,13 @@ class _QiblaPageState extends State<QiblaPage>
                             : context.prayerLabel('تحديث الموقع'),
                       ),
                     ),
+                    if (defaultTargetPlatform == TargetPlatform.iOS &&
+                        (c.locationErrorCode == 'denied' ||
+                            c.locationErrorCode == 'disabled'))
+                      TextButton(
+                        onPressed: c.locating ? null : c.openSettings,
+                        child: Text(context.tr('prayer.openLocationSettings')),
+                      ),
                     const SizedBox(height: 10),
                     OutlinedButton(
                       onPressed: _openAdhanSettings,
