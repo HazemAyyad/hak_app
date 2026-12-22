@@ -27,6 +27,7 @@ void main() {
   late AppSession session;
   var admin = false, beneficiary = false, deny = false;
   var locationRequired = false;
+  var publicEligibility = false;
   var conflict = false, rootOwnsSession = false;
   var invalidLogin = false;
   final requests = <RequestOptions>[];
@@ -42,6 +43,7 @@ void main() {
     admin = false;
     beneficiary = false;
     locationRequired = false;
+    publicEligibility = false;
     deny = false;
     conflict = false;
     invalidLogin = false;
@@ -151,6 +153,8 @@ void main() {
             'beneficiary_access': true,
             'beneficiary_location_required': false,
           };
+        } else if (request.path == '/account/association-eligibility') {
+          data = {'eligible': publicEligibility, 'location_required': false};
         } else if (request.path == '/admin/session') {
           data = {
             'token': 'admin-token',
@@ -399,6 +403,38 @@ void main() {
     expect(session.beneficiary, isTrue);
     expect(await verifyAssociationLocationIfGranted(session), isTrue);
     expect(locationRequests, 1);
+  });
+
+  testWidgets('registration and recovery appear only when eligible', (
+    tester,
+  ) async {
+    final appearance = AppAppearance(await SharedPreferences.getInstance());
+    addTearDown(appearance.dispose);
+    Future<void> openAccount(Key key) async {
+      await tester.pumpWidget(
+        AppearanceScope(
+          controller: appearance,
+          child: MaterialApp(
+            home: Scaffold(
+              body: QuranAccountPage(
+                key: key,
+                controller: quran,
+                appSession: session,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await openAccount(const ValueKey('outside'));
+    expect(find.text('First-time beneficiary registration'), findsNothing);
+    expect(find.text('Recover beneficiary account'), findsNothing);
+    publicEligibility = true;
+    await openAccount(const ValueKey('inside'));
+    expect(find.text('First-time beneficiary registration'), findsOneWidget);
+    expect(find.text('Recover beneficiary account'), findsOneWidget);
   });
 
   testWidgets(

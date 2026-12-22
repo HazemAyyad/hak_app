@@ -48,15 +48,35 @@ class AppSession extends ChangeNotifier {
   Future<bool> verifyAssociationLocation(Map<String, dynamic> location) async {
     final token = _token, generation = _generation;
     if (!verified || token == null) return false;
-    final result = await _request(
-      'POST',
-      '/account/association-location',
-      token: token,
-      data: location,
-    );
+    final wasBeneficiary = beneficiary;
+    final Map<String, dynamic> result;
+    try {
+      result = await _request(
+        'POST',
+        '/account/association-location',
+        token: token,
+        data: location,
+      );
+    } on DioException catch (error) {
+      final data = error.response?.data;
+      if (!_disposed &&
+          generation == _generation &&
+          token == _token &&
+          data is Map &&
+          data['message'] == 'association_country_not_allowed') {
+        profile = {
+          ...?profile,
+          'beneficiary_access': false,
+          'beneficiary_location_required': true,
+        };
+        _emit();
+        return false;
+      }
+      rethrow;
+    }
     if (_disposed || generation != _generation || token != _token) return false;
     profile = result;
-    sessionRevision++;
+    if (!wasBeneficiary && beneficiary) sessionRevision++;
     _emit();
     return beneficiary;
   }

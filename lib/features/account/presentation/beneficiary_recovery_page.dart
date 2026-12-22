@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import '../../association/presentation/association_labels.dart';
 import '../../association/presentation/association_sweet_alert.dart';
+import '../../association/presentation/association_permissions.dart';
 import '../data/app_session.dart';
 
 class BeneficiaryRecoveryPage extends StatefulWidget {
@@ -76,6 +77,7 @@ class _BeneficiaryRecoveryPageState extends State<BeneficiaryRecoveryPage> {
       _message = null;
     });
     try {
+      final ticket = await associationEligibilityTicket(widget.session);
       if (!_sent) {
         final capabilities = await widget.session.dio.get(
           '/account/association-capabilities',
@@ -92,7 +94,10 @@ class _BeneficiaryRecoveryPageState extends State<BeneficiaryRecoveryPage> {
         }
         await widget.session.dio.post(
           '/account/beneficiary-recovery',
-          data: {'email': _email.text.trim()},
+          data: {
+            'email': _email.text.trim(),
+            if (ticket != null) 'location_ticket': ticket,
+          },
         );
         if (mounted) setState(() => _sent = true);
       } else {
@@ -100,6 +105,7 @@ class _BeneficiaryRecoveryPageState extends State<BeneficiaryRecoveryPage> {
           '/account/beneficiary-reset',
           data: {
             'email': _email.text.trim(),
+            if (ticket != null) 'location_ticket': ticket,
             'otp': _otp.text.trim(),
             'password': _password.text,
             'password_confirmation': _confirmation.text,

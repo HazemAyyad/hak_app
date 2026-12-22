@@ -12,6 +12,7 @@ import '../../account/presentation/profile_photo_editor.dart';
 import '../../account/presentation/beneficiary_enrollment_page.dart';
 import '../../account/presentation/beneficiary_recovery_page.dart';
 import '../../account/presentation/association_apple_page.dart';
+import '../../association/presentation/association_permissions.dart';
 
 class QuranAccountPage extends StatefulWidget {
   const QuranAccountPage({
@@ -27,7 +28,8 @@ class QuranAccountPage extends StatefulWidget {
   State<QuranAccountPage> createState() => _QuranAccountPageState();
 }
 
-class _QuranAccountPageState extends State<QuranAccountPage> {
+class _QuranAccountPageState extends State<QuranAccountPage>
+    with WidgetsBindingObserver {
   final form = GlobalKey<FormState>();
   final name = TextEditingController(),
       email = TextEditingController(),
@@ -35,11 +37,51 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
   bool register = false, mergeGuest = true, obscure = true;
   bool googleBusy = false;
   String? googleError;
+  bool _associationEligible = false, _eligibilityChecking = false;
+  bool _wasVerified = false;
   @override
   void initState() {
     super.initState();
     email.text = widget.controller.account.profile?['email'] as String? ?? '';
     widget.controller.account.capabilities();
+    WidgetsBinding.instance.addObserver(this);
+    _wasVerified = widget.appSession?.verified == true;
+    widget.appSession?.addListener(_sessionChanged);
+    _checkAssociationEligibility(requestPermission: true);
+  }
+
+  void _sessionChanged() {
+    final verified = widget.appSession?.verified == true;
+    if (_wasVerified && !verified) {
+      _associationEligible = false;
+      _checkAssociationEligibility();
+    }
+    _wasVerified = verified;
+  }
+
+  Future<void> _checkAssociationEligibility({
+    bool requestPermission = false,
+  }) async {
+    final session = widget.appSession;
+    if (session == null || session.verified || _eligibilityChecking) return;
+    _eligibilityChecking = true;
+    try {
+      final result = await associationEligibility(
+        session,
+        requestPermission: requestPermission,
+      );
+      if (mounted)
+        setState(() => _associationEligible = result['eligible'] == true);
+    } catch (_) {
+      if (mounted) setState(() => _associationEligible = false);
+    } finally {
+      _eligibilityChecking = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkAssociationEligibility();
   }
 
   Future<void> _facebook() async {
@@ -275,6 +317,8 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.appSession?.removeListener(_sessionChanged);
     name.dispose();
     email.dispose();
     password.dispose();
@@ -402,6 +446,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                           ),
                           const SizedBox(height: 18),
                           if (appSession != null &&
+                              _associationEligible &&
                               !creating &&
                               !account.sessionExpired &&
                               associationAppleSupported)
@@ -546,7 +591,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                                     : context.accountLabel('إنشاء حساب جديد'),
                               ),
                             ),
-                            if (unifiedLogin)
+                            if (unifiedLogin && _associationEligible)
                               TextButton(
                                 onPressed: busy
                                     ? null
@@ -567,7 +612,7 @@ class _QuranAccountPageState extends State<QuranAccountPage> {
                                       : 'First-time beneficiary registration',
                                 ),
                               ),
-                            if (unifiedLogin)
+                            if (unifiedLogin && _associationEligible)
                               TextButton(
                                 onPressed: busy
                                     ? null

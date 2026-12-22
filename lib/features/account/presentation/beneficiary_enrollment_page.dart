@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../association/presentation/association_labels.dart';
+import '../../association/presentation/association_permissions.dart';
 import '../data/app_session.dart';
 
 class BeneficiaryEnrollmentPage extends StatefulWidget {
@@ -65,9 +66,10 @@ class _BeneficiaryEnrollmentPageState extends State<BeneficiaryEnrollmentPage> {
       _error = null;
     });
     try {
+      final ticket = await associationEligibilityTicket(widget.session);
       await widget.session.dio.post(
         '/account/beneficiary-enrollment/email-code',
-        data: _credentials,
+        data: {..._credentials, if (ticket != null) 'location_ticket': ticket},
       );
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -117,10 +119,12 @@ class _BeneficiaryEnrollmentPageState extends State<BeneficiaryEnrollmentPage> {
     });
     try {
       if (!_registered) {
+        final ticket = await associationEligibilityTicket(widget.session);
         await widget.session.dio.post(
           '/account/beneficiary-enrollment',
           data: {
             ..._credentials,
+            if (ticket != null) 'location_ticket': ticket,
             'password': _password.text,
             'password_confirmation': _confirmation.text,
             if (_emailOtp == true) 'otp': _otp.text.trim(),

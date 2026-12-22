@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
@@ -13,19 +14,96 @@ const _permissionChannel = MethodChannel(
   'com.haqfoundation.haq_app/association_permissions',
 );
 
-Future<bool> verifyAssociationLocationIfGranted(AppSession session) async {
-  if (session.profile?['beneficiary_location_required'] != true) return true;
-  final revision = session.sessionRevision;
+Future<Map<String, dynamic>?>? _pendingEligibilityLocation;
+
+Future<Map<String, dynamic>?> _eligibilityLocation({
+  required bool requestPermission,
+}) => _pendingEligibilityLocation ??= _readEligibilityLocation(
+  requestPermission: requestPermission,
+).whenComplete(() => _pendingEligibilityLocation = null);
+
+Future<Map<String, dynamic>?> _readEligibilityLocation({
+  required bool requestPermission,
+}) async {
+  if (kIsWeb ||
+      ![
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      ].contains(defaultTargetPlatform))
+    return null;
   try {
     final status = await const MethodChannel(
       'com.haqfoundation.haq_app/prayer',
     ).invokeMapMethod<String, dynamic>('status');
-    if (status?['permission'] != true || status?['enabled'] != true) {
-      return false;
+    if (status?['enabled'] != true) return null;
+    if (status?['permission'] != true) {
+      if (!requestPermission) return null;
+      final prefs = await SharedPreferences.getInstance();
+      const key = 'haq.association.location_permission_requested.v1';
+      if (prefs.getBool(key) == true ||
+          defaultTargetPlatform == TargetPlatform.iOS &&
+              status?['permissionNotDetermined'] != true)
+        return null;
+      await prefs.setBool(key, true);
     }
-    if (!session.verified || session.sessionRevision != revision) return false;
-    final location = await associationDeviceLocation();
-    if (!session.verified || session.sessionRevision != revision) return false;
+    return await associationDeviceLocation();
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<Map<String, dynamic>> associationEligibility(
+  AppSession session, {
+  bool requestPermission = false,
+}) async {
+  final response = await session.dio.post(
+    '/account/association-eligibility',
+    data: <String, dynamic>{},
+  );
+  final initial = Map<String, dynamic>.from(response.data['data'] as Map);
+  if (initial['location_required'] != true) return initial;
+  final location = await _eligibilityLocation(
+    requestPermission: requestPermission,
+  );
+  if (location == null) return initial;
+  final checked = await session.dio.post(
+    '/account/association-eligibility',
+    data: location,
+  );
+  return Map<String, dynamic>.from(checked.data['data'] as Map);
+}
+
+Future<String?> associationEligibilityTicket(AppSession session) async {
+  final result = await associationEligibility(session);
+  if (result['eligible'] != true) {
+    final request = RequestOptions(path: '/account/association-eligibility');
+    throw DioException.badResponse(
+      statusCode: 403,
+      requestOptions: request,
+      response: Response(requestOptions: request, statusCode: 403),
+    );
+  }
+  return result['ticket'] as String?;
+}
+
+Future<bool> verifyAssociationLocationIfGranted(
+  AppSession session, {
+  bool requestPermission = false,
+  bool revalidate = false,
+}) async {
+  if (session.profile?['beneficiary_location_required'] != true &&
+      !(revalidate &&
+          session.profile?['beneficiary_location_restricted'] == true))
+    return true;
+  final revision = session.sessionRevision;
+  try {
+    final location = await _eligibilityLocation(
+      requestPermission: requestPermission,
+    );
+    if (location == null ||
+        !session.verified ||
+        session.sessionRevision != revision)
+      return false;
     return await session.verifyAssociationLocation(location);
   } catch (_) {
     return false;
@@ -138,19 +216,6 @@ class _AssociationPermissionsSheetState
         : 'الإشعارات مفعّلة، بانتظار تسجيل المكالمات الواردة.';
   }
 
-  Future<String> _verifyLocation() async {
-    final revision = widget.session.sessionRevision;
-    final location = await associationDeviceLocation(context);
-    if (!mounted ||
-        !widget.session.verified ||
-        widget.session.sessionRevision != revision) {
-      return 'تغيّر الحساب، أعد فتح الصلاحيات.';
-    }
-    return await widget.session.verifyAssociationLocation(location)
-        ? 'تم التحقق من الموقع.'
-        : 'تعذّر التحقق من أهلية الموقع.';
-  }
-
   Future<String> _enableAll() async {
     final account = widget.session.profile?['id'];
     final notification = await _enableNotifications();
@@ -161,11 +226,7 @@ class _AssociationPermissionsSheetState
     if (!mounted || widget.session.profile?['id'] != account) {
       return notification;
     }
-    final location =
-        widget.session.profile?['beneficiary_location_required'] == true
-        ? await _verifyLocation()
-        : 'الموقع جاهز لخدمات الجمعية.';
-    return '$notification\n${microphone ? 'تم السماح بالميكروفون.' : 'الميكروفون يحتاج إذنًا من الإعدادات.'}\n$location';
+    return '$notification\n${microphone ? 'تم السماح بالميكروفون.' : 'الميكروفون يحتاج إذنًا من الإعدادات.'}';
   }
 
   Future<void> _request(Future<String> Function() action) async {
@@ -217,14 +278,6 @@ class _AssociationPermissionsSheetState
                   ? 'تم السماح بالميكروفون.'
                   : 'يمكن السماح بالميكروفون من إعدادات الهاتف.',
             ),
-            if (widget.session.profile?['beneficiary_location_required'] ==
-                true)
-              _item(
-                Icons.location_on_outlined,
-                'الموقع أثناء الاستخدام',
-                'للتحقق من الدولة المتاحة لخدمات الجمعية عند الحاجة.',
-                _verifyLocation,
-              ),
             if (defaultTargetPlatform == TargetPlatform.android)
               _item(
                 Icons.screen_lock_portrait,

@@ -7,8 +7,6 @@ import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import '../../association/presentation/association_portal_page.dart';
-import '../../association/presentation/association_questions.dart'
-    show associationDeviceLocation;
 import '../../association/presentation/association_inbox_page.dart';
 import '../../association/data/account_push.dart';
 import '../../association/presentation/association_conversations_page.dart';
@@ -147,38 +145,6 @@ class _AppAccessPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (session.profile != null) ...[
-          if (session.profile?['beneficiary_location_required'] == true)
-            _AccountAccessTile(
-              onPressed: !session.verified
-                  ? null
-                  : () async {
-                      try {
-                        final location = await associationDeviceLocation(
-                          context,
-                        );
-                        if (!context.mounted) return;
-                        await session.verifyAssociationLocation(location);
-                      } catch (_) {
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              Localizations.localeOf(context).languageCode ==
-                                      'ar'
-                                  ? 'تعذّر التحقق من موقعك. فعّل الموقع وتحقق من أنك في دولة مسموحة.'
-                                  : 'Location could not be verified. Enable location and check that you are in an eligible country.',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-              icon: const Icon(Icons.my_location),
-              title: Text(
-                Localizations.localeOf(context).languageCode == 'ar'
-                    ? 'تحقق من موقعك لفتح خدمات الجمعية'
-                    : 'Verify your location to open association services',
-              ),
-            ),
           if (_hasBeneficiaryProfile) ...[
             _AccountAccessTile(
               onPressed: session.verified

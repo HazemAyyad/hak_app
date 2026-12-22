@@ -376,6 +376,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final AppSession _appSession;
   int _accountRedirectedRevision = -1;
   int _locationPromptRevision = -1;
+  bool _previousBeneficiaryAccess = false;
   bool _incomingVoiceOpen = false;
   Timer? _dailyCardTimer;
   void _armDailyCardClock() {
@@ -400,6 +401,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _appSession.verified &&
         !admin &&
         _appSession.profile?['beneficiary_location_required'] == true;
+    final lostLocationAccess = _previousBeneficiaryAccess && locationRequired;
+    _previousBeneficiaryAccess = beneficiary;
+    if (mounted && lostLocationAccess) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _appSession.profile?['beneficiary_location_required'] == true) {
+          _returnFromAssociation();
+        }
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
     if (mounted &&
         locationRequired &&
         !kIsWeb &&
@@ -415,13 +427,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _incomingVoiceOpen) {
           return;
         }
-        if (await verifyAssociationLocationIfGranted(_appSession)) return;
-        if (!mounted ||
-            _appSession.sessionRevision != revision ||
-            !_appSession.verified) {
-          return;
-        }
-        await showAssociationPermissions(context, _appSession, _accountPush);
+        await verifyAssociationLocationIfGranted(
+          _appSession,
+          requestPermission: true,
+        );
       });
       WidgetsBinding.instance.ensureVisualUpdate();
     }
@@ -455,6 +464,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _refreshAssociationEligibilityOnResume() async {
+    await _appSession.refresh();
+    if (!mounted || !_appSession.verified || _appSession.admin) return;
+    if (_appSession.profile?['beneficiary_location_restricted'] == true) {
+      await verifyAssociationLocationIfGranted(_appSession, revalidate: true);
+    }
   }
 
   Future<void> _openAdmin() async {
@@ -834,7 +851,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         LocalizationScope.maybeOf(context)?.refreshArabic() ??
             Future<void>.value(),
       );
-      unawaited(_appSession.refresh());
+      unawaited(_refreshAssociationEligibilityOnResume());
       if (widget.religiousController == null)
         unawaited(_religious.refresh(silent: true));
       AppearanceScope.of(context).refreshTime();
