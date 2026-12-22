@@ -294,8 +294,10 @@ class _AppAccessPanel extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('إشعارات حسابي على الهاتف'),
                     subtitle: Text(
-                      accountPush!.active
+                      accountPush!.active && accountPush!.nativeVoiceReady
                           ? 'مفعّلة لهذا الحساب'
+                          : accountPush!.active
+                          ? 'الإشعارات مفعّلة، بانتظار تسجيل المكالمات الواردة'
                           : accountPush!.available
                           ? 'يمكن تفعيلها بإذن إشعارات الهاتف'
                           : 'الإشعارات محفوظة داخل حسابك',
@@ -306,7 +308,8 @@ class _AppAccessPanel extends StatelessWidget {
                         : accountPush!.setEnabled,
                   ),
                   if (accountPush!.wanted &&
-                      !accountPush!.active &&
+                      (!accountPush!.active ||
+                          !accountPush!.nativeVoiceReady) &&
                       accountPush!.available)
                     TextButton(
                       onPressed: accountPush!.busy

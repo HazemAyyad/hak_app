@@ -95,6 +95,10 @@ import flutter_callkit_incoming
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HaqAssociationPermissions") {
       let permissions = FlutterMethodChannel(name: "com.haqfoundation.haq_app/association_permissions", binaryMessenger: registrar.messenger())
       permissions.setMethodCallHandler { call, result in
+        if call.method == "microphoneStatus" {
+          result(AVAudioSession.sharedInstance().recordPermission == .granted)
+          return
+        }
         guard call.method == "microphone" else { result(FlutterMethodNotImplemented); return }
         AVAudioSession.sharedInstance().requestRecordPermission { allowed in
           DispatchQueue.main.async { result(allowed) }

@@ -44,6 +44,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
   onVoiceCall;
   late bool wanted;
   bool active = false,
+      nativeVoiceReady = false,
       busy = false,
       available = false,
       _disposed = false,
@@ -67,6 +68,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
       _registered = null;
       unawaited(preferences.remove(nativeVoiceAccount));
       active = false;
+      nativeVoiceReady = false;
       _emit();
       return;
     }
@@ -90,6 +92,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
       }
       await preferences.remove(nativeVoiceAccount);
       active = false;
+      nativeVoiceReady = false;
       _emit();
     } else {
       await reconcile(requestPermission: true, force: true);
@@ -120,6 +123,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
         available = capabilities['push_ready'] == true && supported;
         if (!wanted || !available) {
           active = false;
+          nativeVoiceReady = false;
           return;
         }
         if (!_initialized) {
@@ -187,11 +191,13 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
         if (permission.authorizationStatus != AuthorizationStatus.authorized &&
             permission.authorizationStatus != AuthorizationStatus.provisional) {
           active = false;
+          nativeVoiceReady = false;
           return;
         }
         if (Platform.isIOS &&
             await FirebaseMessaging.instance.getAPNSToken() == null) {
           active = false;
+          nativeVoiceReady = false;
           error = 'إشعارات الهاتف بانتظار اكتمال التسجيل. أعد المحاولة.';
           return;
         }
@@ -218,6 +224,11 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
           voipToken: voipToken?.isNotEmpty == true ? voipToken : null,
         );
         active = true;
+        nativeVoiceReady =
+            Platform.isAndroid || (voipToken?.isNotEmpty ?? false);
+        if (!nativeVoiceReady) {
+          error = 'إشعارات الهاتف مفعّلة، بانتظار تسجيل المكالمات الواردة.';
+        }
         await _openNativeVoice();
         if (!_initialChecked) {
           _initialChecked = true;
@@ -228,6 +239,7 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
         }
       } catch (_) {
         active = false;
+        nativeVoiceReady = false;
         error = 'تعذّر تفعيل إشعارات الهاتف. تظل الإشعارات محفوظة في حسابك.';
       } finally {
         busy = false;
@@ -330,6 +342,9 @@ class AccountPushController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _heartbeat() async {
     if (_disposed || !session.verified || session.profile == null) return;
+    if (wanted && !busy && (!active || !nativeVoiceReady)) {
+      unawaited(reconcile(force: true));
+    }
     AssociationStore? store;
     try {
       await session.heartbeat();

@@ -375,6 +375,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   AccountPushController? _accountPush;
   late final AppSession _appSession;
   int _accountRedirectedRevision = -1;
+  int _locationPromptRevision = -1;
   bool _incomingVoiceOpen = false;
   Timer? _dailyCardTimer;
   void _armDailyCardClock() {
@@ -395,6 +396,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final admin = _appSession.admin;
     final beneficiary =
         _appSession.beneficiary && _appSession.sessionRevision > 0;
+    final locationRequired =
+        _appSession.verified &&
+        !admin &&
+        _appSession.profile?['beneficiary_location_required'] == true;
+    if (mounted &&
+        locationRequired &&
+        !kIsWeb &&
+        [
+          TargetPlatform.android,
+          TargetPlatform.iOS,
+        ].contains(defaultTargetPlatform) &&
+        _locationPromptRevision != _appSession.sessionRevision) {
+      final revision = _locationPromptRevision = _appSession.sessionRevision;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted ||
+            _appSession.sessionRevision != revision ||
+            _incomingVoiceOpen) {
+          return;
+        }
+        if (await verifyAssociationLocationIfGranted(_appSession)) return;
+        if (!mounted ||
+            _appSession.sessionRevision != revision ||
+            !_appSession.verified) {
+          return;
+        }
+        await showAssociationPermissions(context, _appSession, _accountPush);
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
     if (!mounted ||
         (!admin && !beneficiary) ||
         _accountRedirectedRevision == _appSession.sessionRevision) {

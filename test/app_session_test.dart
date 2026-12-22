@@ -5,12 +5,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:haq_app/main.dart';
 import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/features/admin/presentation/admin_page.dart';
 import 'package:haq_app/features/admin/presentation/admin_translation_exchange_page.dart';
 import 'package:haq_app/features/association/presentation/association_home.dart';
+import 'package:haq_app/features/association/presentation/association_permissions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:haq_app/features/account/data/app_session.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
@@ -24,6 +26,7 @@ void main() {
   late QuranController quran;
   late AppSession session;
   var admin = false, beneficiary = false, deny = false;
+  var locationRequired = false;
   var conflict = false, rootOwnsSession = false;
   var invalidLogin = false;
   final requests = <RequestOptions>[];
@@ -38,6 +41,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     admin = false;
     beneficiary = false;
+    locationRequired = false;
     deny = false;
     conflict = false;
     invalidLogin = false;
@@ -130,7 +134,8 @@ void main() {
           'name': 'Test',
           'areas': ['association'],
           'account_type': 'association',
-          'beneficiary_access': beneficiary,
+          'beneficiary_access': beneficiary && !locationRequired,
+          'beneficiary_location_required': locationRequired,
           'admin_access': admin,
           'permissions': admin ? permissions : [],
         };
@@ -139,6 +144,13 @@ void main() {
           data = {'token': 'root-token', 'account': account};
         } else if (request.path == '/account/session') {
           data = account;
+        } else if (request.path == '/account/association-location') {
+          locationRequired = false;
+          data = {
+            ...account,
+            'beneficiary_access': true,
+            'beneficiary_location_required': false,
+          };
         } else if (request.path == '/admin/session') {
           data = {
             'token': 'admin-token',
@@ -355,6 +367,40 @@ void main() {
     },
   );
 
+  test('location verification reuses the existing device permission', () async {
+    beneficiary = true;
+    locationRequired = true;
+    const channel = MethodChannel('com.haqfoundation.haq_app/prayer');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var granted = false;
+    var locationRequests = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'status')
+        return {'permission': granted, 'enabled': true};
+      if (call.method == 'requestLocation') {
+        locationRequests++;
+        return {
+          'lat': 31.5,
+          'lng': 34.5,
+          'accuracy': 10.0,
+          'measured': DateTime.now().millisecondsSinceEpoch,
+        };
+      }
+      throw MissingPluginException();
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await session.login('test@example.test', 'password');
+    expect(await verifyAssociationLocationIfGranted(session), isFalse);
+    expect(locationRequests, 0);
+    granted = true;
+    expect(await verifyAssociationLocationIfGranted(session), isTrue);
+    expect(locationRequests, 1);
+    expect(session.beneficiary, isTrue);
+    expect(await verifyAssociationLocationIfGranted(session), isTrue);
+    expect(locationRequests, 1);
+  });
+
   testWidgets(
     'beneficiary can sign out from association services and the account page',
     (tester) async {
@@ -385,10 +431,12 @@ void main() {
           await tester.scrollUntilVisible(
             button,
             250,
-            scrollable: find.descendant(
-              of: find.byType(AssociationHome),
-              matching: find.byType(Scrollable),
-            ).first,
+            scrollable: find
+                .descendant(
+                  of: find.byType(AssociationHome),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
           );
         }
         expect(button, findsOneWidget);
