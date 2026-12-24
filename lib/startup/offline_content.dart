@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:brotli/brotli.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -13,12 +14,31 @@ import '../features/prayer/data/prayer_alert.dart';
 
 enum OfflinePack { mushaf, dhikr }
 
-typedef _Recording = ({String name, Uri url, int size, String hash});
+typedef _Recording = ({
+  String name,
+  Uri url,
+  int size,
+  String hash,
+  String? bundledAsset,
+});
 
 class OfflineContent extends ChangeNotifier {
   OfflineContent._();
   static final instance = OfflineContent._();
   static const layoutAsset = 'assets/quran/mushaf-layout.qgz';
+  // The CDN versions of these fonts differ from the pinned Mushaf layout.
+  static const _bundledFontPages = {
+    55,
+    90,
+    132,
+    247,
+    250,
+    253,
+    266,
+    316,
+    372,
+    597,
+  };
   final adhan = AdhanLibrary();
   final _http = Dio(
     BaseOptions(
@@ -64,6 +84,9 @@ class OfflineContent extends ChangeNotifier {
           ),
           size: spec[0] as int,
           hash: spec[1] as String,
+          bundledAsset: _bundledFontPages.contains(index + 1)
+              ? 'assets/quran/mushaf/font-${(index + 1).toString().padLeft(3, '0')}.qbr'
+              : null,
         ),
     ];
     final manifest =
@@ -80,6 +103,7 @@ class OfflineContent extends ChangeNotifier {
           url: Uri.parse(row.value['source'] as String),
           size: row.value['bytes'] as int,
           hash: row.value['sha256'] as String,
+          bundledAsset: null,
         ),
     ];
     for (final pack in OfflinePack.values) {
@@ -123,6 +147,29 @@ class OfflineContent extends ChangeNotifier {
     }
   }
 
+  Future<List<int>> _loadRecording(_Recording item) async {
+    if (item.bundledAsset case final asset?) {
+      final bytes = await rootBundle.load(asset);
+      return compute(
+        brotli.decode,
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      );
+    }
+
+    final cancel = CancelToken();
+    final response = await _http.get<List<int>>(
+      item.url.toString(),
+      options: Options(responseType: ResponseType.bytes),
+      cancelToken: cancel,
+      onReceiveProgress: (received, total) {
+        if (received > item.size || total > item.size) {
+          cancel.cancel('Unexpected download size');
+        }
+      },
+    );
+    return response.data!;
+  }
+
   Future<void> download(OfflinePack pack) async {
     if (!_busy.add(pack)) return;
     failed.remove(pack);
@@ -138,19 +185,8 @@ class OfflineContent extends ChangeNotifier {
           final file = _file(pack, item.name);
           if (_installed(file, item.size)) continue;
           final temp = File('${file.path}.part');
-          final cancel = CancelToken();
           try {
-            final response = await _http.get<List<int>>(
-              item.url.toString(),
-              options: Options(responseType: ResponseType.bytes),
-              cancelToken: cancel,
-              onReceiveProgress: (received, total) {
-                if (received > item.size || total > item.size) {
-                  cancel.cancel('Unexpected download size');
-                }
-              },
-            );
-            final data = response.data!;
+            final data = await _loadRecording(item);
             _verify(data, item);
             await temp.parent.create(recursive: true);
             await temp.writeAsBytes(data, flush: true);

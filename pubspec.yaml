@@ -131,6 +131,16 @@ flutter:
     - assets/images/mosque_sunrise.png
     - assets/images/home_header.png
     - assets/quran/
+    - assets/quran/mushaf/font-055.qbr
+    - assets/quran/mushaf/font-090.qbr
+    - assets/quran/mushaf/font-132.qbr
+    - assets/quran/mushaf/font-247.qbr
+    - assets/quran/mushaf/font-250.qbr
+    - assets/quran/mushaf/font-253.qbr
+    - assets/quran/mushaf/font-266.qbr
+    - assets/quran/mushaf/font-316.qbr
+    - assets/quran/mushaf/font-372.qbr
+    - assets/quran/mushaf/font-597.qbr
     - assets/home/
     - assets/navigation/
     - assets/religious/
