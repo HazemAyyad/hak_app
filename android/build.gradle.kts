@@ -5,6 +5,18 @@ allprojects {
         google()
         mavenCentral()
     }
+
+    // The app uses Agora for voice calls. Keep the Flutter Iris bridge and
+    // use the Android voice SDK at the native version requested by the plugin.
+    configurations.configureEach {
+        exclude(group = "io.agora.rtc", module = "full-screen-sharing")
+        resolutionStrategy.eachDependency {
+            if (requested.group == "io.agora.rtc" && requested.name == "full-sdk") {
+                useTarget("io.agora.rtc:voice-sdk:${requested.version}")
+                because("Haq uses only Agora voice calls on Android")
+            }
+        }
+    }
 }
 
 val newBuildDir: Directory =
