@@ -92,6 +92,13 @@ class _EmptySettings extends Listenable {
 }
 
 extension _ReminderSettingsUI on _SettingsDetailPageState {
+  Map<String, String> get _dailyDeliveryOptions => {
+    'silent': 'إشعار صامت',
+    'voice': 'صوت شامي هادئ (مولّد)',
+    if (widget.reminders?.device.platform == 'android')
+      'recitation': 'قراءة الأذكار كاملة',
+  };
+
   Future<void> _choose<T>(
     String key,
     String title,
@@ -240,7 +247,7 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
         _InfoBox(
           context.settingsLabel('منبّه أذكار الصباح والمساء والنوم'),
           context.settingsLabel(
-            'يظهر بشاشة مثل الأذان، ثم تبدأ تسجيلات أذكار المجموعة تلقائيًا بعد النداء. يمكنك فتح الأذكار ومتابعة الاستماع، أو إيقافه وتأجيله من الإشعار.',
+            'اختر للصباح والمساء إشعارًا صامتًا، أو نداءً شاميًا قصيرًا، أو قراءة الأذكار كاملة. جهّز تسجيلات القراءة على الجهاز قبل موعد التذكير.',
           ),
         ),
         if (!c.device.exact)
@@ -259,7 +266,7 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
           'sound',
           context.settingsLabel('صوت التذكيرات'),
           context.settingsLabel(
-            'نداء عربي مولّد ثم تسجيلات حصن المسلم، محفوظة دون إنترنت',
+            'يتحكم في صوت التذكيرات التي لا تملك خيار صوت مستقلًا.',
           ),
           Icons.volume_up_outlined,
         ),
@@ -281,6 +288,24 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
               ? Icons.light_mode_outlined
               : Icons.dark_mode_outlined,
         ),
+        if (entry.key != 'sleep')
+          _SettingsTile(
+            icon: Icons.notifications_outlined,
+            title: context.settingsLabel('طريقة التذكير'),
+            value: context.settingsLabel(
+              _dailyDeliveryOptions[_settings!.text(
+                    '${entry.key}.delivery',
+                    'silent',
+                  )] ??
+                  'إشعار صامت',
+            ),
+            onTap: () => _choose(
+              '${entry.key}.delivery',
+              'طريقة التذكير',
+              _dailyDeliveryOptions,
+              _settings!.text('${entry.key}.delivery', 'silent'),
+            ),
+          ),
         _SettingsTile(
           icon: Icons.access_time,
           title: context.tr(
@@ -295,7 +320,8 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
           ),
           onTap: () => _time(entry.key, entry.value),
         ),
-        if (widget.reminders?.device.platform == 'android')
+        if (widget.reminders?.device.platform == 'android' &&
+            entry.key == 'sleep')
           _SettingsTile(
             icon: Icons.library_music_outlined,
             title: context.tr(
@@ -312,7 +338,10 @@ extension _ReminderSettingsUI on _SettingsDetailPageState {
               ),
             ),
           ),
-        if (widget.reminders?.device.platform == 'android')
+        if (widget.reminders?.device.platform == 'android' &&
+            (entry.key == 'sleep' ||
+                _settings!.text('${entry.key}.delivery', 'silent') ==
+                    'recitation'))
           _SettingsTile(
             icon: Icons.headphones_outlined,
             title: context.tr(

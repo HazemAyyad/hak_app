@@ -180,7 +180,7 @@ void main() {
     },
   );
   test(
-    'timed dhikr opens the matching reader with an audible alarm while other reminders stay standard',
+    'timed dhikr defaults to silent for morning and evening and keeps the matching reader',
     () async {
       await settings.set('enabled', true);
       for (final kind in [
@@ -196,13 +196,25 @@ void main() {
       for (final kind in ['morning', 'evening', 'sleep']) {
         final job = plan.singleWhere((j) => j.id == 'guest:$kind');
         expect(job.route, 'adhkar-$kind');
-        expect(job.alertMode, 'dhikr');
+        expect(job.alertMode, kind == 'sleep' ? 'dhikr' : 'silent');
         expect(job.voice, 'dhikr-$kind');
-        expect(job.showAdhanScreen, true);
-        expect(job.volume, 100);
+        expect(job.showAdhanScreen, kind == 'sleep');
+        expect(job.volume, kind == 'sleep' ? 100 : 0);
         expect(job.at, isNull); // Must remain a daily wall-clock job.
       }
       expect(plan.singleWhere((j) => j.route == 'quran').alertMode, isNull);
+      await settings.set('morning.delivery', 'voice');
+      await settings.set('evening.delivery', 'recitation');
+      plan = reminderPlan(settings, [], []);
+      final morning = plan.singleWhere((j) => j.route == 'adhkar-morning');
+      expect(morning.dhikrSound, 'shami');
+      expect(morning.dhikrRecitation, isNull);
+      expect(
+        plan.singleWhere((j) => j.route == 'adhkar-evening').dhikrDelivery,
+        'recitation',
+      );
+      await settings.set('morning.delivery', 'silent');
+      await settings.set('evening.delivery', 'silent');
       await settings.set('sound', false);
       plan = reminderPlan(settings, [], []);
       expect(

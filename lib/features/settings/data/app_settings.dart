@@ -122,12 +122,13 @@ class AppSettings extends ChangeNotifier {
   }
 
   static void validate(String key, Object value) {
-    final valid =
-        const [
-          'morning.recitation',
-          'evening.recitation',
-          'sleep.recitation',
-        ].contains(key)
+    final valid = const ['morning.delivery', 'evening.delivery'].contains(key)
+        ? const ['silent', 'voice', 'recitation'].contains(value)
+        : const [
+            'morning.recitation',
+            'evening.recitation',
+            'sleep.recitation',
+          ].contains(key)
         ? value is String &&
               (value == 'default' ||
                   RegExp(r'^dhikr-[0-9a-f]{16}-[0-9a-f]{32}$').hasMatch(value))

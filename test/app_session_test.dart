@@ -30,6 +30,7 @@ void main() {
   var publicEligibility = false;
   var conflict = false, rootOwnsSession = false;
   var invalidLogin = false;
+  var offlineRefresh = false;
   final requests = <RequestOptions>[];
   final languageRows = <Map<String, dynamic>>[];
   var permissions = <String>['admin.enter', 'translations.edit'];
@@ -47,6 +48,7 @@ void main() {
     deny = false;
     conflict = false;
     invalidLogin = false;
+    offlineRefresh = false;
     rootOwnsSession = false;
     requests.clear();
     languageRows.clear();
@@ -87,6 +89,12 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'https://backend.test/api/v2'))
       ..httpClientAdapter = StubHttp((request) {
         requests.add(request);
+        if (offlineRefresh && request.path == '/account/session') {
+          throw DioException(
+            requestOptions: request,
+            type: DioExceptionType.connectionError,
+          );
+        }
         if (invalidLogin && request.path == '/account/login') {
           return ResponseBody.fromString(
             jsonEncode({
@@ -338,6 +346,36 @@ void main() {
       throwsStateError,
     );
   });
+
+  test(
+    'verified association access survives network refresh failure and is revoked on denial',
+    () async {
+      admin = true;
+      permissions = [
+        'admin.enter',
+        'association.enter',
+        'association.attendance.scan',
+      ];
+      await session.login('test@example.test', 'password');
+      expect(session.can('association.attendance.scan'), true);
+      offlineRefresh = true;
+      await session.refresh();
+      expect(session.verified, true);
+      expect(session.can('association.attendance.scan'), true);
+
+      session.verified = false;
+      await session.refresh();
+      expect(session.admin, false);
+
+      offlineRefresh = false;
+      await session.refresh();
+      expect(session.admin, true);
+      deny = true;
+      await session.refresh();
+      expect(session.verified, false);
+      expect(session.permissions, isEmpty);
+    },
+  );
 
   test(
     'simultaneous administrative reads exchange the short session only once',

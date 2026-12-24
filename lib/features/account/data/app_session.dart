@@ -396,6 +396,17 @@ class AppSession extends ChangeNotifier {
         ..addAll(List<String>.from(data['permissions'] as List? ?? []));
     } catch (e) {
       if (_disposed || token != _token || generation != _generation) return;
+      // An already verified association account may keep working from the
+      // encrypted offline store. The server rechecks each queued operation.
+      // Restored accounts still need an initial successful verification.
+      if (verified &&
+          (beneficiary || can('association.enter')) &&
+          e is DioException &&
+          (e.response == null ||
+              e.response?.statusCode == 429 ||
+              (e.response?.statusCode ?? 0) >= 500)) {
+        return;
+      }
       verified = false;
       permissions.clear();
       _adminToken = null;

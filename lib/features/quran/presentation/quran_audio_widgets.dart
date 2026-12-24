@@ -748,27 +748,33 @@ class _AudioPortrait extends StatelessWidget {
 Future<void> chooseAudioSpeed(BuildContext context, QuranMedia media) =>
     showModalBottomSheet<void>(
       context: _playbackRouteContext(context),
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              context.quranLabel('سرعة التلاوة'),
-              style: qText(context, size: 18, weight: FontWeight.w800),
-            ),
-            for (final speed in [.5, .75, 1.0, 1.25, 1.5, 2.0])
-              ListTile(
-                title: Text('${quranNumber(context, speed)}x'),
-                trailing: media.speed == speed
-                    ? Icon(Icons.check, color: qAccent(context))
-                    : null,
-                onTap: () {
-                  unawaited(media.setSpeed(speed));
-                  Navigator.pop(context);
-                },
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                context.quranLabel('سرعة التلاوة'),
+                style: qText(context, size: 18, weight: FontWeight.w800),
               ),
-          ],
+              for (final speed in [.5, .75, 1.0, 1.25, 1.5, 2.0])
+                ListTile(
+                  title: Text('${quranNumber(context, speed)}x'),
+                  trailing: media.speed == speed
+                      ? Icon(Icons.check, color: qAccent(context))
+                      : null,
+                  onTap: () {
+                    unawaited(media.setSpeed(speed));
+                    Navigator.pop(context);
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );

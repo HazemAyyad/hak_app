@@ -23,6 +23,7 @@ object HaqDhikrSounds {
         if (kind !in listOf("morning", "evening", "sleep")) return null
         return when (id) {
             "default" -> "assets/prayer/reminders/dhikr-$kind.mp3"
+            "shami" -> if (kind == "morning" || kind == "evening") "assets/prayer/reminders/dhikr-shami-$kind.wav" else null
             "light", "knock" -> "assets/prayer/reminders/pn-general/$id.wav"
             else -> null
         }

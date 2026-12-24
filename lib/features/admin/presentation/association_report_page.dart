@@ -227,10 +227,18 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
               items: [
                 for (final entry in const {
                   '': 'الكل',
-                  'invitation': 'تمت دعوتهم',
+                  'all_invitations': 'كل الدعوات',
+                  'invitation': 'الدعوات القائمة',
+                  'opened': 'تمت قراءة الدعوة',
+                  'not_opened': 'لم تسجل قراءة الدعوة',
+                  'receipt_confirmed': 'تم تأكيد استلام الدعوة',
+                  'receipt_unconfirmed': 'لم يؤكد استلام الدعوة',
+                  'will_attend': 'أكد الحضور المتوقع',
+                  'no_response': 'لم يرد على الدعوة',
                   'received': 'استلموا الاستفادة',
                   'attended': 'حضروا',
                   'excused': 'اعتذروا',
+                  'withdrawn': 'دعوة مسحوبة',
                   'not_attended': 'لم يحضروا',
                   'not_received': 'لم يستلموا',
                 }.entries)
@@ -403,7 +411,9 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
                     if (raw[column] != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: SelectableText('$column: ${raw[column]}'),
+                        child: SelectableText(
+                          _reportField(context, column.toString(), raw[column]),
+                        ),
                       ),
                 ],
               ),
@@ -412,4 +422,36 @@ class _AssociationReportPageState extends State<AssociationReportPage> {
       ],
     ),
   );
+
+  String _reportField(BuildContext context, String column, Object? value) {
+    if (widget.module != 'message-log') return '$column: $value';
+    final english = associationEnglishSelected(context);
+    final labels = english
+        ? const {
+            'opened_at': 'Invitation opened at',
+            'receipt_confirmed_at': 'Invitation receipt confirmed at',
+            'response': 'Invitation response',
+            'responded_at': 'Response time',
+            'withdrawn_at': 'Invitation withdrawn at',
+            'attended_at': 'Actual attendance time',
+            'excused_at': 'Staff-recorded excuse time',
+          }
+        : const {
+            'opened_at': 'وقت قراءة الدعوة',
+            'receipt_confirmed_at': 'وقت تأكيد استلام الدعوة',
+            'response': 'الرد على الدعوة',
+            'responded_at': 'وقت الرد',
+            'withdrawn_at': 'وقت سحب الدعوة',
+            'attended_at': 'وقت الحضور الفعلي',
+            'excused_at': 'وقت تسجيل الاعتذار إداريًا',
+          };
+    final display = column == 'response'
+        ? switch (value) {
+            'will_attend' => english ? 'Will attend' : 'سأحضر',
+            'declined' => english ? 'Declined' : 'معتذر',
+            _ => value,
+          }
+        : value;
+    return '${labels[column] ?? column}: $display';
+  }
 }

@@ -25,6 +25,7 @@ class ReminderJob {
     this.reminderVariant,
     this.dhikrSound,
     this.dhikrRecitation,
+    this.dhikrDelivery,
     this.overlay,
   });
   final String id, title, body, route;
@@ -35,6 +36,7 @@ class ReminderJob {
   final String? alertMode, voice, reminderVariant;
   final String? dhikrSound;
   final String? dhikrRecitation;
+  final String? dhikrDelivery;
   final bool fullAdhan;
   final bool? overlay;
   Map<String, Object> toJson() => {
@@ -53,6 +55,7 @@ class ReminderJob {
     'reminderVariant': ?reminderVariant,
     'dhikrSound': ?dhikrSound,
     'dhikrRecitation': ?dhikrRecitation,
+    'dhikrDelivery': ?dhikrDelivery,
     'overlay': ?overlay,
     if (alertMode == 'adhan') 'fullAdhan': fullAdhan,
     'volume': ?volume,
@@ -79,6 +82,9 @@ List<ReminderJob> reminderPlan(
   for (final kind in kinds) {
     if (!settings.flag(kind)) continue;
     final dhikr = const {'morning', 'evening', 'sleep'}.contains(kind);
+    final delivery = kind == 'morning' || kind == 'evening'
+        ? settings.text('$kind.delivery', 'silent')
+        : null;
     jobs.add(
       ReminderJob(
         id: '${settings.scope}:$kind',
@@ -95,14 +101,24 @@ List<ReminderJob> reminderPlan(
             ? 'library'
             : 'adhkar',
         minute: settings.time(kind),
-        alertMode: dhikr ? 'dhikr' : null,
+        alertMode: delivery == 'silent' ? 'silent' : (dhikr ? 'dhikr' : null),
         voice: dhikr ? 'dhikr-$kind' : null,
-        dhikrSound: dhikr ? settings.text('$kind.sound', 'default') : null,
-        dhikrRecitation: dhikr
+        dhikrSound: delivery == 'voice'
+            ? 'shami'
+            : (dhikr ? settings.text('$kind.sound', 'default') : null),
+        dhikrRecitation: delivery == 'voice'
+            ? null
+            : dhikr
             ? settings.text('$kind.recitation', 'default')
             : null,
-        volume: dhikr ? (settings.flag('sound') ? 100 : 0) : null,
-        showAdhanScreen: dhikr ? true : null,
+        volume: dhikr
+            ? (delivery == 'silent' ||
+                      (delivery == null && !settings.flag('sound'))
+                  ? 0
+                  : 100)
+            : null,
+        showAdhanScreen: dhikr ? delivery != 'silent' : null,
+        dhikrDelivery: delivery,
       ),
     );
   }
@@ -142,6 +158,7 @@ List<ReminderJob> reminderPlan(
         route: 'adhkar',
         minute: 0,
         interval: settings.number('frequency', 5),
+        alertMode: 'silent',
       ),
     );
   }

@@ -453,6 +453,25 @@ private final class HaqReminderCenter {
         }
       }
     }
+    if job["dhikrDelivery"] as? String == "voice",
+       let route = job["route"] as? String, ["adhkar-morning", "adhkar-evening"].contains(route) {
+      let kind = route == "adhkar-morning" ? "morning" : "evening"
+      let filename = "dhikr-shami-\(kind).wav"
+      let source = Bundle.main.bundleURL.appendingPathComponent("Frameworks/App.framework/flutter_assets/assets/prayer/reminders/\(filename)")
+      let folder = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Sounds", isDirectory: true)
+      let destination = folder.appendingPathComponent(filename)
+      c.sound = nil
+      do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: destination.path) {
+          try FileManager.default.copyItem(at: source, to: destination)
+        }
+        c.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: filename))
+      } catch { }
+    }
+    if job["interval"] != nil || job["dhikrDelivery"] as? String == "recitation" {
+      c.sound = nil
+    }
     if job["interval"] == nil || (plan["showSmartSnooze"] as? Bool ?? true) {
       c.categoryIdentifier = "haq-reminder"
     }

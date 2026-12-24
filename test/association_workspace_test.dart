@@ -922,6 +922,49 @@ void main() {
   });
 
   testWidgets(
+    'event report filters request each invitation state from the API',
+    (tester) async {
+      session.respond = (_, _, _) => {
+        'name': 'report.csv',
+        'rows': 0,
+        'columns': ['id', 'full_name', 'response', 'withdrawn_at'],
+        'sample': [],
+      };
+      await open(
+        tester,
+        AssociationReportPage(
+          repository: repository,
+          module: 'message-log',
+          title: 'تقرير الفعالية',
+        ),
+      );
+      const statuses = {
+        'opened': 'تمت قراءة الدعوة',
+        'not_opened': 'لم تسجل قراءة الدعوة',
+        'receipt_confirmed': 'تم تأكيد استلام الدعوة',
+        'receipt_unconfirmed': 'لم يؤكد استلام الدعوة',
+        'will_attend': 'أكد الحضور المتوقع',
+        'no_response': 'لم يرد على الدعوة',
+        'excused': 'اعتذروا',
+        'withdrawn': 'دعوة مسحوبة',
+      };
+      for (final entry in statuses.entries) {
+        await tester.tap(find.byType(AssociationSearchableSelect<String>));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, entry.value);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(entry.value).last);
+        await tester.pumpAndSettle();
+        final uri = Uri.parse(session.calls.last.$2);
+        expect(uri.queryParameters['event_status'], entry.key);
+        expect(uri.queryParameters['metadata'], '1');
+      }
+      expect(session.calls.every((call) => call.$1 == 'GET'), true);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'Quran admin browser searches the bundled canonical reference without editing',
     (tester) async {
       final repository = await tester.runAsync(QuranRepository.load);

@@ -93,6 +93,7 @@ object HaqReminders {
         // remain controlled by Android's notification settings after an update.
         manager.createNotificationChannel(NotificationChannel("haq_reminders_sound", HaqNativeText.text(snapshot, "native.channel.reminders", "تذكيرات حق"), NotificationManager.IMPORTANCE_HIGH))
         manager.createNotificationChannel(NotificationChannel("haq_reminders_silent", HaqNativeText.text(snapshot, "native.channel.silent", "تذكيرات حق الصامتة"), NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
+        manager.createNotificationChannel(NotificationChannel("haq_smart_dhikr_silent", HaqNativeText.text(snapshot, "reminder.smart", "تذكير بالذكر"), NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) })
         manager.createNotificationChannel(NotificationChannel("haq_overlay", HaqNativeText.text(snapshot, "native.channel.overlay", "التنبيه العائم"), NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null) })
         manager.createNotificationChannel(NotificationChannel("haq_prayer_vibration", HaqNativeText.text(snapshot, "native.channel.vibration", "تنبيه الصلاة بالاهتزاز"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 350, 150, 350) })
         manager.createNotificationChannel(NotificationChannel("haq_adhan_playback", HaqNativeText.text(snapshot, "native.channel.adhan", "الأذان"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
@@ -234,7 +235,7 @@ object HaqReminders {
             putExtra("haqRoute", route); putExtra("haqScope", scope)
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    private fun cancel(c: Context, p: JSONObject, stopPlayback: Boolean = true) {
+    private fun cancel(c: Context, p: JSONObject, stopPlayback: Boolean = true, retainSmart: Boolean = false) {
         if (stopPlayback) c.stopService(Intent(c, HaqAdhanService::class.java))
         val alarms = c.getSystemService(AlarmManager::class.java)
         for (job in jobs(p)) {
@@ -245,7 +246,7 @@ object HaqReminders {
         // Namespace only: never cancel audio-service or other module notices.
         if (Build.VERSION.SDK_INT >= 23) {
             val manager = c.getSystemService(NotificationManager::class.java)
-            manager.activeNotifications.filter { it.tag?.startsWith(ROOT) == true }.forEach { manager.cancel(it.tag, it.id) }
+            manager.activeNotifications.filter { it.tag?.startsWith(ROOT) == true && (!retainSmart || it.tag?.startsWith("$ROOT:smart-occurrence:") != true) }.forEach { manager.cancel(it.tag, it.id) }
         }
     }
     fun changeScope(c: Context, scope: String) {
@@ -261,7 +262,7 @@ object HaqReminders {
         if (old.optString("signature").isNotEmpty() && old.optString("signature") == next.optString("signature")) {
             restore(c); return
         }
-        cancel(c, old, stopPlayback = !HaqAdhanRules.retainPlayback(old, next))
+        cancel(c, old, stopPlayback = !HaqAdhanRules.retainPlayback(old, next), retainSmart = old.optString("scope") == next.optString("scope"))
         next.put("revision", UUID.randomUUID().toString())
         val changes = prefs(c).edit().putString("plan", next.toString()).remove("snoozes").putBoolean("scheduleError", false)
         val deferred = floatingSnooze(c)
@@ -394,23 +395,31 @@ object HaqReminders {
         val p = plan(c); val body = deferredBody ?: body(c, job)
         if (body.isBlank()) return
         if (fridayOverlay(p, job) && HaqOverlayService.current?.showScheduled(job, body, snoozable = true) == true) return
-        val mode = job.optString("alertMode")
+        val smart = job.has("interval")
+        val mode = if (smart || job.has("dhikrDelivery")) "silent" else job.optString("alertMode")
         val sound = (job.has("alertMode") || p.optBoolean("sound", true)) && mode !in listOf("vibration", "silent") && (mode != "dhikr" || job.optInt("volume", 100) > 0)
-        val channelId = if (mode == "vibration") "haq_prayer_vibration" else if (sound) "haq_reminders_sound" else "haq_reminders_silent"
+        val channelId = if (smart) "haq_smart_dhikr_silent" else if (mode == "vibration") "haq_prayer_vibration" else if (sound) "haq_reminders_sound" else "haq_reminders_silent"
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, channelId) else Notification.Builder(c)
         brand(c, builder).setContentTitle(job.getString("title")).setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(open(c, job.getString("route"), p.optString("scope")))
-        if ((!job.has("interval") && job.optString("route") != "friday") || p.optBoolean("showSmartSnooze", true)) {
-            builder.addAction(Notification.Action.Builder(null, ui(c, "native.snoozeMinutes", "تأجيل {count} د", "count" to p.optInt("snooze", 10)), pending(c, job.getString("id"), "snooze")).build())
+        val tag = if (smart) "$ROOT:smart-occurrence:${job.getString("id")}:${UUID.randomUUID()}" else "$ROOT:${job.getString("id")}"
+        if ((!smart && job.optString("route") != "friday") || p.optBoolean("showSmartSnooze", true)) {
+            val snooze = if (smart) PendingIntent.getBroadcast(c, 0,
+                intent(c, job.getString("id"), "snooze").apply {
+                    data = Uri.parse("$ROOT://snooze/${Uri.encode(tag)}")
+                    putExtra("notificationTag", tag)
+                }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                else pending(c, job.getString("id"), "snooze")
+            builder.addAction(Notification.Action.Builder(null, ui(c, "native.snoozeMinutes", "تأجيل {count} د", "count" to p.optInt("snooze", 10)), snooze).build())
         }
         if (Build.VERSION.SDK_INT < 26) {
             builder.setPriority(if (sound || mode == "vibration") Notification.PRIORITY_HIGH else Notification.PRIORITY_LOW)
             if (sound) builder.setDefaults(Notification.DEFAULT_SOUND)
             else if (mode == "vibration") builder.setVibrate(longArrayOf(0, 350, 150, 350))
         }
-        c.getSystemService(NotificationManager::class.java).notify("$ROOT:${job.getString("id")}", 0, builder.build())
+        c.getSystemService(NotificationManager::class.java).notify(tag, 0, builder.build())
         if (job.optBoolean("overlay") && job.optString("route") == "khatma" && Settings.canDrawOverlays(c)) {
             HaqOverlayService.current?.showScheduled(job, body)
         }
@@ -458,7 +467,8 @@ object HaqReminders {
             val at = System.currentTimeMillis() + p.optInt("snooze", 10).coerceIn(1, 60) * 60000L
             val saved = JSONObject(prefs(c).getString("snoozes", "{}") ?: "{}").put(job.getString("id"), at)
             if (prefs(c).edit().putString("snoozes", saved.toString()).commit()) schedule(c, job, at, "snoozed")
-            c.getSystemService(NotificationManager::class.java).cancel("$ROOT:${job.getString("id")}", 0)
+            val tag = event.getStringExtra("notificationTag")?.takeIf { it.startsWith("$ROOT:smart-occurrence:${job.getString("id")}:") }
+            c.getSystemService(NotificationManager::class.java).cancel(tag ?: "$ROOT:${job.getString("id")}", 0)
         } else {
             val at = event.getLongExtra("scheduledAt", job.optLong("at"))
             val snoozed = event.action == "snoozed"
@@ -715,18 +725,27 @@ class HaqAdhanService : Service(), SensorEventListener {
             } catch (_: Exception) { }
         }
         if (dhikr != null) {
-            try { audio = HaqDhikrSounds.resolve(this, p.optString("scope"), dhikr, job.optString("dhikrSound", "default")) }
+            try {
+                if (job.optString("dhikrDelivery") != "recitation") {
+                    audio = HaqDhikrSounds.resolve(this, p.optString("scope"), dhikr, job.optString("dhikrSound", "default"))
+                }
+            }
             catch (_: Exception) { HaqReminders.show(this, job); stopSelf(); return START_NOT_STICKY }
         }
-        if (!audio.isFile) { HaqReminders.show(this, job); stopSelf(); return START_NOT_STICKY }
-        val recordingFiles = mutableListOf(audio)
-        if (dhikr != null && job.optInt("volume", 100) > 0) {
+        val recitationOnly = job.optString("dhikrDelivery") == "recitation"
+        val voiceOnly = job.optString("dhikrDelivery") == "voice"
+        val recordingFiles = mutableListOf<File>()
+        if (!recitationOnly && audio.isFile) recordingFiles.add(audio)
+        if (dhikr != null && !voiceOnly && job.optInt("volume", 100) > 0) {
             try {
                 recordingFiles.addAll(HaqDhikrSounds.readingFiles(this, p.optString("scope"), dhikr,
                     job.optString("dhikrRecitation", "default"), p.optJSONObject("publishedDailyRecordings")?.optJSONArray(dhikr)))
             } catch (_: Exception) {
                 // The reminder cue is available even when recitations are omitted.
             }
+        }
+        if (recordingFiles.isEmpty() || recordingFiles.any { !it.isFile }) {
+            HaqReminders.show(this, job); stopSelf(); return START_NOT_STICKY
         }
         val receipt = HaqAdhanRules.receipt(job, p.optString("revision"), at)
         if (HaqReminders.prefs(this).getString("lastAdhan", null) == receipt) { stopSelf(); return START_NOT_STICKY }
@@ -740,7 +759,7 @@ class HaqAdhanService : Service(), SensorEventListener {
         dhikrPlayback = dhikr != null
         stopOnFlip = job.optBoolean("stopAdhanOnFlip", true)
         stopOnKeys = job.optBoolean("stopAdhanOnKey", true)
-        dhikrTotal = recordingFiles.size - 1
+        dhikrTotal = if (recitationOnly) recordingFiles.size else recordingFiles.size - 1
         val dhikrLimit = if (dhikr != null && job.optString("dhikrRecitation", "default") != "default") 7260000L else 2700000L
         current = this
         HaqReminders.channels(this)
@@ -819,7 +838,7 @@ class HaqAdhanService : Service(), SensorEventListener {
             }
             originalVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
             var managedVolume = false
-            if (!humanReminder && job.optInt("volume", 100) > 0 && !audioManager.isVolumeFixed && getSystemService(NotificationManager::class.java).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
+            if (!humanReminder && !job.has("dhikrDelivery") && job.optInt("volume", 100) > 0 && !audioManager.isVolumeFixed && getSystemService(NotificationManager::class.java).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
                 try { audioManager.setStreamVolume(AudioManager.STREAM_ALARM,
                     HaqAdhanRules.targetVolume(audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM), job.optInt("volume", 100)), 0); managedVolume = true } catch (_: SecurityException) { }
             }
@@ -843,7 +862,7 @@ class HaqAdhanService : Service(), SensorEventListener {
                 handler.removeCallbacks(preparationTimeout); handler.removeCallbacks(trackTimeout)
                 prepared = false
                 player?.release()
-                dhikrIndex = queue.index
+                dhikrIndex = if (recitationOnly) queue.index + 1 else queue.index
                 player = MediaPlayer().apply {
                     setAudioAttributes(attrs)
                     playbackGain = if (humanReminder || managedVolume) 1f else job.optInt("volume",100).coerceIn(0,100)/100f
