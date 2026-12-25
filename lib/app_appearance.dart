@@ -92,6 +92,15 @@ Color appAccentFill(BuildContext context, Color original) {
 class AppAppearance extends ChangeNotifier {
   AppAppearance(this.preferences, {DateTime Function()? clock})
     : clock = clock ?? DateTime.now {
+    _readPreferences();
+  }
+
+  void reloadSavedPreferences() {
+    _readPreferences();
+    notifyListeners();
+  }
+
+  void _readPreferences() {
     mode = ThemeMode.values.firstWhere(
       (value) => value.name == preferences.getString('appearance.mode'),
       orElse: () => ThemeMode.system,

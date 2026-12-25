@@ -237,7 +237,11 @@ class AdhanLibrary extends ChangeNotifier {
     }
   }
 
-  Future<AdhanVoice?> importRecording(String name, List<int> bytes) async {
+  Future<AdhanVoice?> importRecording(
+    String name,
+    List<int> bytes, {
+    String? scope,
+  }) async {
     final label = name.trim();
     if (_disposed || label.isEmpty || label.length > 80) return null;
     error = null;
@@ -252,10 +256,13 @@ class AdhanLibrary extends ChangeNotifier {
       );
       _verify(bytes, voice, false);
       final root = await _folder();
-      await _store(root, voice, false, bytes);
+      if (!await _cached(root, voice, false)) {
+        await _store(root, voice, false, bytes);
+      }
       await CustomAdhanRegistry.add(
         await SharedPreferences.getInstance(),
         voice,
+        scope: scope,
       );
       downloaded.add(voice.id);
       _emit();
@@ -265,6 +272,14 @@ class AdhanLibrary extends ChangeNotifier {
       _emit();
       return null;
     }
+  }
+
+  Future<File> recordingFile(AdhanVoice voice) async {
+    final root = await _folder();
+    if (!voice.custom || !await _cached(root, voice, false)) {
+      throw const FormatException('Saved adhan recording is unavailable');
+    }
+    return _audioFile(root, voice.id, false);
   }
 
   Future<bool> download(AdhanVoice voice) async {

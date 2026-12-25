@@ -243,6 +243,7 @@ class HaqBackup {
                 'font',
                 'pageFont',
                 'pageDirection',
+                'landscapeLayout',
                 'tajweed',
               }.contains(k),
             ) ||
@@ -266,6 +267,10 @@ class HaqBackup {
             (v.containsKey('pageDirection') &&
                 !QuranPageDirection.values.any(
                   (direction) => direction.name == v['pageDirection'],
+                )) ||
+            (v.containsKey('landscapeLayout') &&
+                !QuranLandscapeLayout.values.any(
+                  (layout) => layout.name == v['landscapeLayout'],
                 )) ||
             (v.containsKey('tajweed') && v['tajweed'] is! bool) ||
             !['continuous', 'ayah', 'pages'].contains(v['mode']) ||

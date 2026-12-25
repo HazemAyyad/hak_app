@@ -156,12 +156,12 @@ bool isCustomAdhanId(String id) =>
 class CustomAdhanRegistry {
   static const preferencesKey = 'prayer.customAdhanVoices.v1';
   static List<AdhanVoice> voices = [];
+  static String? _scope;
 
-  static void restore(SharedPreferences preferences) {
+  static List<AdhanVoice> _read(SharedPreferences preferences, String key) {
     final restored = <AdhanVoice>[];
     try {
-      final rows =
-          jsonDecode(preferences.getString(preferencesKey) ?? '[]') as List;
+      final rows = jsonDecode(preferences.getString(key) ?? '[]') as List;
       for (final row in rows.whereType<Map>()) {
         final id = row['id'],
             name = row['name'],
@@ -183,17 +183,38 @@ class CustomAdhanRegistry {
         restored.add(AdhanVoice(id, name, '', bytes: size, sha256: hash));
       }
     } catch (_) {}
-    voices = restored;
+    return restored;
+  }
+
+  static List<AdhanVoice> forScope(
+    SharedPreferences preferences,
+    String scope,
+  ) => _read(preferences, '$preferencesKey.$scope');
+
+  static void restore(SharedPreferences preferences, {String? scope}) {
+    _scope = scope;
+    final legacy = _read(preferences, preferencesKey);
+    voices = [
+      ...{
+        for (final voice in legacy) voice.id: voice,
+        if (scope != null)
+          for (final voice in forScope(preferences, scope)) voice.id: voice,
+      }.values,
+    ];
   }
 
   static Future<void> add(
     SharedPreferences preferences,
-    AdhanVoice voice,
-  ) async {
-    restore(preferences);
-    final next = [...voices.where((v) => v.id != voice.id), voice];
+    AdhanVoice voice, {
+    String? scope,
+  }) async {
+    final key = scope == null ? preferencesKey : '$preferencesKey.$scope';
+    final next = [
+      ..._read(preferences, key).where((v) => v.id != voice.id),
+      voice,
+    ];
     final saved = await preferences.setString(
-      preferencesKey,
+      key,
       jsonEncode([
         for (final item in next)
           {
@@ -205,6 +226,6 @@ class CustomAdhanRegistry {
       ]),
     );
     if (!saved) throw StateError('Unable to save recording');
-    voices = next;
+    if (_scope == scope) restore(preferences, scope: scope);
   }
 }

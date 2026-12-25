@@ -120,12 +120,15 @@ class _PrayerReminderRecordingsPageState
 
   Future<void> _restore(PrayerName prayer) async {
     final captured = widget.controller.scope;
+    final id = prayerReminderVoiceId(captured, prayer, variant: variant);
     try {
       final ok = await AdhanLibrary.bridge.invokeMethod<bool>(
         'removePrayerReminder',
-        {'id': prayerReminderVoiceId(captured, prayer, variant: variant)},
+        {'id': id},
       );
       if (!mounted || captured != widget.controller.scope || ok != true) return;
+      await AccountRecordings.removed(captured, id);
+      widget.controller.onCustomAdhanImported?.call();
       await _refresh();
       await widget.controller.save(widget.controller.config);
     } catch (_) {
@@ -260,9 +263,8 @@ class _PrayerReminderRecordingsPageState
         throw const FormatException();
       }
       final root = await getApplicationSupportDirectory();
-      temporary = File(
-        '${root.path}/${prayerReminderVoiceId(owner, prayer, variant: importedVariant)}-import.mp3',
-      );
+      final id = prayerReminderVoiceId(owner, prayer, variant: importedVariant);
+      temporary = File('${root.path}/$id-import.mp3');
       await temporary.writeAsBytes(bytes, flush: true);
       if (!mounted ||
           owner != widget.controller.scope ||
@@ -271,12 +273,19 @@ class _PrayerReminderRecordingsPageState
       }
       final ok = await AdhanLibrary.bridge.invokeMethod<bool>(
         'preparePrayerReminder',
-        {
-          'id': prayerReminderVoiceId(owner, prayer, variant: importedVariant),
-          'path': temporary.path,
-        },
+        {'id': id, 'path': temporary.path},
       );
       if (ok != true) throw const FormatException();
+      if (recording == null) {
+        await AccountRecordings.added(
+          owner,
+          id,
+          temporary,
+          name: prayer.name,
+          purpose: 'prayer',
+        );
+        widget.controller.onCustomAdhanImported?.call();
+      }
       await _refresh();
       if (mounted && owner == widget.controller.scope) {
         await widget.controller.save(widget.controller.config);

@@ -544,23 +544,7 @@ class QuranMedia extends ChangeNotifier {
     try {
       catalog ??= await QuranAudioCatalog.load();
       await downloads.initialize();
-      final raw = preferences().getString(storageKey);
-      if (raw != null) {
-        try {
-          final state = jsonDecode(raw) as Map<String, dynamic>;
-          _preferredChapter = state['chapter'] as String? ?? _preferredChapter;
-          _preferredVerse = state['verse'] as String? ?? _preferredVerse;
-          _preferredSpeed = ((state['speed'] as num?)?.toDouble() ?? 1).clamp(
-            .5,
-            2,
-          );
-          favorites.addAll(
-            (state['favorites'] as List? ?? []).whereType<String>(),
-          );
-        } catch (_) {
-          /* Keep available defaults. */
-        }
-      }
+      _readPreferences();
       // A temporarily hidden source must not replace a saved preference.
       // selection() resolves a playable fallback without writing to disk.
     } catch (_) {
@@ -569,6 +553,32 @@ class QuranMedia extends ChangeNotifier {
       rethrow;
     } finally {
       _notify();
+    }
+  }
+
+  void reloadSavedPreferences() {
+    _readPreferences();
+    _notify();
+  }
+
+  void _readPreferences() {
+    _preferredChapter = 'mp3quran:118';
+    _preferredVerse = 'everyayah:husary';
+    _preferredSpeed = 1;
+    favorites.clear();
+    try {
+      final raw = preferences().getString(storageKey);
+      if (raw == null) return;
+      final state = jsonDecode(raw) as Map<String, dynamic>;
+      _preferredChapter = state['chapter'] as String? ?? _preferredChapter;
+      _preferredVerse = state['verse'] as String? ?? _preferredVerse;
+      _preferredSpeed = ((state['speed'] as num?)?.toDouble() ?? 1).clamp(
+        .5,
+        2,
+      );
+      favorites.addAll((state['favorites'] as List? ?? []).whereType<String>());
+    } catch (_) {
+      /* Keep available defaults. */
     }
   }
 

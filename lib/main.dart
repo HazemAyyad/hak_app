@@ -1,6 +1,7 @@
 import 'features/association/presentation/association_voice_call_page.dart';
 import 'features/association/presentation/association_permissions.dart';
 import 'features/association/presentation/association_conversations_page.dart';
+import 'features/account/data/account_settings_sync.dart';
 import 'features/prayer/presentation/home_prayer_icon.dart';
 import 'features/prayer/presentation/home_prayer_compass.dart';
 import 'dart:math' as math;
@@ -374,6 +375,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   PublicPushController? _publicPush;
   AccountPushController? _accountPush;
   late final AppSession _appSession;
+  late final AccountSettingsSync _settingsSync;
   int _accountRedirectedRevision = -1;
   int _locationPromptRevision = -1;
   bool _previousBeneficiaryAccess = false;
@@ -534,6 +536,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _quran = widget.quranController ?? QuranController();
+    _settingsSync = AccountSettingsSync(
+      _quran.account,
+      beforeRestore: () async {
+        await _prayer?.flush();
+        await _reminders?.settings.flush();
+      },
+      onRestored: _reloadSavedSettings,
+    );
     _quran.audio.requestDownload = (tracks, current) async {
       if (!mounted) return false;
       return requestPlaybackDownload(
@@ -834,6 +844,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.paused) {
+      unawaited(_settingsSync.sync(force: true));
+    }
     if (state != AppLifecycleState.resumed)
       _quran.audio.savePlayback(force: true);
     _dailyCardTimer?.cancel();
@@ -862,6 +876,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _settingsSync.dispose();
     _dailyCardTimer?.cancel();
     _quran.removeListener(_publishNextPrayerNotification);
     _prayer?.scheduleChanged.removeListener(_publishNextPrayerNotification);
@@ -1020,6 +1035,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ? 'guest'
           : 'account.${_quran.account.profile!['id']}',
       account: _quran.account,
+      onCustomAdhanImported: () => unawaited(_settingsSync.sync(force: true)),
     );
     _prayer!.setInterfaceMessages(_interfaceMessages);
     _applyPublishedContent();
@@ -1304,10 +1320,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await _reminders?.settings.flush();
       await _prayer?.flush();
     },
-    onRestored: () async {
-      await _reminders?.reloadBackup();
-    },
+    onRestored: _reloadSavedSettings,
   );
+
+  Future<void> _reloadSavedSettings() async {
+    if (!mounted) return;
+    AppearanceScope.of(context).reloadSavedPreferences();
+    _quran.audio.reloadSavedPreferences();
+    await LocalizationScope.maybeOf(context)?.reloadSavedLanguages();
+    if (!mounted) return;
+    if (_reminders case final reminders?) {
+      await reminders.reloadBackup();
+    } else {
+      _prayer?.reloadBackup();
+    }
+  }
 
   void _openQuranDownloads() async {
     await _openQuran();

@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../account/data/account_recordings.dart';
 
 class DhikrRecording {
   const DhikrRecording(this.id, this.name);
@@ -44,7 +45,12 @@ class DhikrSoundLibrary {
           .map((row) => DhikrRecording.fromMap(row as Map))
           .toList();
 
-  Future<DhikrRecording> add(XFile source, {String? displayName}) async {
+  Future<DhikrRecording> add(
+    XFile source, {
+    String? displayName,
+    String? restoreId,
+    bool backup = true,
+  }) async {
     final size = await source.length();
     if (size < 1000 || size > sizeLimit) throw const FormatException('size');
     final header = await source
@@ -81,12 +87,24 @@ class DhikrSoundLibrary {
           .invokeMapMethod<String, dynamic>('importDhikrSound', {
             ...identity,
             'path': file.path,
+            if (restoreId != null) 'restoreId': restoreId,
             'name': name.isEmpty
                 ? 'MP3'
                 : name.substring(0, name.length.clamp(0, 80)),
           });
       if (data == null) throw const FormatException('import');
-      return DhikrRecording.fromMap(data);
+      final recording = DhikrRecording.fromMap(data);
+      if (backup && restoreId == null) {
+        await AccountRecordings.added(
+          scope,
+          recording.id,
+          file,
+          name: recording.name,
+          purpose: reading ? 'recitation' : 'cue',
+          kind: reading ? kind : null,
+        );
+      }
+      return recording;
     } finally {
       await staging.delete(recursive: true);
     }
@@ -110,6 +128,7 @@ class DhikrSoundLibrary {
         true) {
       throw const FormatException('remove');
     }
+    await AccountRecordings.removed(scope, id);
   }
 
   Future<List<Uri>> previewTracks(String kind, String id) async {
@@ -170,6 +189,7 @@ class DhikrSoundLibrary {
       return await add(
         XFile(file.path),
         displayName: recording['title'] as String,
+        backup: false,
       );
     } finally {
       if (downloader == null) client.close(force: true);

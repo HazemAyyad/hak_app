@@ -21,12 +21,12 @@ class PrayerController extends ChangeNotifier {
     this.autoTick = true,
     this.placeCatalog = PlaceCatalog.load,
     this.timeZoneAt = prayerZoneAt,
+    this.onCustomAdhanImported,
   }) : account = account,
        clock = clock ?? DateTime.now,
        channel =
            channel ?? const MethodChannel('com.haqfoundation.haq_app/prayer') {
     initializePrayerZones();
-    CustomAdhanRegistry.restore(preferences);
     scope = scopeOf();
     _restore();
     account?.addListener(_accountChanged);
@@ -39,6 +39,7 @@ class PrayerController extends ChangeNotifier {
   final bool autoTick;
   final Future<PlaceCatalog> Function() placeCatalog;
   final Future<String?> Function(double, double) timeZoneAt;
+  final VoidCallback? onCustomAdhanImported;
   final scheduleChanged = ChangeNotifier();
   late String scope;
   PrayerConfig config = PrayerConfig();
@@ -127,6 +128,7 @@ class PrayerController extends ChangeNotifier {
 
   DateTime get now => clock();
   void _restore() {
+    CustomAdhanRegistry.restore(preferences, scope: scope);
     error = null;
     locationNotice = null;
     locationErrorCode = null;

@@ -103,6 +103,7 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
   QuranSyncLedger ledger = QuranSyncLedger();
   String? token, error, lastSync;
   bool busy = false, syncing = false, _applying = false, _disposed = false;
+  Future<void> Function()? syncSettings;
   bool maintenance = false, sessionExpired = false;
   bool googleAvailable = false,
       recoveryAvailable = false,
@@ -295,6 +296,21 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
     await _vault(
       () => storage.write(key: 'quran.account.token', value: newToken),
     );
+    if (!resuming && mergeGuest) {
+      // Keep settings already saved for this account on this device.
+      final preferences = controller.preferences!;
+      final mergeKey = 'account.settings.guestMerged.v1.${next['id']}';
+      if (preferences.getBool(mergeKey) != true) {
+        for (final prefix in ['prayer.config.v1', 'app.settings.v1']) {
+          final accountKey = '$prefix.account.${next['id']}';
+          final guestValue = preferences.getString('$prefix.guest');
+          if (guestValue != null && !preferences.containsKey(accountKey)) {
+            await preferences.setString(accountKey, guestValue);
+          }
+        }
+        await preferences.setBool(mergeKey, true);
+      }
+    }
     token = newToken;
     profile = next;
     sessionExpired = false;
@@ -697,6 +713,7 @@ class QuranAccount extends ChangeNotifier with WidgetsBindingObserver {
     _emit();
     if (_sync != null) await _sync;
     await controller.flushReading();
+    await syncSettings?.call();
     try {
       await dio.post(
         '/religious/account/logout',

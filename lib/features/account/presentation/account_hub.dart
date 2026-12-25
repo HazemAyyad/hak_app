@@ -732,6 +732,7 @@ class _AccountToolsState extends State<_AccountTools> {
                       ? null
                       : () => _run(() async {
                           await account.sync();
+                          await account.syncSettings?.call();
                           await widget.controller.sync();
                           await widget.activity.sync();
                         }),

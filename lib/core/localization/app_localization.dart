@@ -465,6 +465,10 @@ class AppLocalization extends ChangeNotifier {
     } catch (_) {
       /* Public content and bundled language resources do not depend on storage plugins. */
     }
+    await reloadSavedLanguages();
+  }
+
+  Future<void> reloadSavedLanguages() async {
     final saved = preferences.getString('app.language.v1');
     if (saved != null &&
         !bundledInterfaceLocales.contains(saved) &&
@@ -476,6 +480,7 @@ class AppLocalization extends ChangeNotifier {
         /* Keep the bundled interface and verified content. */
       }
     }
+    if (_disposed) return;
     code =
         saved != null &&
             (bundledInterfaceLocales.contains(saved) ||

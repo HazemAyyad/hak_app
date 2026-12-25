@@ -178,6 +178,11 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
       if (current) {
         await refresh(releaseBusy: false);
         if (last != null && current) await choose(last, duringImport: true);
+        if (last != null && current) {
+          unawaited(
+            widget.controller.activity.quran.account.syncSettings?.call(),
+          );
+        }
         if (current) setState(() => busy = false);
         if (current && failure != null) {
           setState(() => error = context.tr(failure!));
@@ -202,6 +207,7 @@ class _DhikrSoundsPageState extends State<DhikrSoundsPage> {
       await widget.controller.reconcile();
       if (!current) return;
       await library.remove(id);
+      unawaited(widget.controller.activity.quran.account.syncSettings?.call());
       await refresh(releaseBusy: false);
     } catch (_) {
       if (current) {

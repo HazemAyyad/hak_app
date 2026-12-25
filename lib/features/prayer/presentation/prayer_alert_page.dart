@@ -329,7 +329,8 @@ class _PrayerAlertPageState extends State<PrayerAlertPage>
       }
       final bytes = await file.readAsBytes();
       if (!mounted || owner != _owner || generation != _generation) return;
-      final voice = await library.importRecording(label, bytes);
+      final voice = await library.importRecording(label, bytes, scope: owner);
+      if (voice != null) widget.controller.onCustomAdhanImported?.call();
       if (voice != null &&
           mounted &&
           owner == _owner &&

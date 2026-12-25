@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haq_app/features/account/data/account_recordings.dart';
+import 'package:haq_app/features/prayer/data/adhan_library.dart';
 import 'package:haq_app/features/settings/data/dhikr_sound_library.dart';
 
 void main() {
@@ -62,6 +64,117 @@ void main() {
     Uint8List.fromList([0x49, 0x44, 0x33, ...List.filled(1500, 0)]),
     path: 'My voice.mp3',
     name: 'My voice.mp3',
+  );
+  test(
+    'account recordings upload offline imports and restore with native IDs',
+    () async {
+      const scope = 'account.42';
+      final scopeHash = sha256
+          .convert(scope.codeUnits)
+          .toString()
+          .substring(0, 16);
+      final prayer = 'reminder-$scopeHash-pn-current-fajr';
+      final dhikr = 'dhikr-$scopeHash-${List.filled(32, 'a').join()}';
+      final bytes = await mp3().readAsBytes();
+      final source = await File('${root.path}/source.mp3').writeAsBytes(bytes);
+      final remote = <String, Map<String, dynamic>>{};
+      final restored = <String, String>{};
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) async {
+              final id = options.path.split('/').last;
+              Object? payload;
+              switch (options.method) {
+                case 'PUT':
+                  final stream = options.data as Stream<List<int>>;
+                  final body = await stream.expand((chunk) => chunk).toList();
+                  expect(body, bytes);
+                  remote[id] = {
+                    ...options.queryParameters,
+                    'id': id,
+                    'bytes': body.length,
+                  };
+                case 'DELETE':
+                  remote[id] = {'id': id, 'deleted': true};
+                case 'GET':
+                  payload = options.path == AccountRecordings.endpoint
+                      ? {'data': remote.values.toList()}
+                      : ResponseBody.fromBytes(bytes, 200);
+              }
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: payload,
+                ),
+              );
+            },
+          ),
+        );
+      addTearDown(() => dio.close());
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(AdhanLibrary.bridge, (call) async {
+        if (call.method == 'scope') return null;
+        final args = call.arguments as Map;
+        if (call.method.startsWith('remove')) {
+          restored.remove(args['id']);
+          return true;
+        }
+        final id = (args['restoreId'] ?? args['id']) as String;
+        expect(await File(args['path'] as String).readAsBytes(), bytes);
+        restored[id] = call.method;
+        return id == prayer ? true : {'id': id, 'name': 'My voice'};
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(AdhanLibrary.bridge, null),
+      );
+      final fresh = await root.createTemp('fresh-');
+      await AccountRecordings.added(
+        scope,
+        prayer,
+        source,
+        name: 'Fajr',
+        purpose: 'prayer',
+        root: root,
+      );
+      await AccountRecordings.added(
+        scope,
+        dhikr,
+        source,
+        name: 'My voice',
+        purpose: 'recitation',
+        kind: 'morning',
+        root: root,
+      );
+      await AccountRecordings.sync(dio, scope, 'token', () => true, root: root);
+      expect(remote.keys, unorderedEquals([prayer, dhikr]));
+      expect(
+        await AccountRecordings.sync(
+          dio,
+          scope,
+          'token',
+          () => true,
+          root: fresh,
+        ),
+        isTrue,
+      );
+      expect(restored, {
+        prayer: 'preparePrayerReminder',
+        dhikr: 'importDhikrSound',
+      });
+      await AccountRecordings.removed(scope, prayer, root: root);
+      await AccountRecordings.sync(dio, scope, 'token', () => true, root: root);
+      await AccountRecordings.sync(
+        dio,
+        scope,
+        'token',
+        () => true,
+        root: fresh,
+      );
+      expect(restored.keys, [dhikr]);
+    },
   );
   test(
     'imports several separate recordings, preserves names and removes staging files',

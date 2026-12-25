@@ -38,10 +38,22 @@ object HaqDhikrSounds {
             matches(it, purpose, kind) && customId(scope, it.optString("id")) && File(folder(c), "${it.getString("id")}.mp3").isFile
         }.map { mapOf("id" to it.getString("id"), "name" to it.getString("name")) }
     }
-    fun importRecording(c: Context, scope: String, path: String, name: String, purpose: String = "cue", kind: String? = null): Map<String, String> {
+    @Synchronized
+    fun importRecording(c: Context, scope: String, path: String, name: String, purpose: String = "cue", kind: String? = null, restoreId: String? = null): Map<String, String> {
         owner(c, scope); category(purpose, kind)
         val rows = rows(c, scope)
-        require(rows.length() < 50 && name.trim().length in 1..80)
+        require(name.trim().length in 1..80)
+        if (restoreId != null) {
+            require(customId(scope, restoreId))
+            for (index in 0 until rows.length()) {
+                val row = rows.getJSONObject(index)
+                if (row.optString("id") == restoreId && File(folder(c), "$restoreId.mp3").isFile) {
+                    require(matches(row, purpose, kind))
+                    return mapOf("id" to restoreId, "name" to row.getString("name"))
+                }
+            }
+        }
+        require(restoreId != null || rows.length() < 50)
         val source = File(path).canonicalFile
         val limit = if (purpose == "recitation") 104857600L else 20971520L
         require(source.path.startsWith(File(c.applicationInfo.dataDir).canonicalPath + File.separator) && source.isFile && source.length() in 1000..limit)
@@ -49,14 +61,19 @@ object HaqDhikrSounds {
         try { metadata.setDataSource(source.path); val duration = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
             require(duration > 0 && (purpose != "recitation" || duration <= 7200000L)) }
         finally { metadata.release() }
-        val id = "dhikr-${hash(scope)}-${UUID.randomUUID().toString().replace("-", "")}"
+        val id = restoreId ?: "dhikr-${hash(scope)}-${UUID.randomUUID().toString().replace("-", "")}"
         val target = File(folder(c), "$id.mp3")
         val temp = File(folder(c), "$id.part")
         try {
             source.copyTo(temp, overwrite = false)
             check(temp.renameTo(target))
-            rows.put(JSONObject().put("id", id).put("name", name.trim()).put("purpose", purpose).put("kind", kind ?: ""))
-            check(HaqReminders.prefs(c).edit().putString("dhikr-sounds:${hash(scope)}", rows.toString()).commit())
+            val updated = JSONArray()
+            for (index in 0 until rows.length()) {
+                val row = rows.getJSONObject(index)
+                if (row.optString("id") != id) updated.put(row)
+            }
+            updated.put(JSONObject().put("id", id).put("name", name.trim()).put("purpose", purpose).put("kind", kind ?: ""))
+            check(HaqReminders.prefs(c).edit().putString("dhikr-sounds:${hash(scope)}", updated.toString()).commit())
         } catch (error: Exception) { target.delete(); throw error }
         finally { temp.delete() }
         return mapOf("id" to id, "name" to name.trim())

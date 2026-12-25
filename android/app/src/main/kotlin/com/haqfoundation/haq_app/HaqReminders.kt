@@ -1287,7 +1287,7 @@ class HaqRemindersBridge(private val activity: MainActivity, private val channel
                     "dhikrSoundLibrary" -> result.success(HaqDhikrSounds.library(activity, call.argument<String>("scope") ?: error("scope"), call.argument<String>("purpose") ?: "cue", call.argument<String>("kind")))
                     "importDhikrSound" -> result.success(HaqDhikrSounds.importRecording(activity,
                         call.argument<String>("scope") ?: error("scope"), call.argument<String>("path") ?: error("path"),
-                        call.argument<String>("name") ?: error("name"), call.argument<String>("purpose") ?: "cue", call.argument<String>("kind")))
+                        call.argument<String>("name") ?: error("name"), call.argument<String>("purpose") ?: "cue", call.argument<String>("kind"), call.argument<String>("restoreId")))
                     "dhikrRecitationPreview" -> result.success(HaqDhikrSounds.readingFiles(activity,
                         call.argument<String>("scope") ?: error("scope"), call.argument<String>("kind") ?: error("kind"),
                         call.argument<String>("id") ?: "default").map { it.path })
