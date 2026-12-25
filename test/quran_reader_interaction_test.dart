@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:haq_app/app_appearance.dart';
 import 'package:haq_app/core/localization/app_localization.dart';
 import 'package:haq_app/main.dart';
+import 'package:haq_app/navigation/app_bottom_navigation.dart';
 import 'package:haq_app/features/quran/data/quran_content.dart';
 import 'package:haq_app/features/quran/data/quran_font_appearance.dart';
 import 'package:haq_app/features/quran/data/quran_controller.dart';
@@ -511,16 +512,20 @@ void main() {
       lessThan(tester.getTopLeft(nextVerse).dy),
     );
     final navigation = find.byKey(const ValueKey('quran-reader-navigation'));
-    final toolbarPosition = tester.getTopLeft(navigation);
+    final bottom = find.byKey(const ValueKey('quran-reader-bottom-controls'));
+    final surface = find.byKey(const ValueKey('quran-reading-surface'));
     await tester.drag(nextVerse, const Offset(0, -180));
     await tester.pumpAndSettle();
     expect(navigation, findsNothing);
-    await tester.drag(
-      find.byKey(const ValueKey('quran-reading-surface')),
-      const Offset(0, 80),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(navigation), toolbarPosition);
+    for (final size in [const Size(430, 932), const Size(932, 430)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      await tester.drag(surface, const Offset(0, 80));
+      await tester.pumpAndSettle();
+      expect(navigation, findsNothing);
+      expect(bottom, findsNothing);
+      expect(find.byType(AppBottomNavigation), findsNothing);
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

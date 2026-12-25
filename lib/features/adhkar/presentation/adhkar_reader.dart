@@ -273,6 +273,7 @@ class _AdhkarReaderState extends State<_AdhkarReader>
   }
 
   Future<void> _completion() async {
+    final elapsed = _readingTime.elapsed;
     final done = await _overlay(
       () => showDialog<bool>(
         context: context,
@@ -284,9 +285,19 @@ class _AdhkarReaderState extends State<_AdhkarReader>
             dialog.adhkarLabel('تقبّل الله منك'),
             textAlign: TextAlign.center,
           ),
-          content: Text(
-            dialog.adhkarLabel('أتممت أذكار هذه الجلسة، وحُفظ تقدمك.'),
-            textAlign: TextAlign.center,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                dialog.adhkarLabel('أتممت أذكار هذه الجلسة، وحُفظ تقدمك.'),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                sessionDurationMessage(dialog, elapsed),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
           actionsAlignment: MainAxisAlignment.center,
           actions: [

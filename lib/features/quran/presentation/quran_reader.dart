@@ -262,7 +262,7 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
   bool get _usesFullReadingSpace =>
       fullscreen ||
       !controlsVisible ||
-      controller.mode == QuranReadingMode.pages;
+      controller.mode != QuranReadingMode.ayah;
 
   void _notifyReadingSpace() {
     widget.onFullscreenChanged(_usesFullReadingSpace);
@@ -552,13 +552,9 @@ class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
                                         Axis.vertical ||
                                     controller.mode == QuranReadingMode.ayah)
                                   return false;
-                                if (notification.direction ==
-                                        ScrollDirection.reverse &&
-                                    controlsVisible) {
+                                if (notification.direction !=
+                                    ScrollDirection.idle) {
                                   _hideControls();
-                                } else if (notification.direction ==
-                                    ScrollDirection.forward) {
-                                  _revealControls();
                                 }
                                 return false;
                               },

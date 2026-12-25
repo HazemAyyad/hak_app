@@ -1325,6 +1325,7 @@ void main() {
             tester,
             () => find.text('تقبّل الله منك').evaluate().isNotEmpty,
           );
+          expect(find.textContaining('مدة الجلسة '), findsOneWidget);
           await tester.binding.handlePopRoute();
           await tester.pumpAndSettle();
         }

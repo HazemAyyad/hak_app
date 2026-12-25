@@ -139,6 +139,35 @@ void main() {
       }
       expect(juhany.track(repo, 2, ayah: 25).clipStartMs, 302510);
       expect(juhany.track(repo, 2, ayah: 26).clipStartMs, 331249);
+
+      final tunaiji = catalog.recitations.singleWhere(
+        (r) => r.id == 'everyayah:tunaiji',
+      );
+      expect(tunaiji.surahClips.keys, orderedEquals([14]));
+      expect(tunaiji.surahClips[14], hasLength(repo.surah(14).ayahCount));
+      final ibrahim = [
+        for (var ayah = 1; ayah <= repo.surah(14).ayahCount; ayah++)
+          tunaiji.track(repo, 14, ayah: ayah),
+      ];
+      for (final (index, track) in ibrahim.indexed) {
+        expect(track.ayah, index + 1);
+        expect(
+          track.url,
+          'https://cdn.mp3quran.net/audio/khalifa-tunaiji/r1/014.mp3',
+        );
+        expect(track.downloadId, 'everyayah:tunaiji:14:source');
+        expect(track.clipEndMs, greaterThan(track.clipStartMs!));
+        if (index > 0) {
+          expect(
+            track.clipStartMs,
+            greaterThanOrEqualTo(ibrahim[index - 1].clipEndMs!),
+          );
+        }
+      }
+      expect(ibrahim.first.clipStartMs, 6120);
+      expect(ibrahim[1].clipStartMs, 27750);
+      expect(ibrahim.last.clipEndMs, 1056726);
+      expect(tunaiji.track(repo, 15, ayah: 1).url, endsWith('/015001.mp3'));
     },
   );
   test(
